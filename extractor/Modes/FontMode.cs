@@ -31,7 +31,7 @@ public static class FontMode
                     File.WriteAllBytes(outFont, bytes);
                     manifest.Record(assetPath, "font", outFont);
 
-                    var metaPath = outBase + ".font.json";
+                    var metaPath = outBase + ".ufont.json";
                     File.WriteAllText(metaPath, JsonConvert.SerializeObject(new
                     {
                         package = assetPath,
