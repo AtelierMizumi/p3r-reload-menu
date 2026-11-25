@@ -1,6 +1,11 @@
 """CLI entry point for the p3r pipeline."""
 
+from pathlib import Path
+from typing import Annotated
+
 import typer
+
+from p3r import footage
 
 app = typer.Typer(
     name="p3r",
@@ -18,6 +23,69 @@ measure_app = typer.Typer(help="Calibrate and compute footage measurements.", no
 verify_app = typer.Typer(help="Verify rendered frames and animation timing.", no_args_is_help=True)
 audio_app = typer.Typer(help="Decode and verify game audio cues.", no_args_is_help=True)
 report_app = typer.Typer(help="Build visual and verification reports.", no_args_is_help=True)
+
+
+@footage_app.command("add")
+def footage_add(
+    path: Annotated[Path, typer.Argument(help="Local path to footage video file.")],
+    footage_id: Annotated[str, typer.Option("--id", help="Unique footage identifier.")],
+    source: Annotated[str, typer.Option("--source", help="Origin URL or file path.")],
+    added_by: Annotated[str, typer.Option("--added-by", help="Author or agent name.")] = "cli",
+    notes: Annotated[str, typer.Option("--notes", help="Optional notes.")] = "",
+) -> None:
+    """Copy local footage into $P3R_EXTRACT_DIR/footage/ and register its probe metadata."""
+    entry = footage.add(
+        path,
+        footage_id=footage_id,
+        source=source,
+        added_by=added_by,
+        notes=notes,
+    )
+    typer.echo(
+        f"Registered {entry['id']}: {entry['width']}x{entry['height']} @ {entry['fps']} fps, "
+        f"{entry['frameCount']} frames, sha256={entry['sha256']}"
+    )
+
+
+@footage_app.command("fetch")
+def footage_fetch(
+    url: Annotated[str, typer.Argument(help="YouTube or media URL to download.")],
+    footage_id: Annotated[str, typer.Option("--id", help="Unique footage identifier.")],
+    added_by: Annotated[str, typer.Option("--added-by", help="Author or agent name.")] = "cli",
+    notes: Annotated[str, typer.Option("--notes", help="Optional notes.")] = "",
+) -> None:
+    """Download <=1080p60 footage via yt-dlp into $P3R_EXTRACT_DIR/footage/ and register it."""
+    entry = footage.fetch(
+        url,
+        footage_id=footage_id,
+        added_by=added_by,
+        notes=notes,
+    )
+    typer.echo(
+        f"Fetched & registered {entry['id']}: {entry['width']}x{entry['height']} @ {entry['fps']} fps, "
+        f"{entry['frameCount']} frames, sha256={entry['sha256']}"
+    )
+
+
+@footage_app.command("frames")
+def footage_frames(
+    footage_id: Annotated[str, typer.Argument(help="Registered footage identifier.")],
+) -> None:
+    """Extract 0-indexed lossless PNG frames and 48 kHz audio.wav."""
+    result = footage.frames(footage_id)
+    typer.echo(
+        f"Extracted {result['frameCount']} frames to {result['framesDir']}"
+        + (f" and audio to {result['audioWav']}" if result["audioWav"] else "")
+    )
+
+
+@footage_app.command("set-primary")
+def footage_set_primary(
+    footage_id: Annotated[str, typer.Argument(help="Registered footage identifier.")],
+) -> None:
+    """Set the primary footage identifier in data/footage-registry.json."""
+    footage.set_primary(footage_id)
+    typer.echo(f"Primary footage set to {footage_id}")
 
 
 @gen_app.callback()

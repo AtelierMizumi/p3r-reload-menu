@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://p3r-reload-menu.local/schemas/footage-registry.schema.json",
+  "title": "P3R Footage Registry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["primary", "footage"],
+  "properties": {
+    "primary": {
+      "type": "string",
+      "description": "ID of the primary reference footage entry, or empty string before registration."
+    },
+    "footage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "file",
+          "sha256",
+          "fps",
+          "width",
+          "height",
+          "frameCount",
+          "durationSec",
+          "audioCodec",
+          "source",
+          "addedBy",
+          "notes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "fps": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "frameCount": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "durationSec": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "audioCodec": {
+            "type": ["string", "null"]
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "addedBy": {
+            "type": "string",
+            "minLength": 1
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

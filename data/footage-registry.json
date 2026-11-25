@@ -1,0 +1,33 @@
+{
+  "primary": "4d6x1CIgLSc",
+  "footage": [
+    {
+      "id": "4d6x1CIgLSc",
+      "file": "footage/4d6x1CIgLSc.mp4",
+      "sha256": "be5b64bcf91a2907a4ffb0491cf14563e63701961c31322e31cd457bccbed75a",
+      "fps": 60,
+      "width": 1280,
+      "height": 720,
+      "frameCount": 10034,
+      "durationSec": 167.233,
+      "audioCodec": "aac",
+      "source": "https://www.youtube.com/watch?v=4d6x1CIgLSc",
+      "addedBy": "footage",
+      "notes": "Primary Footage: Pause Menu - Persona 3 Reload"
+    },
+    {
+      "id": "p3r-ui",
+      "file": "footage/p3r-ui.mp4",
+      "sha256": "8d15229a8ad9af6f7c10f1022006fdd6a91f88cdf4dae03e4b8dc7484cf8ca2f",
+      "fps": 60,
+      "width": 1920,
+      "height": 1080,
+      "frameCount": 876,
+      "durationSec": 14.6,
+      "audioCodec": "aac",
+      "source": "/home/thuanc177/.local/state/agent-artifacts/p3r-re/2026-11/sources/persona_3_reload_pause_menu/other/p3r-ui.mp4",
+      "addedBy": "footage",
+      "notes": "Extra Reference Footage: 1080p60 Camp Menu capture"
+    }
+  ]
+}
