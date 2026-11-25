@@ -5,7 +5,7 @@ from typing import Annotated
 
 import typer
 
-from p3r import footage
+from p3r import footage, inventory
 
 app = typer.Typer(
     name="p3r",
@@ -86,6 +86,41 @@ def footage_set_primary(
     """Set the primary footage identifier in data/footage-registry.json."""
     footage.set_primary(footage_id)
     typer.echo(f"Primary footage set to {footage_id}")
+
+
+@inventory_app.command("check")
+def inventory_check(
+    requirements: Annotated[
+        Path | None,
+        typer.Option("--requirements", help="Path to asset-requirements.json."),
+    ] = None,
+    index: Annotated[
+        Path | None,
+        typer.Option("--index", help="Path to raw/index.json."),
+    ] = None,
+    registry: Annotated[
+        Path | None,
+        typer.Option("--registry", help="Path to footage-registry.json."),
+    ] = None,
+) -> None:
+    """Validate data/asset-requirements.json against raw/index.json and footage-registry.json."""
+    try:
+        summary = inventory.check(
+            requirements_path=requirements,
+            index_path=index,
+            registry_path=registry,
+        )
+    except (inventory.InventoryError, FileNotFoundError) as exc:
+        typer.echo(f"Inventory check failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(
+        f"Inventory OK: {summary['screenCount']} screens, "
+        f"{summary['subStateCount']} sub-states "
+        f"({summary['verifiedPendingCount']} VERIFIED-PENDING, "
+        f"{summary['unverifiedVisualCount']} UNVERIFIED-VISUAL), "
+        f"{summary['uniqueAssetCount']} unique assets"
+    )
 
 
 @gen_app.callback()
