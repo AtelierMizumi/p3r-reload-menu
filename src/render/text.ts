@@ -74,7 +74,7 @@ function extractRowString(row: unknown): string | undefined {
   if (!row || typeof row !== 'object') return undefined;
   const obj = row as Record<string, unknown>;
 
-  for (const field of ['Text', 'Name', 'LocalizedString', 'SourceString']) {
+  for (const field of ['Text', 'Name', 'mName', 'LocalizedString', 'SourceString']) {
     const val = obj[field];
     if (typeof val === 'string') return val;
     if (val && typeof val === 'object') {
