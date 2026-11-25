@@ -19,6 +19,7 @@ import { createQuestScreen } from './screens/quest';
 import { createRootScreen } from './screens/root';
 import { createSkillScreen } from './screens/skill';
 import { createStatsScreen } from './screens/stats';
+import { createSystemScreen } from './screens/system';
 
 export interface ScreenModule {
   readonly id: ScreenId;
@@ -239,6 +240,7 @@ export function createApp(config: AppConfig): P3RApp {
   registerScreen(createQuestScreen());
   registerScreen(createStatsScreen());
   registerScreen(createCalendarScreen());
+  registerScreen(createSystemScreen());
   applyRendererSizing();
   updateViewport();
   window.addEventListener('resize', updateViewport);
