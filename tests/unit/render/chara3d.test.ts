@@ -9,6 +9,7 @@ import {
   buildPostChainConfig,
   createCharaStage,
   getAnimTiming,
+  getCampCharaAdjustForScreen,
   getCharacterDescriptor,
   getPersonaCameraConfig,
   getScreenCameraConfig,
@@ -187,6 +188,13 @@ describe('chara3d', () => {
     expect(blurredTex).toBeInstanceOf(THREE.Texture);
     stage.setHeroBlurStrength(0);
     stage.setRenderMode('itemSilhouette');
+    stage.setScreen('system');
+    stage.setLookAdjustKey('Config');
+    expect(lookAdjust.campChara.Config).toBeDefined();
+    expect(getCampCharaAdjustForScreen('system', 'Config')).toEqual(lookAdjust.campChara.Config);
+    expect(getCampCharaAdjustForScreen('system', null)).toEqual(lookAdjust.campChara.System);
+    expect(lookAdjust.campChara.Config).not.toEqual(lookAdjust.campChara.System);
+    stage.setLookAdjustKey(null);
     stage.setScreen('skill');
     expect(stage.screenId).toBe('skill');
     const skillTex = stage.render(2);

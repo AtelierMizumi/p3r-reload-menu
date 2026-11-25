@@ -81,7 +81,7 @@ def generate_look_adjust(ctx: GenContext) -> dict[str, int]:
 
     la_path, la_ex, la_asset = ctx.read_export0("Astrea/UI/Camp/Param/DT_CampCharaLookAdjust.json")
     la_row = la_ex["Rows"]["NewRow"]
-    screen_suffixes = ("Top", "Skill", "Item", "Equip", "Status", "Quest", "System")
+    screen_suffixes = ("Top", "Skill", "Item", "Equip", "Status", "Quest", "System", "Config")
     camp_chara: dict[str, dict[str, Any]] = {}
     for suffix in screen_suffixes:
         camp_chara[suffix] = {

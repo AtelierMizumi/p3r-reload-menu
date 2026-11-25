@@ -69,6 +69,7 @@ export interface CharaStageOptions {
   readonly height?: number;
   readonly heroBlurStrength?: number;
   readonly renderMode?: CharaRenderMode;
+  readonly lookAdjustKey?: CampCharaKey | null;
 }
 
 export interface CharaStage {
@@ -80,6 +81,7 @@ export interface CharaStage {
   readonly renderTarget: THREE.WebGLRenderTarget;
   setCharacter(id: CharacterId): Promise<void>;
   setScreen(screenId: ScreenId): void;
+  setLookAdjustKey(key: CampCharaKey | null): void;
   setBackdropTexture(tex: THREE.Texture | null, isLinear?: boolean): void;
   setBackdropOffsetPx(offsetX: number, offsetY: number): void;
   setHeroBlurStrength(strength: number): void;
@@ -87,6 +89,29 @@ export interface CharaStage {
   play(animId: AnimId, startFrame: number): Promise<void>;
   render(frame: number): THREE.Texture;
   dispose(): void;
+}
+
+export type CampCharaKey = keyof typeof lookAdjust.campChara;
+
+const SCREEN_TO_CAMP_CHARA: Record<ScreenId, CampCharaKey> = {
+  root: 'Top',
+  skill: 'Skill',
+  item: 'Item',
+  equip: 'Equip',
+  persona: 'Top',
+  stats: 'Status',
+  quest: 'Quest',
+  socialLink: 'Top',
+  calendar: 'Top',
+  system: 'System',
+};
+
+export function getCampCharaAdjustForScreen(
+  screenId: ScreenId,
+  lookAdjustKey: CampCharaKey | null = null,
+) {
+  const key = lookAdjustKey ?? SCREEN_TO_CAMP_CHARA[screenId];
+  return lookAdjust.campChara[key] ?? lookAdjust.campChara.Top;
 }
 
 type CameraRowKey = keyof typeof camera.rows;
@@ -426,26 +451,6 @@ function getFillColorForScreen(screenId: ScreenId): RgbaFloatColor {
     default:
       return dof.Edit_Root_FillColor;
   }
-}
-
-type CampCharaKey = keyof typeof lookAdjust.campChara;
-
-const SCREEN_TO_CAMP_CHARA: Record<ScreenId, CampCharaKey> = {
-  root: 'Top',
-  skill: 'Skill',
-  item: 'Item',
-  equip: 'Equip',
-  persona: 'Top',
-  stats: 'Status',
-  quest: 'Quest',
-  socialLink: 'Top',
-  calendar: 'Top',
-  system: 'System',
-};
-
-function getCampCharaAdjustForScreen(screenId: ScreenId) {
-  const key = SCREEN_TO_CAMP_CHARA[screenId];
-  return lookAdjust.campChara[key] ?? lookAdjust.campChara.Top;
 }
 
 const TOON_VERTEX_SHADER = /* glsl */ `
@@ -799,6 +804,7 @@ export function createCharaStage(
   heroBlurScene.add(new THREE.Mesh(postQuadGeom, heroBlurMaterial));
 
   let currentScreenId: ScreenId = initialScreenId;
+  let overrideLookAdjustKey: CampCharaKey | null = options.lookAdjustKey ?? null;
   let currentCharacterId: CharacterId | null = null;
   let currentDescriptor: CharacterDescriptor | null = null;
   let currentAnimId: AnimId | null = null;
@@ -904,7 +910,7 @@ export function createCharaStage(
     }
 
     const screenFill = getFillColorForScreen(currentScreenId);
-    const campChara = getCampCharaAdjustForScreen(currentScreenId);
+    const campChara = getCampCharaAdjustForScreen(currentScreenId, overrideLookAdjustKey);
     let lightColor = getColorFromParams(colors, 'LightColor', whiteColor);
     let shadowColor = getColorFromParams(colors, 'ShadowColor', whiteColor);
     let shadow2Color = getColorFromParams(colors, 'Shadow2Color', shadowColor);
@@ -1065,7 +1071,7 @@ export function createCharaStage(
 
     const lightDir = resolveLightDirection(currentScreenId);
     const fill = getFillColorForScreen(currentScreenId);
-    const campChara = getCampCharaAdjustForScreen(currentScreenId);
+    const campChara = getCampCharaAdjustForScreen(currentScreenId, overrideLookAdjustKey);
     for (const mat of managedMaterials) {
       if (!(mat instanceof THREE.ShaderMaterial)) continue;
       if (mat.uniforms.uItemSilMode) {
@@ -1264,6 +1270,11 @@ export function createCharaStage(
     applyStageTransformAndCamera();
   }
 
+  function setLookAdjustKey(key: CampCharaKey | null): void {
+    overrideLookAdjustKey = key;
+    applyStageTransformAndCamera();
+  }
+
   function setBackdropTexture(tex: THREE.Texture | null, isLinear = false): void {
     backdropTexture = tex;
     backdropIsLinear = isLinear;
@@ -1412,6 +1423,7 @@ export function createCharaStage(
     renderTarget: outputTarget,
     setCharacter,
     setScreen,
+    setLookAdjustKey,
     setBackdropTexture,
     setBackdropOffsetPx,
     setHeroBlurStrength,

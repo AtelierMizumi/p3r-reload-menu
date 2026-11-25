@@ -2292,6 +2292,9 @@ export function createSystemScreen(): SystemScreenModule {
       if (charaBlitMesh) {
         charaBlitMesh.visible = false;
       }
+      charaStage?.setLookAdjustKey(
+        currentSubState === 'system.config' || currentSubState === 'system.configDetail' ? 'Config' : null,
+      );
 
       if (currentSubState === 'system.top') {
         drawTopHeroAndArcs(frame);
