@@ -1,0 +1,20 @@
+{
+  "id": "onset-calibration",
+  "footageId": "4d6x1CIgLSc",
+  "metric": "roi_frame_to_frame_rgb_mae_uint8",
+  "windowRadius": 3,
+  "maxAllowedDeltaFrames": 1,
+  "threshold": 2.2,
+  "defaultRoi": null,
+  "frames": [138, 9184],
+  "observedRange": {
+    "stillFrameToFrameMaxMae": 0.84252,
+    "onsetMinMae": 2.555,
+    "onsetMaxMae": 60.471
+  },
+  "calibrationSamples": {
+    "stillFrames": [200, 480, 908, 1545, 1928],
+    "onsetFrames": [138, 253, 370, 501, 588, 713, 987, 1506, 1557, 1823]
+  },
+  "notes": "Calibrated across 27 still frames from still-threshold.json (max frame-to-frame MAE 0.84252 at frame 1928) and all 178 anim-onset events in 4d6x1CIgLSc (minimum onset frame-to-frame MAE 2.555 at frame 1557). Threshold 2.2 separates still frames from animation onset frames."
+}

@@ -9,7 +9,7 @@
     "test": "vitest run",
     "test:gates": "vitest run tests/gates",
     "gen": "uv run --project pipeline p3r gen",
-    "verify": "pnpm exec playwright test e2e/checkpoints.spec.ts && uv run --project pipeline p3r verify visual && uv run --project pipeline p3r verify timing && uv run --project pipeline p3r report gallery"
+    "verify": "node scripts/verify.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

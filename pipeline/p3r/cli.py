@@ -6,7 +6,9 @@ from typing import Annotated
 
 import typer
 
-from p3r import extract, fixture, footage, gen, inventory, shaders, timeline
+from p3r import extract, fixture, footage, gen, inventory, report, shaders, timeline
+from p3r.verify import timing as verify_timing_mod
+from p3r.verify import visual as verify_visual_mod
 
 app = typer.Typer(
     name="p3r",
@@ -317,6 +319,98 @@ def shaders_decompile(
         f"Decompiled {summary['shadersDecompiled']} shaders across "
         f"{summary['materialsDecompiled']}/{summary['materialsMatched']} materials "
         f"(total={summary['totalManifestShaders']}, errors={summary['errors']}) -> {summary['manifestPath']}"
+    )
+
+
+@verify_app.command("visual")
+def verify_visual_cmd(
+    footage_id: Annotated[
+        str | None,
+        typer.Option("--footage", help="Footage ID (defaults to primary in registry)."),
+    ] = None,
+    screen: Annotated[
+        str | None,
+        typer.Option("--screen", help="Filter verification to a single screenId."),
+    ] = None,
+    extract_dir: Annotated[
+        Path | None,
+        typer.Option("--extract-dir", help="Override $P3R_EXTRACT_DIR root."),
+    ] = None,
+) -> None:
+    """Verify rendered checkpoints against footage using SSIM and 8-connected region rules."""
+    try:
+        summary = verify_visual_mod.verify_visual(
+            footage_id,
+            screen_id=screen,
+            extract_dir=extract_dir,
+        )
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        typer.echo(f"Visual verification error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    status = "PASS" if summary["passed"] else "FAIL"
+    typer.echo(
+        f"Visual {status} ({summary['footageId']}"
+        + (f", screen={summary['screenFilter']}" if summary["screenFilter"] else "")
+        + f"): {summary['checkpointCount']} checkpoints -> {summary['reportPath']}"
+    )
+    if not summary["passed"]:
+        raise typer.Exit(code=1)
+
+
+@verify_app.command("timing")
+def verify_timing_cmd(
+    footage_id: Annotated[
+        str | None,
+        typer.Option("--footage", help="Footage ID (defaults to primary in registry)."),
+    ] = None,
+    screen: Annotated[
+        str | None,
+        typer.Option("--screen", help="Filter verification to a single screenId."),
+    ] = None,
+    extract_dir: Annotated[
+        Path | None,
+        typer.Option("--extract-dir", help="Override $P3R_EXTRACT_DIR root."),
+    ] = None,
+) -> None:
+    """Verify anim-onset timing (+-1 frame @ 60 fps) against footage."""
+    try:
+        summary = verify_timing_mod.verify_timing(
+            footage_id,
+            screen_id=screen,
+            extract_dir=extract_dir,
+        )
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        typer.echo(f"Timing verification error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    status = "PASS" if summary["passed"] else "FAIL"
+    typer.echo(
+        f"Timing {status} ({summary['footageId']}"
+        + (f", screen={summary['screenFilter']}" if summary["screenFilter"] else "")
+        + f"): {summary['eventCount']} events -> {summary['reportPath']}"
+    )
+    if not summary["passed"]:
+        raise typer.Exit(code=1)
+
+
+@report_app.command("gallery")
+def report_gallery_cmd(
+    footage_id: Annotated[
+        str | None,
+        typer.Option("--footage", help="Footage ID (defaults to primary in registry)."),
+    ] = None,
+    extract_dir: Annotated[
+        Path | None,
+        typer.Option("--extract-dir", help="Override $P3R_EXTRACT_DIR root."),
+    ] = None,
+) -> None:
+    """Build $P3R_EXTRACT_DIR/reports/visual/index.html verification gallery."""
+    summary = report.build_gallery(footage_id, extract_dir=extract_dir)
+    typer.echo(
+        f"Gallery written ({summary['footageId']}): {summary['screenCount']} screens, "
+        f"{summary['checkpointCount']} checkpoints, {summary['unverifiedVisualCount']} "
+        f"UNVERIFIED-VISUAL sub-states -> {summary['galleryPath']}"
     )
 
 
