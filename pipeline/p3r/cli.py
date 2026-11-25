@@ -6,7 +6,7 @@ from typing import Annotated
 
 import typer
 
-from p3r import extract, fixture, footage, gen, inventory, report, shaders, timeline
+from p3r import audio, extract, fixture, footage, gen, inventory, report, shaders, timeline
 from p3r.verify import timing as verify_timing_mod
 from p3r.verify import visual as verify_visual_mod
 
@@ -392,6 +392,56 @@ def verify_timing_cmd(
     )
     if not summary["passed"]:
         raise typer.Exit(code=1)
+
+
+@verify_app.command("audio")
+def verify_audio_cmd(
+    footage_id: Annotated[
+        str | None,
+        typer.Option("--footage", help="Footage ID (defaults to primary in registry)."),
+    ] = None,
+    extract_dir: Annotated[
+        Path | None,
+        typer.Option("--extract-dir", help="Override $P3R_EXTRACT_DIR root."),
+    ] = None,
+) -> None:
+    """Verify UI cue onsets (+-1 frame) and BGM identity against ground-truth audio.wav."""
+    try:
+        summary = audio.verify_audio(footage_id, extract_dir=extract_dir)
+    except (audio.AudioError, FileNotFoundError, ValueError, RuntimeError) as exc:
+        typer.echo(f"Audio verification error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    status = "PASS" if summary["passed"] else "FAIL"
+    bgm = summary["bgm"]
+    typer.echo(
+        f"Audio {status} ({summary['footageId']}): "
+        f"{summary['passedCueCount']}/{summary['cueCount']} cues "
+        f"(maxDelta={summary['maxDeltaFrames']}f), "
+        f"BGM={bgm['bestTrackId']} ({bgm['bestTrackName']}, ncc={bgm['bestScore']:.4f}, lag={bgm['lagSamples']} samples) "
+        f"-> {summary['reportPath']}"
+    )
+    if not summary["passed"]:
+        raise typer.Exit(code=1)
+
+
+@audio_app.command("decode")
+def audio_decode_cmd(
+    extract_dir: Annotated[
+        Path | None,
+        typer.Option("--extract-dir", help="Override $P3R_EXTRACT_DIR root."),
+    ] = None,
+    force: Annotated[
+        bool,
+        typer.Option("--force", help="Re-decode WAV/OGG files even if already present."),
+    ] = False,
+) -> None:
+    """Decode CriWare system cues and BGM tracks to 48 kHz WAV/OGG under $P3R_EXTRACT_DIR/audio/."""
+    summary = audio.decode(extract_dir=extract_dir, force=force)
+    typer.echo(
+        f"Decoded {summary['cueCount']} cues, {summary['bgmCount']} BGM tracks "
+        f"({summary['timelineMappedCount']} timeline cues mapped) -> {summary['manifestPath']}"
+    )
 
 
 @report_app.command("gallery")

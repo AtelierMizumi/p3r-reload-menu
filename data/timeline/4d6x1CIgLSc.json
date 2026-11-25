@@ -33,6 +33,11 @@
           "frame": 138,
           "type": "input",
           "value": "menuOpen"
+        },
+        {
+          "frame": 252,
+          "type": "cue",
+          "value": "cue.skill.enter"
         }
       ]
     },
@@ -52,11 +57,6 @@
           "frame": 253,
           "type": "anim-onset",
           "value": "skill.enter"
-        },
-        {
-          "frame": 253,
-          "type": "cue",
-          "value": "cue.skill.enter"
         },
         {
           "frame": 253,
@@ -84,9 +84,14 @@
           "value": "cancel"
         },
         {
-          "frame": 448,
+          "frame": 446,
           "type": "cue",
           "value": "cue.cancel"
+        },
+        {
+          "frame": 499,
+          "type": "cue",
+          "value": "cue.skill.exit"
         }
       ]
     },
@@ -110,11 +115,6 @@
           "frame": 501,
           "type": "input",
           "value": "cancel"
-        },
-        {
-          "frame": 503,
-          "type": "cue",
-          "value": "cue.skill.exit"
         },
         {
           "frame": 564,
@@ -219,7 +219,7 @@
           "value": "down"
         },
         {
-          "frame": 751,
+          "frame": 749,
           "type": "cue",
           "value": "cue.down"
         },
@@ -295,13 +295,13 @@
         },
         {
           "frame": 858,
-          "type": "input",
-          "value": "confirm"
-        },
-        {
-          "frame": 860,
           "type": "cue",
           "value": "cue.equip.enter"
+        },
+        {
+          "frame": 858,
+          "type": "input",
+          "value": "confirm"
         }
       ]
     },
@@ -322,13 +322,13 @@
         },
         {
           "frame": 943,
-          "type": "cue",
-          "value": "cue.equip.slotSelect.enter"
-        },
-        {
-          "frame": 943,
           "type": "input",
           "value": "confirm"
+        },
+        {
+          "frame": 944,
+          "type": "cue",
+          "value": "cue.equip.slotSelect.enter"
         }
       ]
     },
@@ -357,7 +357,7 @@
           "value": "confirm"
         },
         {
-          "frame": 990,
+          "frame": 989,
           "type": "cue",
           "value": "cue.equip.itemList.enter"
         },
@@ -372,7 +372,7 @@
           "value": "down"
         },
         {
-          "frame": 1053,
+          "frame": 1051,
           "type": "cue",
           "value": "cue.down"
         },
@@ -387,11 +387,6 @@
           "value": "confirm"
         },
         {
-          "frame": 1108,
-          "type": "cue",
-          "value": "cue.up"
-        },
-        {
           "frame": 1110,
           "type": "anim-onset",
           "value": "equip.itemList.up"
@@ -400,6 +395,11 @@
           "frame": 1110,
           "type": "input",
           "value": "up"
+        },
+        {
+          "frame": 1112,
+          "type": "cue",
+          "value": "cue.up"
         },
         {
           "frame": 1133,
@@ -435,7 +435,7 @@
           "value": "cancel"
         },
         {
-          "frame": 1196,
+          "frame": 1193,
           "type": "cue",
           "value": "cue.equip.itemList.exit"
         },
@@ -443,11 +443,6 @@
           "frame": 1206,
           "type": "anim-onset",
           "value": "equip.slotSelect.cancel"
-        },
-        {
-          "frame": 1206,
-          "type": "cue",
-          "value": "cue.cancel"
         },
         {
           "frame": 1206,
@@ -475,6 +470,16 @@
           "frame": 1233,
           "type": "input",
           "value": "cancel"
+        },
+        {
+          "frame": 1236,
+          "type": "cue",
+          "value": "cue.equip.slotSelect.exit"
+        },
+        {
+          "frame": 1300,
+          "type": "cue",
+          "value": "cue.equip.exit"
         }
       ]
     },
@@ -496,18 +501,8 @@
         },
         {
           "frame": 1303,
-          "type": "cue",
-          "value": "cue.equip.exit"
-        },
-        {
-          "frame": 1303,
           "type": "input",
           "value": "cancel"
-        },
-        {
-          "frame": 1341,
-          "type": "cue",
-          "value": "cue.down"
         },
         {
           "frame": 1343,
@@ -518,6 +513,11 @@
           "frame": 1343,
           "type": "input",
           "value": "down"
+        },
+        {
+          "frame": 1347,
+          "type": "cue",
+          "value": "cue.down"
         }
       ]
     },
@@ -538,18 +538,13 @@
         },
         {
           "frame": 1377,
-          "type": "input",
-          "value": "confirm"
-        },
-        {
-          "frame": 1378,
           "type": "cue",
           "value": "cue.persona.enter"
         },
         {
-          "frame": 1451,
-          "type": "cue",
-          "value": "cue.down"
+          "frame": 1377,
+          "type": "input",
+          "value": "confirm"
         },
         {
           "frame": 1453,
@@ -562,19 +557,24 @@
           "value": "down"
         },
         {
-          "frame": 1506,
-          "type": "anim-onset",
-          "value": "persona.list.down"
-        },
-        {
-          "frame": 1506,
+          "frame": 1462,
           "type": "cue",
           "value": "cue.down"
         },
         {
           "frame": 1506,
+          "type": "anim-onset",
+          "value": "persona.list.down"
+        },
+        {
+          "frame": 1506,
           "type": "input",
           "value": "down"
+        },
+        {
+          "frame": 1512,
+          "type": "cue",
+          "value": "cue.down"
         },
         {
           "frame": 1557,
@@ -587,7 +587,7 @@
           "value": "down"
         },
         {
-          "frame": 1561,
+          "frame": 1563,
           "type": "cue",
           "value": "cue.down"
         }
@@ -620,7 +620,7 @@
           "value": "detail"
         },
         {
-          "frame": 1616,
+          "frame": 1614,
           "type": "cue",
           "value": "cue.persona.status.enter"
         },
@@ -645,9 +645,9 @@
           "value": "nextTab"
         },
         {
-          "frame": 1736,
+          "frame": 1734,
           "type": "cue",
-          "value": "cue.nextTab"
+          "value": "cue.persona.change"
         },
         {
           "frame": 1785,
@@ -660,11 +660,6 @@
           "value": "nextTab"
         },
         {
-          "frame": 1822,
-          "type": "cue",
-          "value": "cue.confirm"
-        },
-        {
           "frame": 1823,
           "type": "anim-onset",
           "value": "persona.status.confirm"
@@ -673,6 +668,11 @@
           "frame": 1823,
           "type": "input",
           "value": "confirm"
+        },
+        {
+          "frame": 1826,
+          "type": "cue",
+          "value": "cue.persona.change"
         }
       ]
     },
@@ -698,9 +698,14 @@
           "value": "cancel"
         },
         {
-          "frame": 1887,
+          "frame": 1884,
           "type": "cue",
           "value": "cue.persona.status.exit"
+        },
+        {
+          "frame": 1952,
+          "type": "cue",
+          "value": "cue.persona.exit"
         }
       ]
     },
@@ -724,11 +729,6 @@
           "frame": 1958,
           "type": "input",
           "value": "cancel"
-        },
-        {
-          "frame": 1960,
-          "type": "cue",
-          "value": "cue.persona.exit"
         },
         {
           "frame": 2006,
@@ -774,18 +774,13 @@
         },
         {
           "frame": 2049,
-          "type": "input",
-          "value": "confirm"
-        },
-        {
-          "frame": 2050,
           "type": "cue",
           "value": "cue.stats.enter"
         },
         {
-          "frame": 2125,
-          "type": "cue",
-          "value": "cue.down"
+          "frame": 2049,
+          "type": "input",
+          "value": "confirm"
         },
         {
           "frame": 2127,
@@ -798,21 +793,21 @@
           "value": "down"
         },
         {
-          "frame": 2158,
-          "type": "anim-onset",
-          "value": "stats.partyList.down"
-        },
-        {
-          "frame": 2158,
-          "type": "input",
-          "value": "down"
-        },
-        {
-          "frame": 2180,
+          "frame": 2131,
           "type": "cue",
           "value": "cue.down"
         },
         {
+          "frame": 2158,
+          "type": "anim-onset",
+          "value": "stats.partyList.down"
+        },
+        {
+          "frame": 2158,
+          "type": "input",
+          "value": "down"
+        },
+        {
           "frame": 2182,
           "type": "anim-onset",
           "value": "stats.partyList.down"
@@ -821,6 +816,11 @@
           "frame": 2182,
           "type": "input",
           "value": "down"
+        },
+        {
+          "frame": 2186,
+          "type": "cue",
+          "value": "cue.down"
         },
         {
           "frame": 2206,
@@ -833,7 +833,7 @@
           "value": "down"
         },
         {
-          "frame": 2207,
+          "frame": 2211,
           "type": "cue",
           "value": "cue.down"
         },
@@ -883,7 +883,7 @@
           "value": "down"
         },
         {
-          "frame": 2303,
+          "frame": 2306,
           "type": "cue",
           "value": "cue.down"
         },
@@ -894,13 +894,13 @@
         },
         {
           "frame": 2330,
-          "type": "cue",
-          "value": "cue.down"
-        },
-        {
-          "frame": 2330,
           "type": "input",
           "value": "down"
+        },
+        {
+          "frame": 2334,
+          "type": "cue",
+          "value": "cue.down"
         },
         {
           "frame": 2367,
@@ -913,14 +913,9 @@
           "value": "down"
         },
         {
-          "frame": 2372,
+          "frame": 2371,
           "type": "cue",
           "value": "cue.down"
-        },
-        {
-          "frame": 2413,
-          "type": "cue",
-          "value": "cue.up"
         },
         {
           "frame": 2415,
@@ -931,6 +926,11 @@
           "frame": 2415,
           "type": "input",
           "value": "up"
+        },
+        {
+          "frame": 2418,
+          "type": "cue",
+          "value": "cue.stats.characterDetail.enter"
         }
       ]
     },
@@ -972,11 +972,6 @@
           "value": "confirm"
         },
         {
-          "frame": 2550,
-          "type": "cue",
-          "value": "cue.nextTab"
-        },
-        {
           "frame": 2552,
           "type": "anim-onset",
           "value": "stats.characterDetail.nextTab"
@@ -985,6 +980,11 @@
           "frame": 2552,
           "type": "input",
           "value": "nextTab"
+        },
+        {
+          "frame": 2554,
+          "type": "cue",
+          "value": "cue.nextTab"
         },
         {
           "frame": 2651,
@@ -997,12 +997,7 @@
           "value": "nextTab"
         },
         {
-          "frame": 2656,
-          "type": "cue",
-          "value": "cue.nextTab"
-        },
-        {
-          "frame": 2729,
+          "frame": 2653,
           "type": "cue",
           "value": "cue.nextTab"
         },
@@ -1017,7 +1012,7 @@
           "value": "nextTab"
         },
         {
-          "frame": 2812,
+          "frame": 2734,
           "type": "cue",
           "value": "cue.nextTab"
         },
@@ -1032,6 +1027,11 @@
           "value": "nextTab"
         },
         {
+          "frame": 2816,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
           "frame": 2883,
           "type": "anim-onset",
           "value": "stats.characterDetail.nextTab"
@@ -1042,7 +1042,7 @@
           "value": "nextTab"
         },
         {
-          "frame": 2888,
+          "frame": 2885,
           "type": "cue",
           "value": "cue.nextTab"
         },
@@ -1063,13 +1063,13 @@
         },
         {
           "frame": 3018,
-          "type": "cue",
-          "value": "cue.nextTab"
-        },
-        {
-          "frame": 3018,
           "type": "input",
           "value": "nextTab"
+        },
+        {
+          "frame": 3020,
+          "type": "cue",
+          "value": "cue.nextTab"
         },
         {
           "frame": 3077,
@@ -1082,7 +1082,7 @@
           "value": "nextTab"
         },
         {
-          "frame": 3082,
+          "frame": 3079,
           "type": "cue",
           "value": "cue.nextTab"
         },
@@ -1097,7 +1097,7 @@
           "value": "nextTab"
         },
         {
-          "frame": 3153,
+          "frame": 3150,
           "type": "cue",
           "value": "cue.nextTab"
         },
@@ -1143,11 +1143,6 @@
           "value": "prevSubTab"
         },
         {
-          "frame": 3416,
-          "type": "cue",
-          "value": "cue.nextTab"
-        },
-        {
           "frame": 3417,
           "type": "anim-onset",
           "value": "stats.theurgy.nextTab"
@@ -1156,6 +1151,11 @@
           "frame": 3417,
           "type": "input",
           "value": "nextTab"
+        },
+        {
+          "frame": 3421,
+          "type": "cue",
+          "value": "cue.nextTab"
         },
         {
           "frame": 3467,
@@ -1173,11 +1173,6 @@
           "value": "cue.nextTab"
         },
         {
-          "frame": 3512,
-          "type": "cue",
-          "value": "cue.nextTab"
-        },
-        {
           "frame": 3513,
           "type": "anim-onset",
           "value": "stats.theurgy.nextTab"
@@ -1186,6 +1181,16 @@
           "frame": 3513,
           "type": "input",
           "value": "nextTab"
+        },
+        {
+          "frame": 3517,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 3557,
+          "type": "cue",
+          "value": "cue.stats.theurgy.exit"
         }
       ]
     },
@@ -1206,13 +1211,13 @@
         },
         {
           "frame": 3567,
-          "type": "cue",
-          "value": "cue.stats.theurgy.exit"
-        },
-        {
-          "frame": 3567,
           "type": "input",
           "value": "nextSubTab"
+        },
+        {
+          "frame": 3622,
+          "type": "cue",
+          "value": "cue.stats.personaDetail.enter"
         }
       ]
     },
@@ -1241,11 +1246,6 @@
           "value": "nextSubTab"
         },
         {
-          "frame": 3626,
-          "type": "cue",
-          "value": "cue.stats.personaDetail.enter"
-        },
-        {
           "frame": 3690,
           "type": "anim-onset",
           "value": "stats.personaDetail.nextTab"
@@ -1256,7 +1256,7 @@
           "value": "nextTab"
         },
         {
-          "frame": 3691,
+          "frame": 3695,
           "type": "cue",
           "value": "cue.nextTab"
         },
@@ -1372,7 +1372,7 @@
           "value": "cancel"
         },
         {
-          "frame": 4150,
+          "frame": 4147,
           "type": "cue",
           "value": "cue.stats.socialStats.exit"
         },
@@ -1385,6 +1385,11 @@
           "frame": 4199,
           "type": "input",
           "value": "cancel"
+        },
+        {
+          "frame": 4204,
+          "type": "cue",
+          "value": "cue.stats.characterDetail.exit"
         }
       ]
     },
@@ -1403,11 +1408,6 @@
           "frame": 4220,
           "type": "anim-onset",
           "value": "stats.characterDetail.exit"
-        },
-        {
-          "frame": 4220,
-          "type": "cue",
-          "value": "cue.stats.characterDetail.exit"
         },
         {
           "frame": 4220,
@@ -1470,7 +1470,7 @@
           "value": "confirm"
         },
         {
-          "frame": 4361,
+          "frame": 4360,
           "type": "cue",
           "value": "cue.quest.enter"
         }
@@ -1503,7 +1503,7 @@
           "value": "nextTab"
         },
         {
-          "frame": 4516,
+          "frame": 4517,
           "type": "cue",
           "value": "cue.quest.missingPersons.enter"
         },
@@ -1518,7 +1518,7 @@
           "value": "down"
         },
         {
-          "frame": 4611,
+          "frame": 4610,
           "type": "cue",
           "value": "cue.down"
         },
@@ -1533,7 +1533,7 @@
           "value": "down"
         },
         {
-          "frame": 4625,
+          "frame": 4631,
           "type": "cue",
           "value": "cue.down"
         },
@@ -1548,11 +1548,6 @@
           "value": "down"
         },
         {
-          "frame": 4708,
-          "type": "cue",
-          "value": "cue.down"
-        },
-        {
           "frame": 4710,
           "type": "anim-onset",
           "value": "quest.missingPersons.down"
@@ -1561,6 +1556,11 @@
           "frame": 4710,
           "type": "input",
           "value": "down"
+        },
+        {
+          "frame": 4715,
+          "type": "cue",
+          "value": "cue.down"
         },
         {
           "frame": 4742,
@@ -1685,7 +1685,7 @@
           "value": "confirm"
         },
         {
-          "frame": 5082,
+          "frame": 5081,
           "type": "cue",
           "value": "cue.socialLink.enter"
         }
@@ -1735,7 +1735,7 @@
           "value": "confirm"
         },
         {
-          "frame": 5195,
+          "frame": 5194,
           "type": "cue",
           "value": "cue.socialLink.detail.enter"
         },
@@ -1750,76 +1750,76 @@
           "value": "down"
         },
         {
-          "frame": 5353,
+          "frame": 5351,
+          "type": "cue",
+          "value": "cue.cancel"
+        },
+        {
+          "frame": 5384,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5384,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5448,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5448,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5453,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 5518,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5518,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5522,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 5590,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5590,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5651,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5651,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5655,
           "type": "cue",
           "value": "cue.down"
         },
         {
-          "frame": 5384,
-          "type": "anim-onset",
-          "value": "socialLink.detail.nextTab"
-        },
-        {
-          "frame": 5384,
-          "type": "input",
-          "value": "nextTab"
-        },
-        {
-          "frame": 5448,
-          "type": "anim-onset",
-          "value": "socialLink.detail.nextTab"
-        },
-        {
-          "frame": 5448,
-          "type": "input",
-          "value": "nextTab"
-        },
-        {
-          "frame": 5450,
-          "type": "cue",
-          "value": "cue.nextTab"
-        },
-        {
-          "frame": 5518,
-          "type": "anim-onset",
-          "value": "socialLink.detail.nextTab"
-        },
-        {
-          "frame": 5518,
-          "type": "cue",
-          "value": "cue.nextTab"
-        },
-        {
-          "frame": 5518,
-          "type": "input",
-          "value": "nextTab"
-        },
-        {
-          "frame": 5590,
-          "type": "anim-onset",
-          "value": "socialLink.detail.nextTab"
-        },
-        {
-          "frame": 5590,
-          "type": "input",
-          "value": "nextTab"
-        },
-        {
-          "frame": 5651,
-          "type": "anim-onset",
-          "value": "socialLink.detail.nextTab"
-        },
-        {
-          "frame": 5651,
-          "type": "input",
-          "value": "nextTab"
-        },
-        {
-          "frame": 5656,
-          "type": "cue",
-          "value": "cue.nextTab"
-        },
-        {
           "frame": 5689,
           "type": "anim-onset",
           "value": "socialLink.detail.nextTab"
@@ -1830,9 +1830,9 @@
           "value": "nextTab"
         },
         {
-          "frame": 5694,
+          "frame": 5693,
           "type": "cue",
-          "value": "cue.nextTab"
+          "value": "cue.down"
         },
         {
           "frame": 5716,
@@ -1851,13 +1851,13 @@
         },
         {
           "frame": 5793,
-          "type": "cue",
-          "value": "cue.nextTab"
-        },
-        {
-          "frame": 5793,
           "type": "input",
           "value": "nextTab"
+        },
+        {
+          "frame": 5797,
+          "type": "cue",
+          "value": "cue.nextTab"
         },
         {
           "frame": 5855,
@@ -1900,7 +1900,7 @@
           "value": "nextTab"
         },
         {
-          "frame": 6040,
+          "frame": 6041,
           "type": "cue",
           "value": "cue.nextTab"
         },
@@ -1915,7 +1915,7 @@
           "value": "nextTab"
         },
         {
-          "frame": 6095,
+          "frame": 6096,
           "type": "cue",
           "value": "cue.nextTab"
         },
@@ -1950,11 +1950,6 @@
           "value": "nextTab"
         },
         {
-          "frame": 6302,
-          "type": "cue",
-          "value": "cue.nextTab"
-        },
-        {
           "frame": 6304,
           "type": "anim-onset",
           "value": "socialLink.detail.nextTab"
@@ -1963,6 +1958,11 @@
           "frame": 6304,
           "type": "input",
           "value": "nextTab"
+        },
+        {
+          "frame": 6309,
+          "type": "cue",
+          "value": "cue.nextTab"
         },
         {
           "frame": 6353,
@@ -2020,6 +2020,11 @@
           "frame": 6512,
           "type": "input",
           "value": "cancel"
+        },
+        {
+          "frame": 6562,
+          "type": "cue",
+          "value": "cue.socialLink.exit"
         }
       ]
     },
@@ -2038,11 +2043,6 @@
           "frame": 6565,
           "type": "anim-onset",
           "value": "socialLink.exit"
-        },
-        {
-          "frame": 6565,
-          "type": "cue",
-          "value": "cue.socialLink.exit"
         },
         {
           "frame": 6565,
@@ -2094,7 +2094,7 @@
           "value": "confirm"
         },
         {
-          "frame": 6663,
+          "frame": 6662,
           "type": "cue",
           "value": "cue.calendar.enter"
         },
@@ -2159,9 +2159,14 @@
           "value": "down"
         },
         {
-          "frame": 6837,
+          "frame": 6838,
           "type": "cue",
-          "value": "cue.down"
+          "value": "cue.page"
+        },
+        {
+          "frame": 7005,
+          "type": "cue",
+          "value": "cue.calendar.exit"
         }
       ]
     },
@@ -2187,16 +2192,6 @@
           "value": "cancel"
         },
         {
-          "frame": 7008,
-          "type": "cue",
-          "value": "cue.calendar.exit"
-        },
-        {
-          "frame": 7044,
-          "type": "cue",
-          "value": "cue.down"
-        },
-        {
           "frame": 7046,
           "type": "anim-onset",
           "value": "root.idle.down"
@@ -2205,6 +2200,11 @@
           "frame": 7046,
           "type": "input",
           "value": "down"
+        },
+        {
+          "frame": 7051,
+          "type": "cue",
+          "value": "cue.down"
         }
       ]
     },
@@ -2237,7 +2237,7 @@
           "value": "confirm"
         },
         {
-          "frame": 7065,
+          "frame": 7064,
           "type": "cue",
           "value": "cue.system.enter"
         }
@@ -2269,7 +2269,7 @@
           "value": "confirm"
         },
         {
-          "frame": 7462,
+          "frame": 7461,
           "type": "cue",
           "value": "cue.system.tutorial.enter"
         },
@@ -2294,11 +2294,6 @@
           "value": "down"
         },
         {
-          "frame": 7634,
-          "type": "cue",
-          "value": "cue.down"
-        },
-        {
           "frame": 7636,
           "type": "anim-onset",
           "value": "system.tutorial.down"
@@ -2307,6 +2302,11 @@
           "frame": 7636,
           "type": "input",
           "value": "down"
+        },
+        {
+          "frame": 7641,
+          "type": "cue",
+          "value": "cue.page"
         },
         {
           "frame": 7656,
@@ -2344,7 +2344,7 @@
           "value": "nextTab"
         },
         {
-          "frame": 7703,
+          "frame": 7705,
           "type": "cue",
           "value": "cue.nextTab"
         },
@@ -2359,7 +2359,7 @@
           "value": "nextTab"
         },
         {
-          "frame": 7717,
+          "frame": 7719,
           "type": "cue",
           "value": "cue.nextTab"
         },
@@ -2384,9 +2384,9 @@
           "value": "down"
         },
         {
-          "frame": 7744,
+          "frame": 7740,
           "type": "cue",
-          "value": "cue.down"
+          "value": "cue.page"
         },
         {
           "frame": 7745,
@@ -2397,6 +2397,11 @@
           "frame": 7745,
           "type": "input",
           "value": "down"
+        },
+        {
+          "frame": 7770,
+          "type": "cue",
+          "value": "cue.system.tutorial.exit"
         }
       ]
     },
@@ -2420,11 +2425,6 @@
           "frame": 7771,
           "type": "input",
           "value": "cancel"
-        },
-        {
-          "frame": 7772,
-          "type": "cue",
-          "value": "cue.system.tutorial.exit"
         },
         {
           "frame": 7803,
@@ -2462,6 +2462,11 @@
           "frame": 7848,
           "type": "input",
           "value": "confirm"
+        },
+        {
+          "frame": 8046,
+          "type": "cue",
+          "value": "cue.system.config.exit"
         }
       ]
     },
@@ -2487,16 +2492,6 @@
           "value": "cancel"
         },
         {
-          "frame": 8049,
-          "type": "cue",
-          "value": "cue.system.config.exit"
-        },
-        {
-          "frame": 8088,
-          "type": "cue",
-          "value": "cue.down"
-        },
-        {
           "frame": 8090,
           "type": "anim-onset",
           "value": "system.top.down"
@@ -2505,6 +2500,11 @@
           "frame": 8090,
           "type": "input",
           "value": "down"
+        },
+        {
+          "frame": 8095,
+          "type": "cue",
+          "value": "cue.down"
         }
       ]
     },
@@ -2529,15 +2529,15 @@
         },
         {
           "frame": 8117,
-          "type": "input",
-          "value": "confirm"
-        },
-        {
-          "frame": 8118,
           "type": "cue",
           "value": "cue.system.dictionary.enter"
         },
         {
+          "frame": 8117,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
           "frame": 8203,
           "type": "anim-onset",
           "value": "system.dictionary.down"
@@ -2568,11 +2568,6 @@
           "value": "down"
         },
         {
-          "frame": 8225,
-          "type": "cue",
-          "value": "cue.down"
-        },
-        {
           "frame": 8228,
           "type": "anim-onset",
           "value": "system.dictionary.down"
@@ -2581,6 +2576,11 @@
           "frame": 8228,
           "type": "input",
           "value": "down"
+        },
+        {
+          "frame": 8233,
+          "type": "cue",
+          "value": "cue.down"
         },
         {
           "frame": 8235,
@@ -2593,11 +2593,6 @@
           "value": "down"
         },
         {
-          "frame": 8239,
-          "type": "cue",
-          "value": "cue.down"
-        },
-        {
           "frame": 8240,
           "type": "anim-onset",
           "value": "system.dictionary.down"
@@ -2606,6 +2601,11 @@
           "frame": 8240,
           "type": "input",
           "value": "down"
+        },
+        {
+          "frame": 8245,
+          "type": "cue",
+          "value": "cue.down"
         },
         {
           "frame": 8246,
@@ -2618,19 +2618,24 @@
           "value": "down"
         },
         {
+          "frame": 8251,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
           "frame": 8253,
           "type": "anim-onset",
           "value": "system.dictionary.down"
         },
         {
           "frame": 8253,
-          "type": "cue",
-          "value": "cue.down"
-        },
-        {
-          "frame": 8253,
           "type": "input",
           "value": "down"
+        },
+        {
+          "frame": 8290,
+          "type": "cue",
+          "value": "cue.system.dictionary.exit"
         }
       ]
     },
@@ -2658,11 +2663,6 @@
           "value": "cancel"
         },
         {
-          "frame": 8295,
-          "type": "cue",
-          "value": "cue.system.dictionary.exit"
-        },
-        {
           "frame": 8334,
           "type": "anim-onset",
           "value": "system.top.down"
@@ -2673,7 +2673,7 @@
           "value": "down"
         },
         {
-          "frame": 8335,
+          "frame": 8338,
           "type": "cue",
           "value": "cue.down"
         },
@@ -2688,7 +2688,7 @@
           "value": "down"
         },
         {
-          "frame": 8397,
+          "frame": 8398,
           "type": "cue",
           "value": "cue.down"
         },
@@ -2746,7 +2746,7 @@
           "value": "down"
         },
         {
-          "frame": 8514,
+          "frame": 8517,
           "type": "cue",
           "value": "cue.down"
         },
@@ -2761,7 +2761,7 @@
           "value": "down"
         },
         {
-          "frame": 8527,
+          "frame": 8530,
           "type": "cue",
           "value": "cue.down"
         },
@@ -2791,7 +2791,7 @@
           "value": "down"
         },
         {
-          "frame": 8555,
+          "frame": 8558,
           "type": "cue",
           "value": "cue.down"
         },
@@ -2837,7 +2837,7 @@
           "value": "cancel"
         },
         {
-          "frame": 8625,
+          "frame": 8622,
           "type": "cue",
           "value": "cue.system.rewind.exit"
         }
@@ -2877,7 +2877,7 @@
           "value": "up"
         },
         {
-          "frame": 8734,
+          "frame": 8736,
           "type": "cue",
           "value": "cue.up"
         },
@@ -2961,14 +2961,9 @@
           "value": "confirm"
         },
         {
-          "frame": 8801,
+          "frame": 8800,
           "type": "cue",
           "value": "cue.equip.enter"
-        },
-        {
-          "frame": 8893,
-          "type": "cue",
-          "value": "cue.up"
         },
         {
           "frame": 8895,
@@ -2979,6 +2974,11 @@
           "frame": 8895,
           "type": "input",
           "value": "up"
+        },
+        {
+          "frame": 8900,
+          "type": "cue",
+          "value": "cue.up"
         },
         {
           "frame": 8918,
@@ -3013,7 +3013,7 @@
           "value": "confirm"
         },
         {
-          "frame": 8940,
+          "frame": 8939,
           "type": "cue",
           "value": "cue.equip.slotSelect.enter"
         }
@@ -3039,13 +3039,13 @@
         },
         {
           "frame": 9132,
-          "type": "cue",
-          "value": "cue.equip.slotSelect.exit"
-        },
-        {
-          "frame": 9132,
           "type": "input",
           "value": "cancel"
+        },
+        {
+          "frame": 9134,
+          "type": "cue",
+          "value": "cue.equip.slotSelect.exit"
         }
       ]
     }
