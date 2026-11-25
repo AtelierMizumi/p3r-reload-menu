@@ -11,6 +11,7 @@ import {
 } from './engine/fsm';
 import { createInput, type Action, type InputSource } from './engine/input';
 import { audio as generatedAudio, fixture, input as generatedInput, menuGraph, meta } from './generated';
+import { createEquipScreen } from './screens/equip';
 import { createRootScreen } from './screens/root';
 
 export interface ScreenModule {
@@ -224,6 +225,7 @@ export function createApp(config: AppConfig): P3RApp {
   });
 
   registerScreen(createRootScreen());
+  registerScreen(createEquipScreen());
   applyRendererSizing();
   updateViewport();
   window.addEventListener('resize', updateViewport);
