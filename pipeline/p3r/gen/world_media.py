@@ -382,11 +382,40 @@ def generate_audio(ctx: GenContext) -> dict[str, int]:
     if decoded_manifest_path.is_file():
         decoded_tracks = ctx.read_json(decoded_manifest_path)
         ctx.add_pak(
-            "audio.decodedTracks",
-            asset_path="P3R/Content/Xrd777/CriData/Stream/system.awb",
+            "audio.decodedTracks.sampleRate",
+            asset_path="P3R/Content/Xrd777/CriData/CueSheet/system.uasset",
             file_path=decoded_manifest_path,
-            pointer="/",
+            pointer="/sampleRate",
         )
+        ctx.add_pak(
+            "audio.decodedTracks.decoder",
+            asset_path="P3R/Content/Xrd777/CriData/CueSheet/system.uasset",
+            file_path=decoded_manifest_path,
+            pointer="/decoder",
+        )
+        ctx.add_pak(
+            "audio.decodedTracks.timelineCueMap",
+            asset_path="P3R/Content/Xrd777/CriData/CueSheet/system.uasset",
+            file_path=decoded_manifest_path,
+            pointer="/timelineCueMap",
+        )
+        for cue_key, entry in sorted(decoded_tracks.get("cues", {}).items(), key=lambda kv: str(kv[0])):
+            wav_file = ctx.extract_dir / str(entry["wavRelPath"])
+            ctx.add_pak(
+                f"audio.decodedTracks.cues.{cue_key}",
+                asset_path="P3R/Content/Xrd777/CriData/CueSheet/system.uasset",
+                file_path=wav_file,
+                pointer=f"/cues/{cue_key}",
+            )
+        for track_id, entry in sorted(decoded_tracks.get("bgm", {}).items(), key=lambda kv: str(kv[0])):
+            wav_file = ctx.extract_dir / str(entry["wavRelPath"])
+            bank = str(entry.get("bank", "bgm"))
+            ctx.add_pak(
+                f"audio.decodedTracks.bgm.{track_id}",
+                asset_path=f"P3R/Content/Xrd777/CriData/Stream/{bank}.awb",
+                file_path=wav_file,
+                pointer=f"/bgm/{track_id}",
+            )
     else:
         ctx.add_derived(
             "audio.decodedTracks",

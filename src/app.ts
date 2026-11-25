@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { fixture, input as generatedInput, menuGraph, meta } from './generated';
+import { createAudio, type AudioEngine } from './audio/engine';
+import { audio as generatedAudio, fixture, input as generatedInput, menuGraph, meta } from './generated';
 import { preloadState } from './engine/assets';
 import { createClock, type Clock, type ClockMode } from './engine/clock';
 import {
@@ -28,6 +29,7 @@ export interface P3RApp {
   readonly clock: Clock;
   readonly input: InputSource;
   readonly fsm: MenuMachine;
+  readonly audio: AudioEngine;
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
   readonly camera: THREE.OrthographicCamera;
@@ -69,6 +71,7 @@ export function createApp(config: AppConfig): P3RApp {
   const clock = createClock(mode, meta.fps);
   const input = createInput(generatedInput.bindings, generatedInput.repeat, clock);
   const fsm = createMenuMachine(menuGraph, clock);
+  const audio = createAudio(generatedAudio);
   const screens = new Map<ScreenId, ScreenModule>();
 
   const renderer = createWebGL2Renderer(canvas);
@@ -135,7 +138,18 @@ export function createApp(config: AppConfig): P3RApp {
     }
   }
 
+  const onFirstGesture = (): void => {
+    audio.unlock();
+    window.removeEventListener('keydown', onFirstGesture);
+    window.removeEventListener('pointerdown', onFirstGesture);
+  };
+  window.addEventListener('keydown', onFirstGesture);
+  window.addEventListener('pointerdown', onFirstGesture);
+
   const unsubInput = input.on((action) => {
+    if (mode === 'realtime') {
+      audio.unlock();
+    }
     const prev = fsm.state();
     const handled = fsm.dispatch(action);
     const next = fsm.state();
@@ -165,9 +179,12 @@ export function createApp(config: AppConfig): P3RApp {
 
   function dispose(): void {
     window.removeEventListener('resize', updateViewport);
+    window.removeEventListener('keydown', onFirstGesture);
+    window.removeEventListener('pointerdown', onFirstGesture);
     unsubClock();
     unsubTransition();
     unsubInput();
+    audio.dispose();
     input.dispose();
     clock.dispose();
     renderer.dispose();
@@ -177,6 +194,7 @@ export function createApp(config: AppConfig): P3RApp {
     clock,
     input,
     fsm,
+    audio,
     renderer,
     scene,
     camera,
