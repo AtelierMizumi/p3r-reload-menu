@@ -17,6 +17,7 @@ import { createPersonaScreen } from './screens/persona';
 import { createQuestScreen } from './screens/quest';
 import { createRootScreen } from './screens/root';
 import { createSkillScreen } from './screens/skill';
+import { createSocialLinkScreen } from './screens/sociallink';
 import { createStatsScreen } from './screens/stats';
 
 export interface ScreenModule {
@@ -236,6 +237,7 @@ export function createApp(config: AppConfig): P3RApp {
   registerScreen(createEquipScreen());
   registerScreen(createPersonaScreen());
   registerScreen(createQuestScreen());
+  registerScreen(createSocialLinkScreen());
   registerScreen(createStatsScreen());
   applyRendererSizing();
   updateViewport();

@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import { createClock } from '../../../src/engine/clock';
+import { createMenuMachine } from '../../../src/engine/fsm';
+import { fixture, menuGraph } from '../../../src/generated';
+import { createSocialLinkScreen, type SocialLinkStateSnapshot } from '../../../src/screens/sociallink';
+import {
+  formatProfileDescription,
+  resolveOutlineText,
+  resolveSocialLinkEntries,
+} from '../../../src/screens/sociallink/data';
+
+describe('socialLink data helpers', () => {
+  it('resolves all 17 fixture social links with metadata, members, and tarot textures', () => {
+    const entries = resolveSocialLinkEntries();
+    expect(entries).toHaveLength(fixture.socialLinks.length);
+
+    const fool = entries[0];
+    expect(fool.socialLinkId).toBe('RC_FOOL___');
+    expect(fool.communityName).toBe('SEES');
+    expect(fool.rank).toBe(5);
+    expect(fool.isMax).toBe(false);
+    expect(fool.tarotTexKey).toContain('0000');
+    expect(fool.bustupTexKey).toContain('0105');
+    expect(fool.members.map((m) => m.name)).toEqual([
+      'Mitsuru Kirijo',
+      'Akihiko Sanada',
+      'Shinjiro Aragaki',
+      'Yukari Takeba',
+      'Junpei Iori',
+      'Fuuka Yamagishi',
+      'Koromaru',
+      'Ken Amada',
+    ]);
+
+    const hierophant = entries[3];
+    expect(hierophant.socialLinkId).toBe('RC_HIEROPH');
+    expect(hierophant.communityName).toBe('Old Couple');
+    expect(hierophant.members.map((m) => m.name)).toEqual([
+      'Bunkichi Kitamura',
+      'Mitsuko Kitamura',
+    ]);
+
+    const moon = entries[15];
+    expect(moon.socialLinkId).toBe('RC_MOON___');
+    expect(moon.rank).toBe(10);
+    expect(moon.isMax).toBe(true);
+  });
+
+  it('resolves BMD outline text by rank and substitutes protagonist name in profiles', () => {
+    const foolOutline = resolveOutlineText(1, 5, false);
+    expect(foolOutline).toContain('Yakushima');
+
+    const moonOutline = resolveOutlineText(19, 10, false);
+    expect(moonOutline).toContain('Gourmet King');
+
+    const entries = resolveSocialLinkEntries();
+    const death = entries.find((e) => e.socialLinkId === 'RC_DEATH__');
+    expect(death).toBeDefined();
+    const pharosProfile = formatProfileDescription(death!.members[0].rawDescription);
+    expect(pharosProfile).toContain('Makoto Yuki');
+    expect(pharosProfile).not.toContain('before ,');
+  });
+});
+
+describe('createSocialLinkScreen', () => {
+  function setupMachine(initialState: 'socialLink.list' | 'socialLink.detail' = 'socialLink.list') {
+    const fsm = createMenuMachine(menuGraph, createClock('deterministic', 60));
+    fsm.setState('root.idle', 5000);
+    fsm.dispatch('open.socialLink');
+    if (initialState === 'socialLink.detail') {
+      fsm.dispatch('confirm');
+    }
+    const screen = createSocialLinkScreen();
+    screen.enter(
+      { screenId: 'root', subStateId: 'root.idle', enteredAt: 5000, frame: 5000 },
+      5080,
+    );
+    if (initialState === 'socialLink.detail') {
+      screen.onAction?.('confirm', 5190);
+    }
+    return { fsm, screen };
+  }
+
+  it('exposes socialLink screenId and both list/detail subStates', () => {
+    const screen = createSocialLinkScreen();
+    expect(screen.id).toBe('socialLink');
+    expect(screen.subStates).toContain('socialLink.list');
+    expect(screen.subStates).toContain('socialLink.detail');
+  });
+
+  it('navigates list rows with scroll window clamping and wrapping', () => {
+    const { screen } = setupMachine('socialLink.list');
+    let state: SocialLinkStateSnapshot = screen.getState();
+    expect(state.selectedIndex).toBe(0);
+    expect(state.scrollOffset).toBe(0);
+
+    // Move down 6 times -> selectedIndex=6, 5-row window scrolls to offset=2
+    for (let i = 0; i < 6; i += 1) {
+      screen.onAction?.('down', 5100 + i * 10);
+    }
+    state = screen.getState();
+    expect(state.selectedIndex).toBe(6);
+    expect(state.scrollOffset).toBe(2);
+
+    // Wrap backwards from 0 -> 16
+    const { screen: screen2 } = setupMachine('socialLink.list');
+    screen2.onAction?.('up', 5100);
+    state = screen2.getState();
+    expect(state.selectedIndex).toBe(fixture.socialLinks.length - 1);
+    expect(state.scrollOffset).toBe(fixture.socialLinks.length - 5);
+  });
+
+  it('switches links with L/R and scrolls multi-member lists in socialLink.detail', () => {
+    const { screen } = setupMachine('socialLink.detail');
+
+    // Fool has 8 SEES members; scrolling down selects Akihiko Sanada (1), Shinjiro (2), etc.
+    screen.onAction?.('down', 5210);
+    expect(screen.getState().selectedMemberIndex).toBe(1);
+    screen.onAction?.('up', 5220);
+    expect(screen.getState().selectedMemberIndex).toBe(0);
+
+    // nextTab advances Fool -> Magician and resets selectedMemberIndex
+    screen.onAction?.('nextTab', 5400);
+    let st = screen.getState();
+    expect(st.selectedIndex).toBe(1);
+    expect(st.selectedMemberIndex).toBe(0);
+
+    // prevTab wraps from Fool (0) -> Sun (16)
+    screen.onAction?.('prevTab', 5410);
+    expect(screen.getState().selectedIndex).toBe(0);
+    screen.onAction?.('prevTab', 5420);
+    expect(screen.getState().selectedIndex).toBe(fixture.socialLinks.length - 1);
+    screen.onAction?.('nextTab', 5430);
+    expect(screen.getState().selectedIndex).toBe(0);
+  });
+
+  it('transitions cleanly between list, detail, and root via FSM edges', () => {
+    const fsm = createMenuMachine(menuGraph, createClock('deterministic', 60));
+    fsm.setState('root.idle', 5000);
+    fsm.dispatch('open.socialLink');
+    expect(fsm.state().subStateId).toBe('socialLink.list');
+
+    fsm.dispatch('confirm');
+    expect(fsm.state().subStateId).toBe('socialLink.detail');
+
+    fsm.dispatch('cancel');
+    expect(fsm.state().subStateId).toBe('socialLink.list');
+
+    fsm.dispatch('cancel');
+    expect(fsm.state().subStateId).toBe('root.idle');
+  });
+});
