@@ -22,7 +22,7 @@ import {
 } from '../../render/compositor';
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
-import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateEasing } from '../shared/easing';
 import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
 import {
@@ -657,7 +657,26 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       ...backdropBaseLayers,
       { id: 'sociallink-bg-deco', target: null, scene: bgDecoScene, camera: cam, blendMode: 'normal' },
       { id: 'sociallink-wedge', target: null, scene: wedgeScene, camera: cam, blendMode: 'normal' },
-      { id: 'sociallink-chara-shadow', target: null, scene: charaShadowScene, camera: cam, blendMode: 'normal' },
+      {
+        id: 'sociallink-chara-shadow',
+        target: null,
+        scene: charaShadowScene,
+        camera: cam,
+        blendMode: 'normal',
+        render: (ctx) => {
+          if (!charaStage) return;
+          charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
+          charaStage.setBackdropOffsetPx(0, 0);
+          const charaTex = charaStage.render(ctx.frame);
+          if (charaShadowMat) {
+            charaShadowMat.uniforms.uTex.value = charaTex;
+          }
+          if (charaHeroMat) {
+            charaHeroMat.map = charaTex;
+            charaHeroMat.needsUpdate = true;
+          }
+        },
+      },
       { id: 'sociallink-chara-hero', target: null, scene: charaHeroScene, camera: cam, blendMode: 'normal' },
       { id: 'sociallink-bustup', target: null, scene: bustupScene, camera: cam, blendMode: 'normal' },
       { id: 'sociallink-list-ui', target: null, scene: listUiScene, camera: cam, blendMode: 'normal' },
@@ -1614,15 +1633,6 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
     }
 
     playPp2001Anim(wantCardAnim, wantCardStart, frame);
-
-    const charaTex = charaStage.render(frame);
-    if (charaShadowMat) {
-      charaShadowMat.uniforms.uTex.value = charaTex;
-    }
-    if (charaHeroMat) {
-      charaHeroMat.map = charaTex;
-      charaHeroMat.needsUpdate = true;
-    }
   }
 
   return {

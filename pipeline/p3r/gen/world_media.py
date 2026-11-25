@@ -63,7 +63,7 @@ def generate_camera(ctx: GenContext) -> dict[str, int]:
 
 
 def generate_look_adjust(ctx: GenContext) -> dict[str, int]:
-    """Generate src/generated/lookAdjust.ts from DT_CampParamCommon lighting, hero capture, and DoF parameters."""
+    """Generate src/generated/lookAdjust.ts from DT_CampParamCommon and DT_CampCharaLookAdjust."""
     common_path, common_ex, common_asset = ctx.read_export0("Xrd777/UI/Camp/Param/DT_CampParamCommon.json")
     row = common_ex["Rows"]["NewRow"]
 
@@ -79,15 +79,33 @@ def generate_look_adjust(ctx: GenContext) -> dict[str, int]:
         if k.startswith("Edit_") and (k.endswith("_FillColor") or k.endswith("_Near") or k.endswith("_Far"))
     }
 
+    la_path, la_ex, la_asset = ctx.read_export0("Astrea/UI/Camp/Param/DT_CampCharaLookAdjust.json")
+    la_row = la_ex["Rows"]["NewRow"]
+    screen_suffixes = ("Top", "Skill", "Item", "Equip", "Status", "Quest", "System")
+    camp_chara: dict[str, dict[str, Any]] = {}
+    for suffix in screen_suffixes:
+        camp_chara[suffix] = {
+            k[: -len(suffix)]: v
+            for k, v in sorted(la_row.items())
+            if k.endswith(suffix)
+        }
+
     payload = {
         "lightVecOffsets": light_vec_offsets,
         "heroCapture": hero_capture,
         "dof": dof,
+        "campChara": camp_chara,
     }
     ctx.add_pak(
         "lookAdjust",
         asset_path=common_asset,
         file_path=common_path,
+        pointer="/exports/0/Rows/NewRow",
+    )
+    ctx.add_pak(
+        "lookAdjust.campChara",
+        asset_path=la_asset,
+        file_path=la_path,
         pointer="/exports/0/Rows/NewRow",
     )
 
@@ -96,7 +114,7 @@ def generate_look_adjust(ctx: GenContext) -> dict[str, int]:
         f"export const lookAdjust = {to_ts_json(payload)};\n"
     )
     ctx.write_module("lookAdjust.ts", ts)
-    return {"lookAdjustKeys": len(light_vec_offsets) + len(hero_capture) + len(dof)}
+    return {"lookAdjustKeys": len(light_vec_offsets) + len(hero_capture) + len(dof) + len(camp_chara)}
 
 
 def _read_mesh_entry(ctx: GenContext, mesh_json_path: Path) -> dict[str, Any]:

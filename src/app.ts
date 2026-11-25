@@ -113,6 +113,7 @@ export function createApp(config: AppConfig): P3RApp {
   let currentDpr = mode === 'deterministic' ? 1 : Math.max(1, window.devicePixelRatio || 1);
   let seekReplayMode = false;
   let isReady = false;
+  let pendingRealtimeRender = false;
 
   const appRef: P3RApp = {
     clock,
@@ -229,7 +230,19 @@ export function createApp(config: AppConfig): P3RApp {
 
   const unsubClock = clock.onFrame((frame) => {
     if (!seekReplayMode && isReady) {
-      renderFrame(frame);
+      if (mode === 'realtime') {
+        if (!pendingRealtimeRender) {
+          pendingRealtimeRender = true;
+          queueMicrotask(() => {
+            pendingRealtimeRender = false;
+            if (!seekReplayMode && isReady) {
+              renderFrame(clock.frame);
+            }
+          });
+        }
+      } else {
+        renderFrame(frame);
+      }
     }
   });
 

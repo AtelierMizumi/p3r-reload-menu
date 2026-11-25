@@ -30,7 +30,7 @@ import {
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { createUimPlayer } from '../../render/uim';
-import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
 import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
 
@@ -174,11 +174,7 @@ uniform float uClipFeather;
 varying vec2 vUv;
 void main() {
   vec4 chara = texture2D(uCharaTex, vUv);
-  float mask = uHasMask > 0.5 ? texture2D(uHeroMaskTex, vec2(vUv.x, 1.0 - vUv.y)).a : 1.0;
-  float clipX = mix(uClipBotX, uClipTopX, vUv.y);
-  float edgeMask = 1.0 - smoothstep(clipX - uClipFeather, clipX + uClipFeather, vUv.x);
-  float keep = chara.a * max(edgeMask, mask * 0.0);
-  gl_FragColor = vec4(chara.rgb, keep);
+  gl_FragColor = vec4(chara.rgb, chara.a);
   #include <colorspace_fragment>
 }
 `;
@@ -490,6 +486,12 @@ export function createRootScreen(): RootScreenModule {
           id: 'root-chara3d',
           target: null,
           blendMode: 'normal',
+          render: (ctx) => {
+            if (!charaStage) return;
+            charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
+            charaStage.setBackdropOffsetPx(charaBlitMesh.position.x, charaBlitMesh.position.y);
+            charaBlitMat.uniforms.uCharaTex.value = charaStage.render(ctx.frame);
+          },
           scene: charaScene,
           camera: cam,
         },
@@ -731,7 +733,7 @@ export function createRootScreen(): RootScreenModule {
     hasOpenedCamp = false;
   }
 
-  function onAction(action: Action, frame: number): void {
+  function onAction(action: Action, frame: number): boolean | void {
     if (action === 'down') {
       selectedIndex = (selectedIndex + 1) % ROOT_MENU_ITEMS.length;
       cursorSelectFrame = frame;
@@ -745,6 +747,7 @@ export function createRootScreen(): RootScreenModule {
     if (action === 'confirm' && appRef) {
       const selected = ROOT_MENU_ITEMS[selectedIndex];
       appRef.fsm.dispatch(selected.openAction);
+      return true;
     }
   }
 
@@ -809,8 +812,6 @@ export function createRootScreen(): RootScreenModule {
           : campOpenFrame + ROOT_MEAS.backdrop.charaStartAnimFrames;
         void charaStage.play(targetHeroAnim, animStart);
       }
-      const charaTex = charaStage.render(frame);
-      charaBlitMat.uniforms.uCharaTex.value = charaTex;
       const charaT = isInitialEnter
         ? evaluateAnimFrames(
             String(topParams.TopInTitleAnimType),

@@ -21,7 +21,7 @@ import {
 import { createMaterial } from '../../render/materials';
 import { createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
-import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
 import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
 import {
@@ -96,11 +96,7 @@ uniform float uClipFeather;
 varying vec2 vUv;
 void main() {
   vec4 chara = texture2D(uCharaTex, vUv);
-  float mask = uHasMask > 0.5 ? texture2D(uHeroMaskTex, vec2(vUv.x, 1.0 - vUv.y)).a : 1.0;
-  float clipX = mix(uClipBotX, uClipTopX, vUv.y);
-  float edgeMask = 1.0 - smoothstep(clipX - uClipFeather, clipX + uClipFeather, vUv.x);
-  float keep = chara.a * mix(edgeMask, edgeMask * mask, 0.0);
-  gl_FragColor = vec4(chara.rgb, keep);
+  gl_FragColor = vec4(chara.rgb, chara.a);
   #include <colorspace_fragment>
 }
 `;
@@ -350,7 +346,19 @@ export function createSystemScreen(): SystemScreenModule {
         ...backdrop.buildLayers(cam),
         { id: 'system-sub-bg', target: null, scene: subBgScene, camera: cam, blendMode: 'normal' },
         { id: 'system-plg-bg', target: null, scene: plgBgScene, camera: cam, blendMode: 'normal' },
-        { id: 'system-hero', target: null, scene: heroScene, camera: cam, blendMode: 'normal' },
+        {
+          id: 'system-hero',
+          target: null,
+          scene: heroScene,
+          camera: cam,
+          blendMode: 'normal',
+          render: (ctx) => {
+            if (!charaStage || !charaBlitMat || !charaBlitMesh || !charaBlitMesh.visible) return;
+            charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
+            charaStage.setBackdropOffsetPx(charaBlitMesh.position.x, charaBlitMesh.position.y);
+            charaBlitMat.uniforms.uCharaTex.value = charaStage.render(ctx.frame);
+          },
+        },
         { id: 'system-top-base-spr', target: null, scene: topBaseSprScene, camera: cam, blendMode: 'normal' },
         { id: 'system-top-red-cursor', target: null, scene: topRedCursorScene, camera: cam, blendMode: 'normal' },
         { id: 'system-top-white-cursor-fill', target: null, scene: topWhiteCursorScene, camera: cam, blendMode: 'normal' },
@@ -492,8 +500,6 @@ export function createSystemScreen(): SystemScreenModule {
           : enterFrame + m.systemTop.hero.animInFrames;
         void charaStage.play(targetAnim, startF);
       }
-      const tex = charaStage.render(frame);
-      charaBlitMat.uniforms.uCharaTex.value = tex;
       const maskTex = resolveAssetTex(HERO_MASK_SYSTEM_KEY);
       charaBlitMat.uniforms.uHeroMaskTex.value = maskTex;
       charaBlitMat.uniforms.uHasMask.value = maskTex ? 1 : 0;
@@ -1143,7 +1149,6 @@ export function createSystemScreen(): SystemScreenModule {
         currentHeroAnim = targetAnim;
         void charaStage.play(targetAnim, elapsed < cfg.hero.animInFrames ? enterFrame : enterFrame + cfg.hero.animInFrames);
       }
-      charaBlitMat.uniforms.uCharaTex.value = charaStage.render(frame);
       const maskTex = resolveAssetTex(isBgm && isDetail ? HERO_MASK_BGM_KEY : HERO_MASK_CONFIG_KEY);
       charaBlitMat.uniforms.uHeroMaskTex.value = maskTex;
       charaBlitMat.uniforms.uHasMask.value = maskTex ? 1 : 0;
@@ -1938,7 +1943,7 @@ export function createSystemScreen(): SystemScreenModule {
       appRef = app;
     },
 
-    async preload(_subStateId: SubStateId): Promise<void> {
+    async preload(subStateId: SubStateId): Promise<void> {
       syncFromFsm();
       ensurePipeline();
       await Promise.all([
@@ -1946,6 +1951,24 @@ export function createSystemScreen(): SystemScreenModule {
         ensureAssetsLoaded(),
         ensureCharaReady(),
       ]);
+      if (charaStage) {
+        const m = getSystemLayout();
+        const isConfig =
+          subStateId === 'system.config' ||
+          subStateId === 'system.configDetail' ||
+          currentSubState === 'system.config' ||
+          currentSubState === 'system.configDetail';
+        if (isConfig) {
+          const isBgm =
+            (subStateId === 'system.configDetail' || currentSubState === 'system.configDetail') &&
+            configCategories[configCategoryIndex]?.id === 'CFG_24';
+          const inAnim = isBgm ? m.config.hero.animBgmIn : m.config.hero.animIn;
+          const loopAnim = isBgm ? m.config.hero.animBgmLoop : m.config.hero.animLoop;
+          await charaStage.play(inAnim, enterFrame);
+          currentHeroAnim = loopAnim;
+          await charaStage.play(loopAnim, enterFrame + m.config.hero.animInFrames);
+        }
+      }
     },
 
     reset(): void {

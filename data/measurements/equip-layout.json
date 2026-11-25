@@ -71,8 +71,8 @@
   "chara": {
     "offsetX": 0,
     "offsetY": 0,
-    "clipTopX": 0.44,
-    "clipBotX": 0.34,
+    "clipTopX": 1.0,
+    "clipBotX": 1.0,
     "clipFeather": 0.055,
     "entryAnim": "A_PC0051_UIA0007_BASE_Campequip",
     "loopAnim": "A_PC0051_UIA0008_BASE_CampequipLoop",

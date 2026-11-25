@@ -44,8 +44,8 @@
   "hero": {
     "offsetX": 120,
     "offsetY": 60,
-    "clipTopX": 0.98,
-    "clipBotX": 0.98,
+    "clipTopX": 1.0,
+    "clipBotX": 1.0,
     "clipFeather": 0.02,
     "startAnimFrames": 200,
     "silDark": [0.008, 0.165, 0.486, 1.0],

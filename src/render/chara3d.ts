@@ -59,12 +59,16 @@ export type MaterialResolver = (
   gltfMaterial: THREE.Material,
 ) => THREE.Material | null | undefined;
 
+export type CharaRenderMode = 'default' | 'itemSilhouette';
+
 export interface CharaStageOptions {
   readonly resolveMaterial?: MaterialResolver;
   readonly personaCaptureMode?: 'list' | 'status';
   readonly costumePart?: string;
   readonly width?: number;
   readonly height?: number;
+  readonly heroBlurStrength?: number;
+  readonly renderMode?: CharaRenderMode;
 }
 
 export interface CharaStage {
@@ -76,6 +80,10 @@ export interface CharaStage {
   readonly renderTarget: THREE.WebGLRenderTarget;
   setCharacter(id: CharacterId): Promise<void>;
   setScreen(screenId: ScreenId): void;
+  setBackdropTexture(tex: THREE.Texture | null, isLinear?: boolean): void;
+  setBackdropOffsetPx(offsetX: number, offsetY: number): void;
+  setHeroBlurStrength(strength: number): void;
+  setRenderMode(mode: CharaRenderMode): void;
   play(animId: AnimId, startFrame: number): Promise<void>;
   render(frame: number): THREE.Texture;
   dispose(): void;
@@ -420,6 +428,26 @@ function getFillColorForScreen(screenId: ScreenId): RgbaFloatColor {
   }
 }
 
+type CampCharaKey = keyof typeof lookAdjust.campChara;
+
+const SCREEN_TO_CAMP_CHARA: Record<ScreenId, CampCharaKey> = {
+  root: 'Top',
+  skill: 'Skill',
+  item: 'Item',
+  equip: 'Equip',
+  persona: 'Top',
+  stats: 'Status',
+  quest: 'Quest',
+  socialLink: 'Top',
+  calendar: 'Top',
+  system: 'System',
+};
+
+function getCampCharaAdjustForScreen(screenId: ScreenId) {
+  const key = SCREEN_TO_CAMP_CHARA[screenId];
+  return lookAdjust.campChara[key] ?? lookAdjust.campChara.Top;
+}
+
 const TOON_VERTEX_SHADER = /* glsl */ `
 #include <common>
 #include <uv_pars_vertex>
@@ -427,6 +455,7 @@ const TOON_VERTEX_SHADER = /* glsl */ `
 
 varying vec2 vTexUv;
 varying vec3 vWorldNormal;
+varying vec3 vViewNormal;
 
 void main() {
   vTexUv = uv;
@@ -434,6 +463,7 @@ void main() {
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
   vWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+  vViewNormal = normalize(normalMatrix * objectNormal);
   #include <begin_vertex>
   #include <skinning_vertex>
   #include <project_vertex>
@@ -443,6 +473,11 @@ void main() {
 const TOON_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uColorMap;
 uniform float uHasColorMap;
+uniform sampler2D uBackdropTex;
+uniform float uHasBackdrop;
+uniform float uBackdropIsLinear;
+uniform vec2 uBackdropOffsetPx;
+uniform vec2 uViewportSize;
 uniform vec3 uLightColor;
 uniform vec3 uShadowColor;
 uniform vec3 uShadow2Color;
@@ -456,9 +491,24 @@ uniform float uToon2Softness;
 uniform float uPaintIntensity;
 uniform float uIsSilhouette;
 uniform float uIsFillOnly;
+uniform float uItemSilMode;
+uniform vec3 uGradColorA;
+uniform vec3 uGradColorB;
+uniform float uGradOff;
+uniform vec3 uRimColor;
+uniform vec4 uSphereColor;
+uniform vec2 uSpherePos;
+uniform float uSphereRadius;
+uniform float uSphereHardness;
+uniform float uRtShadowBlend;
 
 varying vec2 vTexUv;
 varying vec3 vWorldNormal;
+varying vec3 vViewNormal;
+
+vec3 srgbToLinearSafe(vec3 c) {
+  return pow(max(c, vec3(0.0)), vec3(2.2));
+}
 
 void main() {
   vec4 texSample = uHasColorMap > 0.5 ? texture2D(uColorMap, vTexUv) : vec4(1.0);
@@ -480,21 +530,55 @@ void main() {
   vec3 celTint = mix(uShadow2Color, uShadowColor, midBand);
   celTint = mix(celTint, uLightColor, litBand);
 
-  vec3 baseColor;
-  if (uIsSilhouette > 0.5) {
-    float rimFactor = clamp(1.0 - max(ndotl, 0.0), 0.0, 1.0);
-    float rimCurve = rimFactor * rimFactor * rimFactor;
-    vec3 silDeep = vec3(uSilhouetteBgColor.r, uSilhouetteBgColor.g * 0.55, clamp(uSilhouetteBgColor.b * 1.45, 0.0, 1.0));
-    baseColor = mix(silDeep, uShadowColor, rimCurve * uPaintIntensity * 0.45);
-  } else if (uIsFillOnly > 0.5) {
-    baseColor = uFillColor * celTint;
-  } else {
-    baseColor = texSample.rgb * celTint;
+  vec2 screenUv = clamp(
+    (gl_FragCoord.xy + vec2(uBackdropOffsetPx.x, -uBackdropOffsetPx.y)) / max(uViewportSize, vec2(1.0)),
+    vec2(0.0),
+    vec2(1.0)
+  );
+  vec3 rawBg = texture2D(uBackdropTex, screenUv).rgb;
+  vec3 bgLin = uHasBackdrop > 0.5
+    ? (uBackdropIsLinear > 0.5 ? rawBg : srgbToLinearSafe(rawBg))
+    : srgbToLinearSafe(uSilhouetteBgColor);
+  float fresnel = pow(clamp(1.0 - abs(normalize(vViewNormal).z), 0.0, 1.0), 3.0);
+
+  if (uItemSilMode > 0.5) {
+    if (uIsSilhouette > 0.5) {
+      vec3 itemBg = mix(bgLin, bgLin * vec3(0.03, 0.11, 0.52), 0.68);
+      vec3 shaded = itemBg * mix(0.45, 0.85, litBand);
+      gl_FragColor = vec4(clamp(shaded + uRimColor * fresnel * 0.04, 0.0, 1.0), 1.0);
+      return;
+    }
+    float lum = dot(texSample.rgb, vec3(0.299, 0.587, 0.114));
+    vec3 itemDeep = mix(vec3(0.002, 0.008, 0.09), vec3(0.015, 0.11, 0.44), smoothstep(0.08, 0.90, lum) * 0.55 + litBand * 0.45);
+    vec3 outItem = mix(bgLin * 0.15, itemDeep, 0.88) + uRimColor * fresnel * 0.05;
+    gl_FragColor = vec4(clamp(outItem, 0.0, 1.0), 1.0);
+    return;
   }
 
-  vec3 finalColor = uIsSilhouette > 0.5
-    ? baseColor
-    : mix(baseColor, baseColor * uEnvFillColor, uPaintIntensity * 0.25);
+  vec3 finalColor;
+  if (uIsSilhouette > 0.5) {
+    vec2 topDownUv = vec2(screenUv.x, 1.0 - screenUv.y);
+    float distPx = length((topDownUv - uSpherePos) * max(uViewportSize, vec2(1.0)));
+    float sphereFalloff = clamp(1.0 - distPx / max(uSphereRadius, 1.0), 0.0, 1.0);
+    float sphereWeight = pow(sphereFalloff, mix(1.0, 3.0, clamp(uSphereHardness, 0.0, 1.0))) * uSphereColor.a;
+
+    vec3 gradTint = mix(uGradColorA, uGradColorB, clamp(topDownUv.y, 0.0, 1.0));
+    float gradStrength = uGradOff > 0.5 ? 0.0 : 0.16;
+
+    float rtShade = mix(1.0 - 0.38 * uRtShadowBlend, 1.0, litBand);
+    vec3 backdropLit = bgLin * rtShade;
+    backdropLit = mix(backdropLit, backdropLit * mix(vec3(1.0), gradTint * 1.2, 0.85), gradStrength);
+    backdropLit += uSphereColor.rgb * sphereWeight * 0.06;
+    backdropLit += uRimColor * fresnel * 0.12;
+    finalColor = clamp(backdropLit, 0.0, 1.0);
+  } else {
+    vec3 baseColor = uIsFillOnly > 0.5
+      ? uFillColor * celTint
+      : texSample.rgb * celTint;
+    vec3 tinted = mix(baseColor, baseColor * uEnvFillColor, uPaintIntensity * 0.18);
+    finalColor = clamp(tinted + uRimColor * fresnel * 0.04, 0.0, 1.0);
+  }
+
   gl_FragColor = vec4(finalColor, 1.0);
 }
 `;
@@ -503,24 +587,37 @@ const OUTLINE_VERTEX_SHADER = /* glsl */ `
 #include <common>
 #include <skinning_pars_vertex>
 
-uniform float uLineWidth;
+uniform float uLineWidthNear;
+uniform float uLineWidthFar;
+uniform float uOutlineSign;
 
 void main() {
   #include <beginnormal_vertex>
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
   #include <begin_vertex>
-  transformed += normalize(objectNormal) * uLineWidth;
   #include <skinning_vertex>
+  vec4 mvPos = modelViewMatrix * vec4(transformed, 1.0);
+  float viewDepth = max(0.1, -mvPos.z);
+  float distLerp = clamp(viewDepth * 0.127324, 0.0, 1.0);
+  float worldWidth = mix(uLineWidthNear, uLineWidthFar, distLerp);
+  vec3 safeNormal = dot(objectNormal, objectNormal) > 0.00000001
+    ? normalize(objectNormal)
+    : vec3(0.0);
+  transformed += safeNormal * (worldWidth * uOutlineSign);
   #include <project_vertex>
 }
 `;
 
 const OUTLINE_FRAGMENT_SHADER = /* glsl */ `
 uniform vec3 uLineColor;
+uniform float uItemSilMode;
 
 void main() {
-  gl_FragColor = vec4(uLineColor, 1.0);
+  vec3 col = uItemSilMode > 0.5
+    ? mix(uLineColor * 0.03, vec3(0.003, 0.012, 0.065), 0.7)
+    : mix(uLineColor * 0.04, vec3(0.006, 0.014, 0.050), 0.5);
+  gl_FragColor = vec4(col, 1.0);
 }
 `;
 
@@ -713,6 +810,12 @@ export function createCharaStage(
   let loadGeneration = 0;
   let animGeneration = 0;
   let disposed = false;
+  let backdropTexture: THREE.Texture | null = null;
+  let backdropIsLinear = false;
+  const backdropOffsetPxVec = new THREE.Vector2(0, 0);
+  let heroBlurStrength = options.heroBlurStrength ?? 0;
+  let renderMode: CharaRenderMode = options.renderMode ?? 'default';
+  const viewportSizeVec = new THREE.Vector2(width, height);
 
   const savedClearColor = new THREE.Color();
   const whiteColor = new THREE.Color(1, 1, 1);
@@ -779,21 +882,29 @@ export function createCharaStage(
 
     if (matName.includes('OlOpCamp') || matName.includes('OlMk')) {
       const lineCol = getColorFromParams(colors, 'FillColor', darkLineColor);
-      const lineWidth = getScalarFromParams(scalars, 'LineWidthNear', 1) * OUTLINE_WIDTH_SCALE;
+      const nearWidth = getScalarFromParams(scalars, 'LineWidthNear', 1) / CM_PER_METER;
+      const farWidth = getScalarFromParams(scalars, 'LineWidthFar', 1) / CM_PER_METER;
+      const isInvertedHull = matName.includes('OlOpCamp');
       const outlineMat = new THREE.ShaderMaterial({
         uniforms: {
-          uLineWidth: { value: lineWidth },
+          uLineWidthNear: { value: nearWidth },
+          uLineWidthFar: { value: farWidth },
+          uOutlineSign: { value: isInvertedHull ? -1 : 1 },
           uLineColor: { value: lineCol },
+          uItemSilMode: { value: renderMode === 'itemSilhouette' ? 1 : 0 },
         },
         vertexShader: OUTLINE_VERTEX_SHADER,
         fragmentShader: OUTLINE_FRAGMENT_SHADER,
         side: THREE.FrontSide,
+        depthTest: true,
+        depthWrite: true,
       });
       managedMaterials.add(outlineMat);
       return outlineMat;
     }
 
     const screenFill = getFillColorForScreen(currentScreenId);
+    const campChara = getCampCharaAdjustForScreen(currentScreenId);
     let lightColor = getColorFromParams(colors, 'LightColor', whiteColor);
     let shadowColor = getColorFromParams(colors, 'ShadowColor', whiteColor);
     let shadow2Color = getColorFromParams(colors, 'Shadow2Color', shadowColor);
@@ -820,6 +931,11 @@ export function createCharaStage(
       uniforms: {
         uColorMap: { value: solidWhiteTex },
         uHasColorMap: { value: 0 },
+        uBackdropTex: { value: backdropTexture ?? solidWhiteTex },
+        uHasBackdrop: { value: backdropTexture ? 1 : 0 },
+        uBackdropIsLinear: { value: backdropIsLinear ? 1 : 0 },
+        uBackdropOffsetPx: { value: backdropOffsetPxVec },
+        uViewportSize: { value: viewportSizeVec },
         uLightColor: { value: lightColor },
         uShadowColor: { value: shadowColor },
         uShadow2Color: { value: shadow2Color },
@@ -833,6 +949,41 @@ export function createCharaStage(
         uPaintIntensity: { value: getScalarFromParams(scalars, 'PaintIntensity_TS', QUARTER) },
         uIsSilhouette: { value: isSilhouette ? 1 : 0 },
         uIsFillOnly: { value: isFillOnly ? 1 : 0 },
+        uItemSilMode: { value: renderMode === 'itemSilhouette' ? 1 : 0 },
+        uGradColorA: {
+          value: new THREE.Color(
+            campChara.GradationColorA.R,
+            campChara.GradationColorA.G,
+            campChara.GradationColorA.B,
+          ),
+        },
+        uGradColorB: {
+          value: new THREE.Color(
+            campChara.GradationColorB.R,
+            campChara.GradationColorB.G,
+            campChara.GradationColorB.B,
+          ),
+        },
+        uGradOff: { value: campChara.GradationOFF },
+        uRimColor: {
+          value: new THREE.Color(
+            campChara.RimLightColor.R,
+            campChara.RimLightColor.G,
+            campChara.RimLightColor.B,
+          ),
+        },
+        uSphereColor: {
+          value: new THREE.Vector4(
+            campChara.SphereColor.R,
+            campChara.SphereColor.G,
+            campChara.SphereColor.B,
+            campChara.SphereColor.A,
+          ),
+        },
+        uSpherePos: { value: new THREE.Vector2(campChara.SpherePos.X, campChara.SpherePos.Y) },
+        uSphereRadius: { value: campChara.SphereRadius },
+        uSphereHardness: { value: campChara.ShpereHardness },
+        uRtShadowBlend: { value: campChara.RTShadowColor_Blend },
       },
       vertexShader: TOON_VERTEX_SHADER,
       fragmentShader: TOON_FRAGMENT_SHADER,
@@ -914,12 +1065,71 @@ export function createCharaStage(
 
     const lightDir = resolveLightDirection(currentScreenId);
     const fill = getFillColorForScreen(currentScreenId);
+    const campChara = getCampCharaAdjustForScreen(currentScreenId);
     for (const mat of managedMaterials) {
-      if (mat instanceof THREE.ShaderMaterial && mat.uniforms.uLightDir) {
+      if (!(mat instanceof THREE.ShaderMaterial)) continue;
+      if (mat.uniforms.uItemSilMode) {
+        mat.uniforms.uItemSilMode.value = renderMode === 'itemSilhouette' ? 1 : 0;
+      }
+      if (mat.uniforms.uLightDir) {
         (mat.uniforms.uLightDir.value as THREE.Vector3).copy(lightDir);
         if (mat.uniforms.uEnvFillColor) {
           (mat.uniforms.uEnvFillColor.value as THREE.Color).setRGB(fill.R, fill.G, fill.B);
         }
+        if (mat.uniforms.uBackdropTex) {
+          mat.uniforms.uBackdropTex.value = backdropTexture ?? solidWhiteTex;
+          mat.uniforms.uHasBackdrop.value = backdropTexture ? 1 : 0;
+          mat.uniforms.uBackdropIsLinear.value = backdropIsLinear ? 1 : 0;
+        }
+        if (mat.uniforms.uGradColorA) {
+          (mat.uniforms.uGradColorA.value as THREE.Color).setRGB(
+            campChara.GradationColorA.R,
+            campChara.GradationColorA.G,
+            campChara.GradationColorA.B,
+          );
+          (mat.uniforms.uGradColorB.value as THREE.Color).setRGB(
+            campChara.GradationColorB.R,
+            campChara.GradationColorB.G,
+            campChara.GradationColorB.B,
+          );
+          mat.uniforms.uGradOff.value = campChara.GradationOFF;
+          (mat.uniforms.uRimColor.value as THREE.Color).setRGB(
+            campChara.RimLightColor.R,
+            campChara.RimLightColor.G,
+            campChara.RimLightColor.B,
+          );
+          (mat.uniforms.uSphereColor.value as THREE.Vector4).set(
+            campChara.SphereColor.R,
+            campChara.SphereColor.G,
+            campChara.SphereColor.B,
+            campChara.SphereColor.A,
+          );
+          (mat.uniforms.uSpherePos.value as THREE.Vector2).set(
+            campChara.SpherePos.X,
+            campChara.SpherePos.Y,
+          );
+          mat.uniforms.uSphereRadius.value = campChara.SphereRadius;
+          mat.uniforms.uSphereHardness.value = campChara.ShpereHardness;
+          mat.uniforms.uRtShadowBlend.value = campChara.RTShadowColor_Blend;
+        }
+      }
+    }
+  }
+
+  function syncManagedUniformsOnly(): void {
+    const hasBg = backdropTexture ? 1 : 0;
+    const isLin = backdropIsLinear ? 1 : 0;
+    const texVal = backdropTexture ?? solidWhiteTex;
+    const itemSil = renderMode === 'itemSilhouette' ? 1 : 0;
+    for (const mat of managedMaterials) {
+      if (!(mat instanceof THREE.ShaderMaterial)) continue;
+      if (mat.uniforms.uBackdropTex) {
+        mat.uniforms.uBackdropTex.value = texVal;
+        mat.uniforms.uHasBackdrop.value = hasBg;
+        mat.uniforms.uBackdropIsLinear.value = isLin;
+      }
+      if (mat.uniforms.uItemSilMode) {
+        mat.uniforms.uItemSilMode.value = itemSil;
       }
     }
   }
@@ -1054,6 +1264,25 @@ export function createCharaStage(
     applyStageTransformAndCamera();
   }
 
+  function setBackdropTexture(tex: THREE.Texture | null, isLinear = false): void {
+    backdropTexture = tex;
+    backdropIsLinear = isLinear;
+    syncManagedUniformsOnly();
+  }
+
+  function setBackdropOffsetPx(offsetX: number, offsetY: number): void {
+    backdropOffsetPxVec.set(offsetX, offsetY);
+  }
+
+  function setHeroBlurStrength(strength: number): void {
+    heroBlurStrength = Math.max(0, Math.min(1, strength));
+  }
+
+  function setRenderMode(mode: CharaRenderMode): void {
+    renderMode = mode;
+    syncManagedUniformsOnly();
+  }
+
   function resolveAnimDef(animId: AnimId): AnimDef | null {
     if (currentDescriptor && animId in currentDescriptor.anims) {
       return currentDescriptor.anims[animId];
@@ -1117,6 +1346,12 @@ export function createCharaStage(
     renderer.clear();
     renderer.render(scene, stageCamera);
 
+    if (heroBlurStrength <= 0) {
+      renderer.setRenderTarget(prevTarget);
+      renderer.setClearColor(savedClearColor, prevAlpha);
+      return captureTarget.texture;
+    }
+
     // Pass 2: HeroGaussMask blur pass.
     renderer.setRenderTarget(gaussMaskTarget);
     renderer.setClearColor(bgClearColor, 0);
@@ -1124,6 +1359,10 @@ export function createCharaStage(
     renderer.render(gaussMaskScene, postCamera);
 
     // Pass 3: HeroBlur two-offset ghost composite pass.
+    heroBlurMaterial.uniforms.uGhost1Alpha.value =
+      (postConfig.heroBlur.passes[0].alphaByte / BYTE_MAX) * heroBlurStrength;
+    heroBlurMaterial.uniforms.uGhost2Alpha.value =
+      (postConfig.heroBlur.passes[1].alphaByte / BYTE_MAX) * heroBlurStrength;
     renderer.setRenderTarget(outputTarget);
     renderer.setClearColor(bgClearColor, 0);
     renderer.clear();
@@ -1173,6 +1412,10 @@ export function createCharaStage(
     renderTarget: outputTarget,
     setCharacter,
     setScreen,
+    setBackdropTexture,
+    setBackdropOffsetPx,
+    setHeroBlurStrength,
+    setRenderMode,
     play,
     render,
     dispose,

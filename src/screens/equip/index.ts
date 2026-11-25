@@ -29,7 +29,7 @@ import {
 } from '../../render/compositor';
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
-import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
 import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
 
@@ -856,7 +856,19 @@ export function createEquipScreen(): EquipScreenModule {
         ...backdrop.buildLayers(cam),
         { id: 'equip-bg-poly', target: null, blendMode: 'normal', scene: bgPolyScene, camera: cam },
         { id: 'equip-watermark', target: null, blendMode: 'normal', scene: watermarkScene, camera: cam },
-        { id: 'equip-chara3d', target: null, blendMode: 'normal', scene: charaScene, camera: cam },
+        {
+          id: 'equip-chara3d',
+          target: null,
+          blendMode: 'normal',
+          render: (ctx) => {
+            if (!charaStage) return;
+            charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
+            charaStage.setBackdropOffsetPx(charaBlitMesh.position.x, charaBlitMesh.position.y);
+            charaBlitMat.uniforms.uCharaTex.value = charaStage.render(ctx.frame);
+          },
+          scene: charaScene,
+          camera: cam,
+        },
         { id: 'equip-panels', target: null, blendMode: 'normal', scene: panelScene, camera: cam },
         { id: 'equip-sprites', target: null, blendMode: 'normal', scene: sprScene, camera: cam },
         { id: 'equip-text', target: null, blendMode: 'normal', scene: textScene, camera: cam },
@@ -1830,7 +1842,6 @@ export function createEquipScreen(): EquipScreenModule {
         currentHeroAnim = target.anim;
         void charaStage.play(target.anim, target.startFrame);
       }
-      charaBlitMat.uniforms.uCharaTex.value = charaStage.render(frame);
     }
 
     const siroT =

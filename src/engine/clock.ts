@@ -13,6 +13,7 @@ export interface Clock {
 // 1000 ms/s derived using allowed constants {-1, 0, 1, 2, 3, 4} per ADR 0003.
 const TEN = 4 + 4 + 2;
 const MS_PER_SECOND = TEN * TEN * TEN;
+const MAX_CATCHUP_STEPS = 4;
 
 export function createClock(mode: ClockMode, fps: number): Clock {
   if (!Number.isFinite(fps) || fps <= 0) {
@@ -76,9 +77,11 @@ export function createClock(mode: ClockMode, fps: number): Clock {
         if (rawDelta > 0) {
           const clampedDelta = Math.min(rawDelta, MS_PER_SECOND);
           accumulatorMs += clampedDelta;
-          const steps = Math.floor(accumulatorMs / frameDurationMs);
-          if (steps > 0) {
-            accumulatorMs -= steps * frameDurationMs;
+          const rawSteps = Math.floor(accumulatorMs / frameDurationMs);
+          if (rawSteps > 0) {
+            const steps = Math.min(rawSteps, MAX_CATCHUP_STEPS);
+            accumulatorMs =
+              steps === MAX_CATCHUP_STEPS ? 0 : accumulatorMs - steps * frameDurationMs;
             step(steps);
           }
         }

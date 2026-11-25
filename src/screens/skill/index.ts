@@ -37,7 +37,7 @@ import {
   type GlyphRun,
 } from '../../render/text';
 import { createUimPlayer } from '../../render/uim';
-import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
 import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
 
@@ -314,13 +314,7 @@ uniform vec3 uHighlightTint;
 varying vec2 vUv;
 void main() {
   vec4 chara = texture2D(uCharaTex, vUv);
-  float mask = uHasMask > 0.5 ? texture2D(uHeroMaskTex, vec2(vUv.x, 1.0 - vUv.y)).a : 1.0;
-  float clipX = mix(uClipBotX, uClipTopX, vUv.y);
-  float edgeMask = 1.0 - smoothstep(clipX - uClipFeather, clipX + uClipFeather, vUv.x);
-  float keep = chara.a * max(edgeMask, mask * 0.0);
-  float lum = dot(chara.rgb, vec3(0.299, 0.587, 0.114));
-  vec3 graded = mix(uShadowNavy, chara.rgb * uHighlightTint, smoothstep(0.18, 0.72, lum));
-  gl_FragColor = vec4(graded, keep);
+  gl_FragColor = vec4(chara.rgb, chara.a);
   #include <colorspace_fragment>
 }
 `;
@@ -807,7 +801,21 @@ export function createSkillScreen(): SkillScreenModule {
         ...backdrop.buildLayers(cam),
         { id: 'skill-wedges', target: null, blendMode: 'normal', scene: wedgeScene, camera: cam },
         { id: 'skill-title-plg', target: null, blendMode: 'normal', scene: titlePlgScene, camera: cam },
-        { id: 'skill-silhouette', target: null, blendMode: 'normal', scene: silhouetteScene, camera: cam },
+        {
+          id: 'skill-silhouette',
+          target: null,
+          blendMode: 'normal',
+          render: (ctx) => {
+            if (!charaStage) return;
+            charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
+            charaStage.setBackdropOffsetPx(charaBlitMesh.position.x, charaBlitMesh.position.y);
+            const charaTex = charaStage.render(ctx.frame);
+            charaBlitMat.uniforms.uCharaTex.value = charaTex;
+            silhouetteMat.uniforms.uCharaTex.value = charaTex;
+          },
+          scene: silhouetteScene,
+          camera: cam,
+        },
         { id: 'skill-chara3d', target: null, blendMode: 'normal', scene: charaScene, camera: cam },
         { id: 'skill-right-wedge', target: null, blendMode: 'normal', scene: rightWedgeScene, camera: cam },
         { id: 'skill-poly-under', target: null, blendMode: 'normal', scene: polyUnderScene, camera: cam },
@@ -1079,9 +1087,6 @@ export function createSkillScreen(): SkillScreenModule {
             : screenEnterFrame + SKILL_MEAS.backdrop.charaStartAnimFrames;
         void charaStage.play(targetAnim, animStart);
       }
-      const charaTex = charaStage.render(frame);
-      charaBlitMat.uniforms.uCharaTex.value = charaTex;
-      silhouetteMat.uniforms.uCharaTex.value = charaTex;
 
       const silT = evaluateAnimFrames(
         String(skillParams.SkillSilhouetteAnimType),

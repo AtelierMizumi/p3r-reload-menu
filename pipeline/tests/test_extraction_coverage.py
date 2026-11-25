@@ -35,7 +35,7 @@ def _sha256_file(path: Path) -> str:
 def test_every_requirement_in_manifest() -> None:
     """Every required assetPath in data/asset-requirements.json has >=1 verified manifest entry."""
     required = _collect_required_assets(REQUIREMENTS_PATH)
-    assert len(required) == 2329
+    assert len(required) == 2330
 
     manifest_path = footage.resolve_extract_dir() / "raw" / "manifest.jsonl"
     assert manifest_path.is_file(), f"Missing extraction manifest: {manifest_path}"

@@ -25,11 +25,14 @@ interface BackdropMeasurements {
     readonly waterLightFrameCount: number;
     readonly hologramAlpha: number;
     readonly monochromeRampScale: number;
+    readonly monochromeInputScale: number;
     readonly monochromeContrast: number;
     readonly waterLightOpacityScale: number;
     readonly gradAOpacityScale: number;
   };
 }
+
+export const BACKDROP_FINAL_TARGET = 'RT_UI_Camp_BackdropFinal';
 
 interface FieldBackdropMeasurement {
   readonly url: string;
@@ -89,7 +92,12 @@ function createTopDownQuadGeometry(
 }
 
 function toDirectRgb(c: ParamColor, byteMax: number): THREE.Color {
-  return new THREE.Color().setRGB(c.R / byteMax, c.G / byteMax, c.B / byteMax);
+  return new THREE.Color().setRGB(
+    c.R / byteMax,
+    c.G / byteMax,
+    c.B / byteMax,
+    THREE.SRGBColorSpace,
+  );
 }
 
 function createVerticalGradientGeometry(
@@ -149,6 +157,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     depthWrite: false,
   });
   monoMat.uniforms.u_Resolution.value = new THREE.Vector2(meta.logicalWidth, meta.logicalHeight);
+  monoMat.uniforms.u_InputScale.value = rootMeas.backdrop.monochromeInputScale;
   monoMat.uniforms.u_Contrast.value = Number(
     common.Contrast ?? rootMeas.backdrop.monochromeContrast,
   );
@@ -189,6 +198,9 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     depthTest: false,
     depthWrite: false,
   });
+  if (waveMat.uniforms.u_Color?.value instanceof THREE.Vector4) {
+    waveMat.uniforms.u_Color.value.set(0, 0, 0, 0);
+  }
   const waveMesh = createMesh2D(waveGeom, waveMat, meta.logicalWidth / 2, meta.logicalHeight / 2, 0);
   waveMesh.scale.set(1, -1, 1);
   waveScene.add(waveMesh);
@@ -207,10 +219,10 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   const scaleB = common[`Nami${config.screenKey}BScale`] as ParamVec2;
   const addB = Boolean(common[`Nami${config.screenKey}BAddBlend`]);
 
-  const namiAlpha = Number(common.NamiAlpha ?? 1) * rootMeas.backdrop.waterLightOpacityScale;
+  const wlOpacityScale = rootMeas.backdrop.waterLightOpacityScale;
   const waterAMat = new THREE.MeshBasicMaterial({
     color: toDirectRgb(colA, byteMax),
-    opacity: (colA.A / byteMax) * namiAlpha,
+    opacity: (colA.A / byteMax) * wlOpacityScale,
     transparent: true,
     blending: addA ? THREE.AdditiveBlending : THREE.NormalBlending,
     depthTest: false,
@@ -219,7 +231,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   });
   const waterBMat = new THREE.MeshBasicMaterial({
     color: toDirectRgb(colB, byteMax),
-    opacity: (colB.A / byteMax) * namiAlpha,
+    opacity: (colB.A / byteMax) * wlOpacityScale,
     transparent: true,
     blending: addB ? THREE.AdditiveBlending : THREE.NormalBlending,
     depthTest: false,
@@ -286,6 +298,34 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   });
   const holoQuad = createFullscreenQuadGeometry();
   holoScene.add(createMesh2D(holoQuad, holoMat, 0, 0, 0));
+
+  const screenBlitScene = create2DScene('backdrop-screen-blit');
+  const screenBlitQuad = createFullscreenQuadGeometry();
+  const screenBlitMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTex: { value: null },
+    },
+    vertexShader: [
+      'varying vec2 vUv;',
+      'void main() {',
+      '  vUv = uv;',
+      '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+      '}',
+    ].join('\n'),
+    fragmentShader: [
+      'uniform sampler2D uTex;',
+      'varying vec2 vUv;',
+      'void main() {',
+      '  gl_FragColor = texture2D(uTex, vUv);',
+      '}',
+    ].join('\n'),
+    blending: THREE.NoBlending,
+    transparent: false,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  screenBlitScene.add(createMesh2D(screenBlitQuad, screenBlitMat, 0, 0, 0));
 
   const ownedTextures: THREE.Texture[] = [];
   let preloadPromise: Promise<void> | null = null;
@@ -431,13 +471,24 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       },
       {
         id: 'backdrop-hologram-blit',
-        target: null,
+        target: BACKDROP_FINAL_TARGET,
         clear: true,
         blendMode: 'opaque',
         render: (ctx) => {
           holoMat.uniforms.u_BlendFunc_DefBase.value = ctx.getTargetTexture('RT_UI_Camp_Temp1');
         },
         scene: holoScene,
+        camera,
+      },
+      {
+        id: 'backdrop-screen-blit',
+        target: null,
+        clear: true,
+        blendMode: 'opaque',
+        render: (ctx) => {
+          screenBlitMat.uniforms.uTex.value = ctx.getTargetTexture(BACKDROP_FINAL_TARGET);
+        },
+        scene: screenBlitScene,
         camera,
       },
     ];
@@ -451,12 +502,14 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     waterAGeom.dispose();
     waterBGeom.dispose();
     holoQuad.dispose();
+    screenBlitQuad.dispose();
     monoMat.dispose();
     gradMat.dispose();
     waveMat.dispose();
     waterAMat.dispose();
     waterBMat.dispose();
     holoMat.dispose();
+    screenBlitMat.dispose();
     for (const tex of ownedTextures) {
       tex.dispose();
     }

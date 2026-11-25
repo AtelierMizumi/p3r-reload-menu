@@ -36,7 +36,7 @@ import {
   type GlyphPosition,
   type GlyphRun,
 } from '../../render/text';
-import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
 import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
 import {
@@ -258,12 +258,23 @@ const HERO_ANIM_LOOP = 'A_PC0051_UIA0010_BASE_CampSTATUSLoop';
 const HERO_MASK_KEY = 'textures/Xrd777/UI/Camp/Textures/HeroGaussMask/T_UI_HeroGaussMaskStatus.png';
 const STATUS_TEX_PREFIX = 'textures/Xrd777/UI/Camp/Status/Textures/T_UI_Camp_Status_Character_';
 const CIRCLE_SEGMENTS = C.maxPartyCount * C.maxPartyCount;
+const STATS_BG_TARGET = 'RT_UI_Camp_StatsBg';
 
 const SIMPLE_COPY_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() {
   vUv = uv;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const STATS_BG_COPY_FRAG = /* glsl */ `
+uniform sampler2D uTex;
+varying vec2 vUv;
+void main() {
+  vec4 c = texture2D(uTex, vUv);
+  vec3 lin = pow(max(c.rgb, vec3(0.0)), vec3(2.2));
+  gl_FragColor = vec4(lin, 1.0);
 }
 `;
 
@@ -567,6 +578,37 @@ export function createStatsScreen(): StatsScreenModule {
   });
   const heroBlitMesh = createMesh2D(heroQuadGeom, heroBlitMat, C.charaOffsetX, C.charaOffsetY, 0);
 
+  const statsBgCopyScene = create2DScene('stats-bg-copy-scene');
+  const statsBgCopyMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTex: { value: null },
+    },
+    vertexShader: SIMPLE_COPY_VERT,
+    fragmentShader: STATS_BG_COPY_FRAG,
+    blending: THREE.NoBlending,
+    transparent: false,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  statsBgCopyScene.add(createMesh2D(createFullscreenQuadGeometry(), statsBgCopyMat, 0, 0, 0));
+
+  const statsBgBlitScene = create2DScene('stats-bg-blit-scene');
+  const statsBgBlitMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTex: { value: null },
+      uAlpha: { value: 1 },
+    },
+    vertexShader: SIMPLE_COPY_VERT,
+    fragmentShader: SIMPLE_COPY_FRAG,
+    blending: THREE.NoBlending,
+    transparent: false,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  statsBgBlitScene.add(createMesh2D(createFullscreenQuadGeometry(), statsBgBlitMat, 0, 0, 0));
+
   const personaBlitMat = new THREE.ShaderMaterial({
     uniforms: {
       uTex: { value: null },
@@ -626,11 +668,18 @@ export function createStatsScreen(): StatsScreenModule {
   const guideBatch = createSpriteBatch();
 
   let layerBgShader: LayerDef | null = null;
+  let layerStatsUnderPolyScreen: LayerDef | null = null;
+  let layerStatsUnderPlgScreen: LayerDef | null = null;
+  let layerStatsBgCopy: LayerDef | null = null;
+  let layerStatsUnderPolyRt: LayerDef | null = null;
+  let layerStatsUnderPlgRt: LayerDef | null = null;
+  let layerStatsBgBlit: LayerDef | null = null;
   let layerHero: LayerDef | null = null;
   let layerGlassMask: LayerDef | null = null;
   let layerGlassSpr: LayerDef | null = null;
   let layerPortraitMask: LayerDef | null = null;
   let layerPortrait: LayerDef | null = null;
+  let activeShowHero = false;
 
   function clearSceneMeshes(scene: THREE.Object3D, disposeMaterials = false): void {
     while (scene.children.length > 0) {
@@ -869,17 +918,58 @@ export function createStatsScreen(): StatsScreenModule {
     }
     if (!compositor) {
       layerBgShader = { id: 'stats-bg-shader', target: null, blendMode: 'normal', scene: bgShaderScene, camera: cam };
-      layerHero = { id: 'stats-hero3d', target: null, blendMode: 'normal', scene: heroScene, camera: cam };
+      layerStatsUnderPolyScreen = { id: 'stats-under-poly', target: null, blendMode: 'normal', scene: underPolyScene, camera: cam };
+      layerStatsUnderPlgScreen = { id: 'stats-under-plg', target: null, blendMode: 'normal', scene: underPlgScene, camera: cam };
+      layerStatsBgCopy = {
+        id: 'stats-bg-copy',
+        target: STATS_BG_TARGET,
+        clear: true,
+        blendMode: 'opaque',
+        render: (ctx) => {
+          statsBgCopyMat.uniforms.uTex.value = ctx.getTargetTexture(BACKDROP_FINAL_TARGET);
+        },
+        scene: statsBgCopyScene,
+        camera: cam,
+      };
+      layerStatsUnderPolyRt = { id: 'stats-under-poly-rt', target: STATS_BG_TARGET, blendMode: 'normal', scene: underPolyScene, camera: cam };
+      layerStatsUnderPlgRt = { id: 'stats-under-plg-rt', target: STATS_BG_TARGET, blendMode: 'normal', scene: underPlgScene, camera: cam };
       layerGlassMask = { id: 'stats-glass-mask', target: null, blendMode: 'mask', stencilRef: 1, scene: glassMaskScene, camera: cam };
       layerGlassSpr = { id: 'stats-glass-spr', target: null, blendMode: 'stencil', stencilRef: 1, scene: glassSprScene, camera: cam };
+      layerStatsBgBlit = {
+        id: 'stats-bg-blit',
+        target: null,
+        blendMode: 'opaque',
+        render: (ctx) => {
+          statsBgBlitMat.uniforms.uTex.value = ctx.getTargetTexture(STATS_BG_TARGET);
+        },
+        scene: statsBgBlitScene,
+        camera: cam,
+      };
+      layerHero = {
+        id: 'stats-hero3d',
+        target: null,
+        blendMode: 'normal',
+        render: (ctx) => {
+          if (!heroStage || !activeShowHero) return;
+          heroStage.setBackdropTexture(ctx.getTargetTexture(STATS_BG_TARGET), true);
+          heroStage.setBackdropOffsetPx(heroBlitMesh.position.x, heroBlitMesh.position.y);
+          heroBlitMat.uniforms.uTex.value = heroStage.render(ctx.frame);
+        },
+        scene: heroScene,
+        camera: cam,
+      };
       layerPortraitMask = { id: 'stats-portrait-mask', target: null, blendMode: 'mask', stencilRef: 2, scene: portraitMaskScene, camera: cam };
       layerPortrait = { id: 'stats-portrait', target: null, blendMode: 'stencil', stencilRef: 2, scene: portraitScene, camera: cam };
 
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
         layerBgShader,
-        { id: 'stats-under-poly', target: null, blendMode: 'normal', scene: underPolyScene, camera: cam },
-        { id: 'stats-under-plg', target: null, blendMode: 'normal', scene: underPlgScene, camera: cam },
+        layerStatsUnderPolyScreen,
+        layerStatsUnderPlgScreen,
+        layerStatsBgCopy,
+        layerStatsUnderPolyRt,
+        layerStatsUnderPlgRt,
+        layerStatsBgBlit,
         layerHero,
         layerGlassMask,
         layerGlassSpr,
@@ -1034,7 +1124,6 @@ export function createStatsScreen(): StatsScreenModule {
         currentHeroAnim = target.animId;
         void heroStage.play(target.animId, target.startFrame);
       }
-      heroBlitMat.uniforms.uTex.value = heroStage.render(frame);
       heroScene.add(heroBlitMesh);
     }
     const activeCharId = partyMembers[selectedPartyIndex]?.characterId ?? 'PC0001';
@@ -2030,8 +2119,15 @@ export function createStatsScreen(): StatsScreenModule {
     const showGlass = showHero;
     const showPortrait = sub === 'stats.characterDetail' || sub === 'stats.theurgy' || sub === 'stats.socialStats';
     const showBgShader = sub === 'stats.theurgy' || sub === 'stats.personaDetail';
+    activeShowHero = showHero;
 
     if (layerBgShader) layerBgShader.visible = showBgShader;
+    if (layerStatsUnderPolyScreen) layerStatsUnderPolyScreen.visible = !showHero;
+    if (layerStatsUnderPlgScreen) layerStatsUnderPlgScreen.visible = !showHero;
+    if (layerStatsBgCopy) layerStatsBgCopy.visible = showHero;
+    if (layerStatsUnderPolyRt) layerStatsUnderPolyRt.visible = showHero;
+    if (layerStatsUnderPlgRt) layerStatsUnderPlgRt.visible = showHero;
+    if (layerStatsBgBlit) layerStatsBgBlit.visible = showHero;
     if (layerHero) layerHero.visible = showHero || sub === 'stats.personaDetail';
     if (layerGlassMask) layerGlassMask.visible = showGlass;
     if (layerGlassSpr) layerGlassSpr.visible = showGlass;

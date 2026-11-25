@@ -864,7 +864,7 @@ export function createTintedPlgGeometry(
       colorOverride[0],
       colorOverride[1],
       colorOverride[2],
-      colorOverride[3],
+      colAttr.getW(i) * colorOverride[3],
     );
   }
   colAttr.needsUpdate = true;

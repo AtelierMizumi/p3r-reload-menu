@@ -5465,6 +5465,7 @@
   ],
   "shared": [
     "P3R/Config/DefaultInput.ini",
+    "P3R/Content/Astrea/UI/Camp/Param/DT_CampCharaLookAdjust.uasset",
     "P3R/Content/L10N/de/Xrd777/UI/Camp/Root/Texture/T_UI_Camp_00_texture.uasset",
     "P3R/Content/L10N/de/Xrd777/UI/Camp/Root/Texture/T_UI_Camp_06_texture.uasset",
     "P3R/Content/L10N/en/Xrd777/Blueprints/common/Names/DatAttrNameDataAsset.uasset",

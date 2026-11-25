@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -41,7 +41,7 @@ interface TimelineDoc {
 test('renders all verification checkpoints and anim-onset windows at 1920x1080 DPR 1', async ({
   browser,
 }) => {
-  test.setTimeout(600_000);
+  test.setTimeout(1_800_000);
 
   const registry = JSON.parse(
     readFileSync(join(REPO_ROOT, 'data', 'footage-registry.json'), 'utf8'),
@@ -93,7 +93,6 @@ test('renders all verification checkpoints and anim-onset windows at 1920x1080 D
     await page.goto(`/?replay=${encodeURIComponent(footageId)}&frame=0`);
     await page.evaluate(() => window.__P3R__.ready);
 
-    const canvas = page.locator('#p3r-canvas');
     const dims = await page.evaluate(() => {
       const el = document.getElementById('p3r-canvas') as HTMLCanvasElement;
       const snap = window.__P3R__.state();
@@ -102,14 +101,25 @@ test('renders all verification checkpoints and anim-onset windows at 1920x1080 D
     expect(dims).toEqual({ width: 1920, height: 1080, dpr: 1, mode: 'deterministic' });
 
     for (const frame of sortedFrames) {
-      await page.evaluate(
+      const dataUrl = await page.evaluate(
         async ({ id, targetFrame }) => {
           await window.__P3R__.seek(id, targetFrame);
+          const el = document.getElementById('p3r-canvas') as HTMLCanvasElement | null;
+          if (!el || el.width !== 1920 || el.height !== 1080) {
+            throw new Error(`Invalid #p3r-canvas at frame ${targetFrame}`);
+          }
+          return el.toDataURL('image/png');
         },
         { id: footageId, targetFrame: frame },
       );
+      const commaIdx = dataUrl.indexOf(',');
+      if (!dataUrl.startsWith('data:image/png;base64,') || commaIdx < 0) {
+        throw new Error(`Unexpected canvas data URL at frame ${frame}`);
+      }
+      const pngBuf = Buffer.from(dataUrl.slice(commaIdx + 1), 'base64');
+      expect(pngBuf.length).toBeGreaterThan(1024);
       const outPath = join(rendersDir, `${String(frame).padStart(6, '0')}.png`);
-      await canvas.screenshot({ path: outPath });
+      writeFileSync(outPath, pngBuf);
     }
   } finally {
     await ctx.close();

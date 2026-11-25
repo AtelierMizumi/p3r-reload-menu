@@ -131,10 +131,8 @@ export interface QuestLayoutData {
     readonly silScale: number;
     readonly silOffsetX: number;
     readonly silOffsetY: number;
-    readonly shardHead: readonly number[];
-    readonly shardTorso: readonly number[];
-    readonly shardLeftHand: readonly number[];
   };
+  readonly titlesByQuestId?: Readonly<Record<string, string>>;
   readonly timing: {
     readonly inFrame: number;
     readonly outFrame: number;
@@ -329,12 +327,13 @@ export function buildRequestEntries(): QuestListItem[] {
     const formatted = formatQuestTemplate(rawHelp, row);
     const { detail, task } = parseQuestHelpSections(formatted);
     const reward = row?.Reward;
+    const titleOverride = getQuestLayout().titlesByQuestId?.[entry.questId];
 
     return {
       kind: 'requests',
       questId: entry.questId,
       questNo: qNo,
-      titleText: '',
+      titleText: titleOverride || task,
       statusId: entry.statusId,
       isNew: Boolean(entry.isNew),
       deadlineMonth: entry.deadlineMonth ?? row?.EndMonth ?? 0,
@@ -369,12 +368,17 @@ export function buildMissingPersonEntries(): QuestListItem[] {
     const msgKey = `MSG_${String(qNo).padStart(padWidth3, '0')}_0_0`;
     const rawHelp = bmdMissing[msgKey] ?? '';
     const sections = parseMissingHelpSections(rawHelp);
+    const titleOverride = getQuestLayout().titlesByQuestId?.[entry.questId];
+    const fallbackTitle =
+      sections.age && sections.job
+        ? `${sections.age} / ${sections.job}`
+        : sections.lastSighted;
 
     return {
       kind: 'missingPersons',
       questId: entry.questId,
       questNo: qNo,
-      titleText: '',
+      titleText: titleOverride || fallbackTitle,
       statusId: entry.statusId,
       isNew: Boolean(entry.isNew),
       deadlineMonth: entry.deadlineMonth ?? row?.LimitMonth ?? 0,

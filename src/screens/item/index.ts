@@ -19,7 +19,7 @@ import {
 } from '../../render/compositor';
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
-import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
 import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
 import {
@@ -75,13 +75,7 @@ uniform float uSilAlpha;
 varying vec2 vUv;
 void main() {
   vec4 chara = texture2D(uCharaTex, vUv);
-  float clipX = mix(uClipBotX, uClipTopX, vUv.y);
-  float edgeMask = 1.0 - smoothstep(clipX - uClipFeather, clipX + uClipFeather, vUv.x);
-  float luma = dot(chara.rgb, vec3(0.299, 0.587, 0.114));
-  float tone = smoothstep(0.15, 0.85, luma);
-  vec3 silRgb = mix(uSilDark, uSilLight, tone);
-  float keep = chara.a * edgeMask * uSilAlpha;
-  gl_FragColor = vec4(silRgb, keep);
+  gl_FragColor = vec4(chara.rgb, chara.a);
   #include <colorspace_fragment>
 }
 `;
@@ -351,7 +345,7 @@ export function createItemScreen(): ItemScreenModule {
   function ensureCharaStageReady(): Promise<void> {
     if (charaReadyPromise) return charaReadyPromise;
     if (!appRef) return Promise.resolve();
-    const stage = createCharaStage(appRef.renderer, 'item');
+    const stage = createCharaStage(appRef.renderer, 'item', { renderMode: 'itemSilhouette' });
     charaStage = stage;
     charaReadyPromise = stage
       .setCharacter('PC0051')
@@ -375,7 +369,19 @@ export function createItemScreen(): ItemScreenModule {
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
         { id: 'item-bg-plg', target: null, blendMode: 'normal', scene: bgPlgScene, camera: cam },
-        { id: 'item-chara3d', target: null, blendMode: 'normal', scene: charaScene, camera: cam },
+        {
+          id: 'item-chara3d',
+          target: null,
+          blendMode: 'normal',
+          render: (ctx) => {
+            if (!charaStage) return;
+            charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
+            charaStage.setBackdropOffsetPx(charaBlitMesh.position.x, charaBlitMesh.position.y);
+            charaBlitMat.uniforms.uCharaTex.value = charaStage.render(ctx.frame);
+          },
+          scene: charaScene,
+          camera: cam,
+        },
         { id: 'item-party-bars', target: null, blendMode: 'normal', scene: partyBarScene, camera: cam },
         { id: 'item-party-portraits', target: null, blendMode: 'normal', scene: partyPortraitScene, camera: cam },
         { id: 'item-party-text', target: null, blendMode: 'normal', scene: partyTextScene, camera: cam },
@@ -1253,8 +1259,6 @@ export function createItemScreen(): ItemScreenModule {
           : screenEnterFrame + ITEM_MEAS.hero.startAnimFrames;
         void charaStage.play(targetAnim, animStart);
       }
-      const charaTex = charaStage.render(frame);
-      charaBlitMat.uniforms.uCharaTex.value = charaTex;
 
       const orig = itemParams.ItemSilhouetteOriginal as { X?: number; Y?: number } | undefined;
       const target = itemParams.ItemSilhouetteTarget as { X?: number; Y?: number } | undefined;

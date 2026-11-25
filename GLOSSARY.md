@@ -79,3 +79,17 @@ _Avoid_: workaround, approximation
 **Blocker**:
 A required input that could not be sourced; the affected element is not rendered and the gap is logged.
 _Avoid_: placeholder, TODO
+
+## Rendering
+
+**CaRtOp (`MB_CH_CaRtOp`)**:
+Camp character render-texture silhouette material (`ModeSihouette=true`, `UseRenderTexture=true`) that samples the live Camp Backdrop Render Target (`RT_UI_Camp_Temp1`) at screen-space UV (`ScreenAlignedUVs`) and blends per-screen `DT_CampCharaLookAdjust` shading while keeping true 3D Z-buffer occlusion.
+
+**OlOpCamp (`MB_CH_OlOpCamp`)**:
+Inverted-hull Camp character outline pass extruded from mesh normals (`LineWidthNear`/`LineWidthFar`).
+
+**HeroBlur**:
+Transition-only afterimage trail (`HeroBlurPrev1/2Offset`, `HeroBlurPrev1/2Alpha` from `DT_CampParamCommon`), inactive on steady-state idle frames.
+
+**WaterLight (`Nami` / `WaterLight_a`, `WaterLight_b`)**:
+Dual 30-frame animated UIM caustic wave overlays composited into `RT_UI_Camp_Temp1` over the monochrome field backdrop.

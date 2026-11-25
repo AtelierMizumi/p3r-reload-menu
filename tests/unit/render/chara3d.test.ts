@@ -178,6 +178,15 @@ describe('chara3d', () => {
     expect(stage.camera.fov).toBe(camera.sceneCapture.fovAngle);
     const tex = stage.render(0);
     expect(tex).toBeInstanceOf(THREE.Texture);
+    expect(lookAdjust.campChara.Top).toBeDefined();
+    expect(lookAdjust.campChara.Quest).toBeDefined();
+    stage.setBackdropTexture(new THREE.Texture(), true);
+    stage.setBackdropOffsetPx(1, 2);
+    stage.setHeroBlurStrength(1);
+    const blurredTex = stage.render(1);
+    expect(blurredTex).toBeInstanceOf(THREE.Texture);
+    stage.setHeroBlurStrength(0);
+    stage.setRenderMode('itemSilhouette');
     stage.setScreen('skill');
     expect(stage.screenId).toBe('skill');
     const skillTex = stage.render(2);

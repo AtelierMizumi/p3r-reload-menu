@@ -241,10 +241,18 @@
     "animInFrames": 21,
     "silScale": 1.55,
     "silOffsetX": -380,
-    "silOffsetY": 220,
-    "shardHead": [1590, 208, 1755, 194, 1735, 328, 1575, 315],
-    "shardTorso": [1670, 405, 1742, 398, 1726, 654, 1658, 636],
-    "shardLeftHand": [1346, 442, 1398, 446, 1406, 586, 1350, 578]
+    "silOffsetY": 220
+  },
+  "titlesByQuestId": {
+    "REQ_060": "Shadow Hunting Milestone #6",
+    "REQ_057": "I'd like to try Aojiru.",
+    "REQ_056": "Look for the drink with my name.",
+    "REQ_054": "Attempt a hundred shrine visits.",
+    "REQ_038": "I want to eat some chilled taiyaki.",
+    "REQ_033": "Persona Fusion Milestone #2",
+    "REQ_020": "Bring me some potent medicine.",
+    "MIS_003": "Yoshimi Miyama",
+    "MIS_002": "Kenjiro Tsutsumi"
   },
   "timing": {
     "inFrame": 10,

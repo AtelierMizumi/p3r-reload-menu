@@ -19,7 +19,7 @@ import {
 } from '../../render/compositor';
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
-import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
 import {
   buildMissingPersonEntries,
@@ -724,14 +724,8 @@ export function createQuestScreen(): QuestScreenModule {
 
     heroScene = create2DScene('quest-hero');
     heroMat = createBasicMaterial2D({ opacity: FULL_OPACITY });
-    for (const shardPts of [m.hero.shardHead, m.hero.shardTorso, m.hero.shardLeftHand]) {
-      const shardGeom = makeScreenMappedQuadGeometry(
-        shardPts,
-        meta.logicalWidth,
-        meta.logicalHeight,
-      );
-      heroScene.add(createMesh2D(shardGeom, heroMat, 0, 0, 0));
-    }
+    const heroQuadGeom = createFullscreenQuadGeometry(meta.logicalWidth, meta.logicalHeight);
+    heroScene.add(createMesh2D(heroQuadGeom, heroMat, 0, 0, 0));
 
     boardScene = create2DScene('quest-board');
     const topWedgeMesh = new THREE.Mesh(
@@ -840,7 +834,24 @@ export function createQuestScreen(): QuestScreenModule {
       };
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
-        { id: 'quest-hero', target: null, scene: heroScene, camera: cam, blendMode: 'normal' },
+        {
+          id: 'quest-hero',
+          target: null,
+          scene: heroScene,
+          camera: cam,
+          blendMode: 'normal',
+          render: (ctx) => {
+            if (!charaStage) return;
+            charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
+            charaStage.setBackdropOffsetPx(0, 0);
+            const charaTex = charaStage.render(ctx.frame);
+            if (silhouetteMat) silhouetteMat.uniforms.uTex.value = charaTex;
+            if (heroMat) {
+              heroMat.map = charaTex;
+              heroMat.needsUpdate = true;
+            }
+          },
+        },
         { id: 'quest-board', target: null, scene: boardScene, camera: cam, blendMode: 'normal' },
         { id: 'quest-silhouette', target: null, scene: silhouetteScene, camera: cam, blendMode: 'normal' },
         { id: 'quest-highlight', target: null, scene: highlightScene, camera: cam, blendMode: 'normal' },
@@ -1124,12 +1135,6 @@ export function createQuestScreen(): QuestScreenModule {
         if (wantedAnim !== currentHeroAnim) {
           currentHeroAnim = wantedAnim;
           void charaStage.play(wantedAnim, animStart);
-        }
-        const charaTex = charaStage.render(frame);
-        if (silhouetteMat) silhouetteMat.uniforms.uTex.value = charaTex;
-        if (heroMat) {
-          heroMat.map = charaTex;
-          heroMat.needsUpdate = true;
         }
       }
 
