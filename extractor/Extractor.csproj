@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <P3R_EXTRACT_DIR Condition="'$(P3R_EXTRACT_DIR)' == ''">$(P3RExtractDir)</P3R_EXTRACT_DIR>
+    <P3R_EXTRACT_DIR Condition="'$(P3R_EXTRACT_DIR)' == ''">/home/thuanc177/.local/state/agent-artifacts/p3r-re/2026-11/r2</P3R_EXTRACT_DIR>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(P3R_EXTRACT_DIR)/tools/CUE4Parse/CUE4Parse/CUE4Parse.csproj" />
+    <ProjectReference Include="$(P3R_EXTRACT_DIR)/tools/CUE4Parse/CUE4Parse-Conversion/CUE4Parse-Conversion.csproj" />
+    <PackageReference Include="K4os.Compression.LZ4" Version="1.3.8" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="SharpGLTF.Core" Version="1.0.6" />
+    <PackageReference Include="SharpGLTF.Toolkit" Version="1.0.6" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="$(P3R_EXTRACT_DIR)/tools/liboodle-data-shared.so" Link="liboodle-data-shared.so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('$(P3R_EXTRACT_DIR)/tools/liboodle-data-shared.so')" />
+  </ItemGroup>
+</Project>
