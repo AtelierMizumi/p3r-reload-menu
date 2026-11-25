@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://p3r-reload-menu.local/schemas/asset-requirements.schema.json",
+  "title": "P3R Camp Menu Asset Requirements",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["screens", "shared"],
+  "properties": {
+    "screens": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["screenId", "subStates"],
+        "properties": {
+          "screenId": {
+            "type": "string",
+            "pattern": "^[a-z][A-Za-z0-9]*$"
+          },
+          "subStates": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["subStateId", "assets", "footage", "status"],
+              "properties": {
+                "subStateId": {
+                  "type": "string",
+                  "pattern": "^[a-z][A-Za-z0-9]*\\.[a-z][A-Za-z0-9]*$"
+                },
+                "assets": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "footage": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["footageId", "frames"],
+                    "properties": {
+                      "footageId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]+$"
+                      },
+                      "frames": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["VERIFIED-PENDING", "UNVERIFIED-VISUAL"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "shared": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}
