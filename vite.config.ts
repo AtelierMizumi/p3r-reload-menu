@@ -70,6 +70,9 @@ export default defineConfig(({ mode }) => {
       fs: {
         allow: allowDirs,
       },
+      watch: {
+        ignored: ['**/.venv/**', '**/pipeline/**', '**/extractor/**'],
+      },
     },
   };
 });
