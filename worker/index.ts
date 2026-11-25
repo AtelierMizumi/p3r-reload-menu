@@ -14,6 +14,15 @@ interface AssetsFetcherLike {
   fetch(request: Request): Promise<Response>;
 }
 
+export interface CacheLike {
+  match(request: Request | string): Promise<Response | undefined>;
+  put(request: Request | string, response: Response): Promise<void>;
+}
+
+export interface ExecutionContextLike {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
 export interface Env {
   readonly P3R_ASSETS: R2BucketLike;
   readonly ASSETS: AssetsFetcherLike;
@@ -46,15 +55,41 @@ function guessMimeType(key: string): string {
 }
 
 function sanitizeR2Key(pathname: string): string | null {
-  const raw = decodeURIComponent(pathname.slice('/@p3r/'.length)).replace(/^\/+/, '');
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname.slice('/@p3r/'.length));
+  } catch {
+    return null;
+  }
+  const raw = decoded.replace(/^\/+/, '');
   if (!raw || raw.includes('..') || raw.includes('\\')) {
     return null;
   }
   return raw;
 }
 
+function getDefaultCache(): CacheLike | undefined {
+  const cachesObj = (globalThis as { caches?: { default?: CacheLike } }).caches;
+  return cachesObj?.default;
+}
+
+function buildAssetHeaders(
+  obj: Omit<R2ObjectBodyLike, 'body'>,
+  key: string,
+): Headers {
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  if (!headers.has('Content-Type')) {
+    headers.set('Content-Type', guessMimeType(key));
+  }
+  headers.set('ETag', obj.httpEtag);
+  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  headers.set('Access-Control-Allow-Origin', '*');
+  return headers;
+}
+
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContextLike): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/@p3r/')) {
       const key = sanitizeR2Key(url.pathname);
@@ -65,31 +100,43 @@ export default {
         return new Response('Method Not Allowed', { status: 405 });
       }
 
+      const cache = getDefaultCache();
+      // Cloudflare Cache API only stores GET entries; key both GET and HEAD lookups against GET.
+      const cacheKey = new Request(url.toString(), { method: 'GET' });
+
+      if (cache) {
+        const cached = await cache.match(cacheKey);
+        if (cached) {
+          if (request.method === 'HEAD') {
+            return new Response(null, { status: cached.status, headers: cached.headers });
+          }
+          return cached;
+        }
+      }
+
       if (request.method === 'HEAD') {
         const obj = await env.P3R_ASSETS.head(key);
         if (!obj) return new Response('Not Found', { status: 404 });
-        const headers = new Headers();
-        obj.writeHttpMetadata(headers);
-        if (!headers.has('Content-Type')) headers.set('Content-Type', guessMimeType(key));
-        headers.set('ETag', obj.httpEtag);
-        headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-        headers.set('Access-Control-Allow-Origin', '*');
-        return new Response(null, { status: 200, headers });
+        return new Response(null, { status: 200, headers: buildAssetHeaders(obj, key) });
       }
 
       const obj = await env.P3R_ASSETS.get(key);
       if (!obj) {
         return new Response('Not Found', { status: 404 });
       }
-      const headers = new Headers();
-      obj.writeHttpMetadata(headers);
-      if (!headers.has('Content-Type')) {
-        headers.set('Content-Type', guessMimeType(key));
+      const response = new Response(obj.body, {
+        status: 200,
+        headers: buildAssetHeaders(obj, key),
+      });
+      if (cache) {
+        const putPromise = cache.put(cacheKey, response.clone());
+        if (ctx) {
+          ctx.waitUntil(putPromise);
+        } else {
+          await putPromise;
+        }
       }
-      headers.set('ETag', obj.httpEtag);
-      headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-      headers.set('Access-Control-Allow-Origin', '*');
-      return new Response(obj.body, { status: 200, headers });
+      return response;
     }
 
     return env.ASSETS.fetch(request);

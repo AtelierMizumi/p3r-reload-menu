@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -43,19 +43,32 @@ function resolveExtractDir() {
 }
 
 function collectRuntimeAssetKeys() {
-  const assetsFile = join(REPO_ROOT, 'src', 'generated', 'assets.ts');
+  const genDir = join(REPO_ROOT, 'src', 'generated');
+  const assetsFile = join(genDir, 'assets.ts');
   if (!existsSync(assetsFile)) {
     throw new Error('Missing src/generated/assets.ts. Run `pnpm gen` first.');
   }
-  const src = readFileSync(assetsFile, 'utf8');
-  const keys = new Set();
-  for (const m of src.matchAll(/"\/@p3r\/([^"]+)"/g)) {
-    const key = m[1];
-    // Raw CRI .awb stream archives are decoded locally to WAV/OGG; browser runtime never fetches .awb directly.
-    if (key.toLowerCase().endsWith('.awb')) continue;
-    keys.add(key);
+  const rawKeys = new Set();
+  for (const name of readdirSync(genDir)) {
+    if (!name.endsWith('.ts')) continue;
+    const src = readFileSync(join(genDir, name), 'utf8');
+    for (const m of src.matchAll(/"\/@p3r\/([^"]+)"/g)) {
+      const key = m[1];
+      // Raw CRI .awb stream archives are decoded locally; browser runtime never fetches .awb directly.
+      if (key.toLowerCase().endsWith('.awb')) continue;
+      rawKeys.add(key);
+    }
   }
-  return [...keys].sort();
+  const keys = [];
+  for (const key of rawKeys) {
+    // src/audio/engine.ts prefers .ogg over .wav; skip duplicate uncompressed .wav when .ogg exists.
+    if (key.toLowerCase().endsWith('.wav')) {
+      const oggKey = key.slice(0, -4) + '.ogg';
+      if (rawKeys.has(oggKey)) continue;
+    }
+    keys.push(key);
+  }
+  return keys.sort();
 }
 
 function sha256File(filePath) {
