@@ -27,7 +27,8 @@ void main() {
     raw.b <= 0.0 ? 0.0 : pow(raw.b, 0.4545)
   );
 
-  float lum = dot(vec3(0.299, 0.587, 0.114), clamp(vec3(raw.r * max(u_Contrast, 0.0001)), 0.0, 1.0));
+  float contrasted = clamp(((1.0 + u_Contrast) - (-u_Contrast)) * raw.r + (-u_Contrast), 0.0, 1.0);
+  float lum = dot(vec3(0.299, 0.587, 0.114), vec3(contrasted));
   float tA = lum < u_A_Threshold ? 0.0 : 1.0;
   float tB = (lum < u_B_Threshold ? 0.0 : 1.0) * u_B_Threshold;
   float tC = (lum < u_C_Threshold ? 0.0 : 1.0) * u_C_Threshold;
@@ -35,8 +36,7 @@ void main() {
   float tE = (lum < u_E_Threshold ? 0.0 : 1.0) * u_E_Threshold;
   float band = max(max(tA, max(tB, tC)), max(tD, tE)) + 0.03;
 
-  vec3 curveA = texture(u_CA_UI_CampColorCurve, vec2(band, 0.0)).rgb;
-  vec3 curveB = texture(u_CA_UI_CampColorCurve, vec2(band, u_Param)).rgb;
+  vec3 curve = texture(u_CA_UI_CampColorCurve, vec2(band, u_Param)).rgb;
 
   vec2 texSize = max(vec2(u_TexSize_X, u_TexSize_Y), max(u_Resolution, vec2(1.0)));
   vec2 stepUv = (1.0 / texSize) * max(u_LineWidth, 0.0);
@@ -48,13 +48,8 @@ void main() {
   vec3 lap = ((min(n0, 0.9) + min(n1, 0.9) + min(n2, 0.9) + min(n3, 0.9)) - (min(c, 0.9) * 4.0)) * 1.5 - vec3(0.05);
   float edge = dot(vec3(0.299, 0.587, 0.114), clamp(lap, 0.0, 1.0));
 
-  vec3 inkedA = clamp(curveA - vec3(edge), 0.0, 1.0);
-  vec3 inkedB = clamp(curveB - vec3(edge), 0.0, 1.0);
-
-  float screenY = gl_FragCoord.y / max(u_Resolution.y, 1.0);
-  float ramp = clamp(screenY * 1.08, 0.0, 1.0);
-  vec3 gradBlend = mix(inkedA, inkedB, ramp);
-  vec3 outRgb = mix(srgbBase, gradBlend, u_Alpha);
+  vec3 inked = clamp(curve - vec3(edge), 0.0, 1.0);
+  vec3 outRgb = mix(srgbBase, inked, u_Alpha);
 
   fragColor = vec4(max(outRgb, 0.0) * v_Color.rgb, v_Color.a);
 }

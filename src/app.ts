@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { createAudio, type AudioEngine } from './audio/engine';
-import { audio as generatedAudio, fixture, input as generatedInput, menuGraph, meta } from './generated';
 import { preloadState } from './engine/assets';
 import { createClock, type Clock, type ClockMode } from './engine/clock';
 import {
@@ -10,11 +9,17 @@ import {
   type ScreenId,
   type SubStateId,
 } from './engine/fsm';
-import { createInput, type InputSource } from './engine/input';
+import { createInput, type Action, type InputSource } from './engine/input';
+import { audio as generatedAudio, fixture, input as generatedInput, menuGraph, meta } from './generated';
+import { createRootScreen } from './screens/root';
 
 export interface ScreenModule {
   readonly id: ScreenId;
   readonly subStates: readonly SubStateId[];
+  setContext?(app: P3RApp): void;
+  preload?(subStateId: SubStateId): Promise<void>;
+  reset?(): void;
+  onAction?(action: Action, frame: number): void;
   enter(from: MenuState, frame: number): void;
   exit(to: MenuState, frame: number): void;
   render(frame: number): void;
@@ -36,6 +41,9 @@ export interface P3RApp {
   readonly ready: Promise<void>;
   readonly dpr: number;
   registerScreen(mod: ScreenModule): void;
+  getScreen(id: ScreenId): ScreenModule | undefined;
+  getAllScreens(): readonly ScreenModule[];
+  setSeekReplayMode(active: boolean): void;
   renderFrame(frame?: number): void;
   updateViewport(): void;
   dispose(): void;
@@ -44,26 +52,31 @@ export interface P3RApp {
 const TARGET_ASPECT = meta.logicalWidth / meta.logicalHeight;
 
 function createWebGL2Renderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
-  const context = canvas.getContext('webgl2', {
+  const attrs: WebGLContextAttributes = {
     antialias: true,
     alpha: false,
+    stencil: true,
     preserveDrawingBuffer: true,
-  });
-  if (context) {
-    return new THREE.WebGLRenderer({
-      canvas,
-      context,
-      antialias: true,
-      alpha: false,
-      preserveDrawingBuffer: true,
-    });
-  }
-  return new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: false,
-    preserveDrawingBuffer: true,
-  });
+  };
+  const context = canvas.getContext('webgl2', attrs);
+  const renderer = context
+    ? new THREE.WebGLRenderer({
+        canvas,
+        context,
+        antialias: true,
+        alpha: false,
+        stencil: true,
+        preserveDrawingBuffer: true,
+      })
+    : new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: false,
+        stencil: true,
+        preserveDrawingBuffer: true,
+      });
+  renderer.autoClear = false;
+  return renderer;
 }
 
 export function createApp(config: AppConfig): P3RApp {
@@ -89,6 +102,31 @@ export function createApp(config: AppConfig): P3RApp {
   void fixture;
 
   let currentDpr = mode === 'deterministic' ? 1 : Math.max(1, window.devicePixelRatio || 1);
+  let seekReplayMode = false;
+  let isReady = false;
+
+  const appRef: P3RApp = {
+    clock,
+    input,
+    fsm,
+    audio,
+    renderer,
+    scene,
+    camera,
+    ready: Promise.resolve(),
+    get dpr(): number {
+      return currentDpr;
+    },
+    registerScreen,
+    getScreen: (id: ScreenId) => screens.get(id),
+    getAllScreens: () => [...screens.values()],
+    setSeekReplayMode: (active: boolean) => {
+      seekReplayMode = active;
+    },
+    renderFrame,
+    updateViewport,
+    dispose,
+  };
 
   function applyRendererSizing(): void {
     currentDpr = mode === 'deterministic' ? 1 : Math.max(1, window.devicePixelRatio || 1);
@@ -118,7 +156,9 @@ export function createApp(config: AppConfig): P3RApp {
     if (nextDpr !== currentDpr) {
       applyRendererSizing();
     }
-    renderFrame(clock.frame);
+    if (isReady) {
+      renderFrame(clock.frame);
+    }
   }
 
   function renderFrame(frame = clock.frame): void {
@@ -126,15 +166,20 @@ export function createApp(config: AppConfig): P3RApp {
     if (active) {
       active.render(frame);
     }
-    renderer.render(scene, camera);
+    if (scene.children.length > 0) {
+      renderer.render(scene, camera);
+    }
   }
 
   function registerScreen(mod: ScreenModule): void {
+    mod.setContext?.(appRef);
     screens.set(mod.id, mod);
     const current = fsm.state();
     if (current.screenId === mod.id) {
       mod.enter(current, clock.frame);
-      renderFrame(clock.frame);
+      if (isReady) {
+        renderFrame(clock.frame);
+      }
     }
   }
 
@@ -151,10 +196,17 @@ export function createApp(config: AppConfig): P3RApp {
       audio.unlock();
     }
     const prev = fsm.state();
-    const handled = fsm.dispatch(action);
-    const next = fsm.state();
-    if (handled && prev.subStateId !== next.subStateId) {
-      input.lock(generatedInput.repeat.keyLockFrame);
+    // During deterministic timeline seek(), segment entry inputs at seg.start already transitioned fsm via setState().
+    const isSegmentEntryTrigger = seekReplayMode && clock.frame === prev.enteredAt;
+    if (!isSegmentEntryTrigger) {
+      screens.get(prev.screenId)?.onAction?.(action, clock.frame);
+    }
+    if (!seekReplayMode) {
+      const handled = fsm.dispatch(action);
+      const next = fsm.state();
+      if (handled && prev.subStateId !== next.subStateId) {
+        input.lock(generatedInput.repeat.keyLockFrame);
+      }
     }
   });
 
@@ -166,16 +218,25 @@ export function createApp(config: AppConfig): P3RApp {
   });
 
   const unsubClock = clock.onFrame((frame) => {
-    renderFrame(frame);
+    if (!seekReplayMode && isReady) {
+      renderFrame(frame);
+    }
   });
 
+  registerScreen(createRootScreen());
   applyRendererSizing();
   updateViewport();
   window.addEventListener('resize', updateViewport);
 
-  const ready = preloadState('root.idle').then(() => {
+  const rootScreen = screens.get('root');
+  const ready = Promise.all([
+    preloadState('root.idle'),
+    rootScreen?.preload?.('root.idle') ?? Promise.resolve(),
+  ]).then(() => {
+    isReady = true;
     renderFrame(clock.frame);
   });
+  (appRef as { ready: Promise<void> }).ready = ready;
 
   function dispose(): void {
     window.removeEventListener('resize', updateViewport);
@@ -190,21 +251,5 @@ export function createApp(config: AppConfig): P3RApp {
     renderer.dispose();
   }
 
-  return {
-    clock,
-    input,
-    fsm,
-    audio,
-    renderer,
-    scene,
-    camera,
-    ready,
-    get dpr(): number {
-      return currentDpr;
-    },
-    registerScreen,
-    renderFrame,
-    updateViewport,
-    dispose,
-  };
+  return appRef;
 }
