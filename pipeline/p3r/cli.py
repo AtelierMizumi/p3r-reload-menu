@@ -6,7 +6,7 @@ from typing import Annotated
 
 import typer
 
-from p3r import extract, fixture, footage, inventory, timeline
+from p3r import extract, fixture, footage, gen, inventory, timeline
 
 app = typer.Typer(
     name="p3r",
@@ -267,10 +267,29 @@ def fixture_check(
 
 
 @gen_app.callback()
-def gen_callback(ctx: typer.Context) -> None:
+def gen_callback(
+    ctx: typer.Context,
+    out_dir: Annotated[
+        Path | None,
+        typer.Option("--out", help="Output directory (defaults to src/generated)."),
+    ] = None,
+    extract_dir: Annotated[
+        Path | None,
+        typer.Option("--extract-dir", help="Override $P3R_EXTRACT_DIR root."),
+    ] = None,
+) -> None:
     """Generate TypeScript data modules under src/generated/."""
     if ctx.invoked_subcommand is None:
-        typer.echo(ctx.get_help())
+        summary = gen.run(out_dir=out_dir, extract_dir=extract_dir)
+        by_kind = summary["provenanceByKind"]
+        typer.echo(
+            f"Generated {summary['outDir']}: "
+            f"{summary['provenanceRecords']} provenance records "
+            f"(pak={by_kind['pak']}, footage={by_kind['footage']}, derived={by_kind['derived']}), "
+            f"{summary['bmdFiles']} BMDs ({summary['bmdStrings']} strings), "
+            f"{summary['inputBindings']} input bindings, "
+            f"{summary['assets']} assets"
+        )
 
 
 app.add_typer(footage_app, name="footage")
