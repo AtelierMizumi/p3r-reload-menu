@@ -15,6 +15,7 @@ import { createEquipScreen } from './screens/equip';
 import { createItemScreen } from './screens/item';
 import { createRootScreen } from './screens/root';
 import { createSkillScreen } from './screens/skill';
+import { createStatsScreen } from './screens/stats';
 
 export interface ScreenModule {
   readonly id: ScreenId;
@@ -231,6 +232,7 @@ export function createApp(config: AppConfig): P3RApp {
   registerScreen(createSkillScreen());
   registerScreen(createItemScreen());
   registerScreen(createEquipScreen());
+  registerScreen(createStatsScreen());
   applyRendererSizing();
   updateViewport();
   window.addEventListener('resize', updateViewport);

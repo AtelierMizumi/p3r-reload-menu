@@ -920,12 +920,12 @@
         {
           "frame": 2415,
           "type": "anim-onset",
-          "value": "stats.partyList.up"
+          "value": "stats.partyList.confirm"
         },
         {
           "frame": 2415,
           "type": "input",
-          "value": "up"
+          "value": "confirm"
         },
         {
           "frame": 2418,
