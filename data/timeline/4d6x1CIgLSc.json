@@ -1703,13 +1703,65 @@
     },
     {
       "start": 5190,
+      "end": 5348,
+      "screenId": "socialLink",
+      "subStateId": "socialLink.detail",
+      "notes": "Social Link detail on Fool",
+      "checkpoints": [
+        5310
+      ],
+      "events": [
+        {
+          "frame": 5190,
+          "type": "anim-onset",
+          "value": "socialLink.detail.enter"
+        },
+        {
+          "frame": 5190,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 5194,
+          "type": "cue",
+          "value": "cue.socialLink.detail.enter"
+        }
+      ]
+    },
+    {
+      "start": 5348,
+      "end": 5384,
+      "screenId": "socialLink",
+      "subStateId": "socialLink.list",
+      "notes": "Return briefly to Social Link list on Fool",
+      "checkpoints": [
+        5379
+      ],
+      "events": [
+        {
+          "frame": 5348,
+          "type": "anim-onset",
+          "value": "socialLink.detail.exit"
+        },
+        {
+          "frame": 5348,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 5351,
+          "type": "cue",
+          "value": "cue.cancel"
+        }
+      ]
+    },
+    {
+      "start": 5384,
       "end": 6512,
       "screenId": "socialLink",
       "subStateId": "socialLink.detail",
       "notes": "Social Link detail browsing SEES members and Arcana links via R",
       "checkpoints": [
-        5310,
-        5379,
         5440,
         5515,
         5553,
@@ -1735,44 +1787,14 @@
       ],
       "events": [
         {
-          "frame": 5190,
+          "frame": 5384,
           "type": "anim-onset",
           "value": "socialLink.detail.enter"
         },
         {
-          "frame": 5190,
+          "frame": 5384,
           "type": "input",
           "value": "confirm"
-        },
-        {
-          "frame": 5194,
-          "type": "cue",
-          "value": "cue.socialLink.detail.enter"
-        },
-        {
-          "frame": 5348,
-          "type": "anim-onset",
-          "value": "socialLink.detail.down"
-        },
-        {
-          "frame": 5348,
-          "type": "input",
-          "value": "down"
-        },
-        {
-          "frame": 5351,
-          "type": "cue",
-          "value": "cue.cancel"
-        },
-        {
-          "frame": 5384,
-          "type": "anim-onset",
-          "value": "socialLink.detail.nextTab"
-        },
-        {
-          "frame": 5384,
-          "type": "input",
-          "value": "nextTab"
         },
         {
           "frame": 5448,
@@ -1817,12 +1839,12 @@
         {
           "frame": 5651,
           "type": "anim-onset",
-          "value": "socialLink.detail.nextTab"
+          "value": "socialLink.detail.down"
         },
         {
           "frame": 5651,
           "type": "input",
-          "value": "nextTab"
+          "value": "down"
         },
         {
           "frame": 5655,
@@ -1832,12 +1854,12 @@
         {
           "frame": 5689,
           "type": "anim-onset",
-          "value": "socialLink.detail.nextTab"
+          "value": "socialLink.detail.up"
         },
         {
           "frame": 5689,
           "type": "input",
-          "value": "nextTab"
+          "value": "up"
         },
         {
           "frame": 5693,
