@@ -6,7 +6,7 @@ from typing import Annotated
 
 import typer
 
-from p3r import extract, footage, inventory, timeline
+from p3r import extract, fixture, footage, inventory, timeline
 
 app = typer.Typer(
     name="p3r",
@@ -17,6 +17,7 @@ app = typer.Typer(
 footage_app = typer.Typer(help="Manage reference footage and extract frames.", no_args_is_help=True)
 inventory_app = typer.Typer(help="Inspect and validate screen asset inventory.", no_args_is_help=True)
 timeline_app = typer.Typer(help="Analyze and validate footage timelines.", no_args_is_help=True)
+fixture_app = typer.Typer(help="Validate footage fixture state JSON.", no_args_is_help=True)
 extract_app = typer.Typer(help="Run bulk asset extraction.", no_args_is_help=True)
 gen_app = typer.Typer(help="Generate TypeScript modules and provenance.", invoke_without_command=True)
 shaders_app = typer.Typer(help="Decompile game shader bytecode.", no_args_is_help=True)
@@ -240,6 +241,31 @@ def timeline_check(
     )
 
 
+@fixture_app.command("check")
+def fixture_check(
+    footage_id: Annotated[
+        str | None,
+        typer.Option("--footage", help="Footage ID (defaults to primary in registry)."),
+    ] = None,
+    fixture_path: Annotated[
+        Path | None,
+        typer.Option("--fixture", help="Path to fixture JSON."),
+    ] = None,
+) -> None:
+    """Validate fixture schema, citations, derived pointers, DataTable IDs, and string rules."""
+    try:
+        summary = fixture.check(footage_id, fixture_path=fixture_path)
+    except (fixture.FixtureError, FileNotFoundError) as exc:
+        typer.echo(f"Fixture check failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(
+        f"Fixture OK ({summary['footageId']}): {summary['totalLeaves']} leaves "
+        f"({summary['citedLeaves']} cited, {summary['derivedLeaves']} derived), "
+        f"{summary['resolvedIds']} DataTable IDs resolved"
+    )
+
+
 @gen_app.callback()
 def gen_callback(ctx: typer.Context) -> None:
     """Generate TypeScript data modules under src/generated/."""
@@ -250,6 +276,7 @@ def gen_callback(ctx: typer.Context) -> None:
 app.add_typer(footage_app, name="footage")
 app.add_typer(inventory_app, name="inventory")
 app.add_typer(timeline_app, name="timeline")
+app.add_typer(fixture_app, name="fixture")
 app.add_typer(extract_app, name="extract")
 app.add_typer(gen_app, name="gen")
 app.add_typer(shaders_app, name="shaders")

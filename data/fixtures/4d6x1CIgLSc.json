@@ -1,0 +1,7391 @@
+{
+  "footageId": "4d6x1CIgLSc",
+  "date": {
+    "year": {
+      "value": 2009,
+      "cite": {
+        "footageId": "4d6x1CIgLSc",
+        "frame": 6730
+      }
+    },
+    "month": {
+      "value": 9,
+      "cite": {
+        "footageId": "4d6x1CIgLSc",
+        "frame": 100
+      }
+    },
+    "day": {
+      "value": 9,
+      "cite": {
+        "footageId": "4d6x1CIgLSc",
+        "frame": 100
+      }
+    },
+    "weekdayId": {
+      "value": "WEEKDAY_WED",
+      "cite": {
+        "footageId": "4d6x1CIgLSc",
+        "frame": 100
+      }
+    },
+    "timeOfDayId": {
+      "value": "TIME_AFTER_SCHOOL",
+      "cite": {
+        "footageId": "4d6x1CIgLSc",
+        "frame": 100
+      }
+    },
+    "daysToFullMoon": {
+      "value": 25,
+      "cite": {
+        "footageId": "4d6x1CIgLSc",
+        "frame": 100
+      }
+    },
+    "moonAge": {
+      "value": 18,
+      "derived": {
+        "from": [
+          "/date/month",
+          "/date/day"
+        ],
+        "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+      }
+    },
+    "locationId": {
+      "value": "LOC_CLASSROOM_2F",
+      "cite": {
+        "footageId": "4d6x1CIgLSc",
+        "frame": 100
+      }
+    }
+  },
+  "money": {
+    "value": 47407,
+    "cite": {
+      "footageId": "4d6x1CIgLSc",
+      "frame": 250
+    }
+  },
+  "theurgiaReady": {
+    "value": false,
+    "cite": {
+      "footageId": "4d6x1CIgLSc",
+      "frame": 310
+    }
+  },
+  "party": [
+    {
+      "characterId": {
+        "value": "PC0001",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "roleId": {
+        "value": "ROLE_LEADER",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "inBattleParty": {
+        "value": true,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "level": {
+        "value": 42,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "hp": {
+        "value": 395,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxHp": {
+        "value": 395,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2489
+        }
+      },
+      "sp": {
+        "value": 235,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxSp": {
+        "value": 235,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2489
+        }
+      },
+      "nextExp": {
+        "value": 2030,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2489
+        }
+      },
+      "attack": {
+        "value": 177,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2489
+        }
+      },
+      "defense": {
+        "value": 154,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2489
+        }
+      },
+      "attackTypeId": {
+        "value": "ATTR_00",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2489
+        }
+      },
+      "equippedPersonaId": {
+        "value": "PS0119",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1440
+        }
+      },
+      "equippedPersonaAfterSwapId": {
+        "value": "PS0199",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1923
+        }
+      },
+      "equipment": {
+        "weaponId": {
+          "value": "IT_WEA_SWORD_38_",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 984
+          }
+        },
+        "armorId": {
+          "value": "IT_ARM_RELIFEAM_",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 984
+          }
+        },
+        "footwearId": {
+          "value": "IT_SHO_TETUGT___",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 984
+          }
+        },
+        "accessoryId": {
+          "value": "IT_ACC_HP30UP___",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 984
+          }
+        },
+        "outfitId": {
+          "value": "IT_COS_BATTL_HER",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 984
+          }
+        }
+      },
+      "skills": [
+        {
+          "value": "SKL_0161",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 310
+          }
+        },
+        {
+          "value": "SKL_0160",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 310
+          }
+        }
+      ],
+      "theurgia": {
+        "skillId": {
+          "value": "SKL_0261",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3349
+          }
+        }
+      }
+    },
+    {
+      "characterId": {
+        "value": "PC0002",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "roleId": {
+        "value": "ROLE_RESERVE",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2615
+        }
+      },
+      "inBattleParty": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "level": {
+        "value": 40,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "hp": {
+        "value": 293,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxHp": {
+        "value": 293,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2615
+        }
+      },
+      "sp": {
+        "value": 261,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxSp": {
+        "value": 261,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2615
+        }
+      },
+      "nextExp": {
+        "value": 2701,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2615
+        }
+      },
+      "attack": {
+        "value": 157,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2615
+        }
+      },
+      "defense": {
+        "value": 130,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2615
+        }
+      },
+      "attackTypeId": {
+        "value": "ATTR_02",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2615
+        }
+      },
+      "equippedPersonaId": {
+        "value": "PS0001",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2615
+        }
+      },
+      "theurgia": {
+        "skillId": {
+          "value": "SKL_0280",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3453
+          }
+        }
+      }
+    },
+    {
+      "characterId": {
+        "value": "PC0003",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "roleId": {
+        "value": "ROLE_RESERVE",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2725
+        }
+      },
+      "inBattleParty": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "level": {
+        "value": 39,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "hp": {
+        "value": 338,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxHp": {
+        "value": 338,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2725
+        }
+      },
+      "sp": {
+        "value": 194,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxSp": {
+        "value": 194,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2725
+        }
+      },
+      "nextExp": {
+        "value": 3515,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2725
+        }
+      },
+      "attack": {
+        "value": 171,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2725
+        }
+      },
+      "defense": {
+        "value": 154,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2725
+        }
+      },
+      "attackTypeId": {
+        "value": "ATTR_00",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2725
+        }
+      },
+      "equippedPersonaId": {
+        "value": "PS0003",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2725
+        }
+      },
+      "theurgia": {
+        "skillId": {
+          "value": "SKL_0281",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3504
+          }
+        }
+      }
+    },
+    {
+      "characterId": {
+        "value": "PC0004",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "roleId": {
+        "value": "ROLE_PARTY",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "inBattleParty": {
+        "value": true,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "level": {
+        "value": 38,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "hp": {
+        "value": 362,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxHp": {
+        "value": 362,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2770
+        }
+      },
+      "sp": {
+        "value": 209,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxSp": {
+        "value": 209,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2770
+        }
+      },
+      "nextExp": {
+        "value": 1250,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2770
+        }
+      },
+      "attack": {
+        "value": 172,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2770
+        }
+      },
+      "defense": {
+        "value": 150,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2770
+        }
+      },
+      "attackTypeId": {
+        "value": "ATTR_01",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2770
+        }
+      },
+      "equippedPersonaId": {
+        "value": "PS0005",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2770
+        }
+      },
+      "theurgia": {
+        "skillId": {
+          "value": "SKL_0282",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3550
+          }
+        }
+      },
+      "personaDetail": {
+        "personaId": {
+          "value": "PS0005",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3685
+          }
+        },
+        "arcanaId": {
+          "value": "RC_EMPEROR",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3685
+          }
+        },
+        "level": {
+          "value": 38,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3685
+          }
+        },
+        "nextExp": {
+          "value": 1250,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3685
+          }
+        },
+        "stats": {
+          "st": {
+            "value": 28,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          },
+          "ma": {
+            "value": 28,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          },
+          "en": {
+            "value": 26,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          },
+          "ag": {
+            "value": 26,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          },
+          "lu": {
+            "value": 17,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          }
+        },
+        "skills": [
+          {
+            "value": "SKL_0133",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          },
+          {
+            "value": "SKL_0041",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          },
+          {
+            "value": "SKL_0043",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          },
+          {
+            "value": "SKL_0156",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          },
+          {
+            "value": "SKL_0155",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          },
+          {
+            "value": "SKL_0223",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          },
+          {
+            "value": "SKL_0190",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          },
+          {
+            "value": "SKL_0804",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          }
+        ],
+        "nextSkill": {
+          "level": {
+            "value": 39,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          },
+          "skillId": {
+            "value": "SKL_0127",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3685
+            }
+          }
+        }
+      }
+    },
+    {
+      "characterId": {
+        "value": "PC0005",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "roleId": {
+        "value": "ROLE_PARTY",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "inBattleParty": {
+        "value": true,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "level": {
+        "value": 39,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "hp": {
+        "value": 311,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxHp": {
+        "value": 311,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2844
+        }
+      },
+      "sp": {
+        "value": 262,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxSp": {
+        "value": 262,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2844
+        }
+      },
+      "nextExp": {
+        "value": 5607,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2844
+        }
+      },
+      "attack": {
+        "value": 140,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2844
+        }
+      },
+      "defense": {
+        "value": 158,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2844
+        }
+      },
+      "attackTypeId": {
+        "value": "ATTR_00",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2844
+        }
+      },
+      "equippedPersonaId": {
+        "value": "PS0007",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2844
+        }
+      },
+      "personaDetail": {
+        "personaId": {
+          "value": "PS0007",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3715
+          }
+        },
+        "arcanaId": {
+          "value": "RC_EMPRESS",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3715
+          }
+        },
+        "level": {
+          "value": 39,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3715
+          }
+        },
+        "nextExp": {
+          "value": 5607,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3715
+          }
+        },
+        "stats": {
+          "st": {
+            "value": 26,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          },
+          "ma": {
+            "value": 35,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          },
+          "en": {
+            "value": 22,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          },
+          "ag": {
+            "value": 25,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          },
+          "lu": {
+            "value": 23,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          }
+        },
+        "skills": [
+          {
+            "value": "SKL_0111",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          },
+          {
+            "value": "SKL_0021",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          },
+          {
+            "value": "SKL_0024",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          },
+          {
+            "value": "SKL_0191",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          },
+          {
+            "value": "SKL_0221",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          },
+          {
+            "value": "SKL_0092",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          },
+          {
+            "value": "SKL_0090",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          },
+          {
+            "value": "SKL_0104",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          }
+        ],
+        "nextSkill": {
+          "level": {
+            "value": 41,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          },
+          "skillId": {
+            "value": "SKL_0800",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3715
+            }
+          }
+        }
+      }
+    },
+    {
+      "characterId": {
+        "value": "PC0007",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "roleId": {
+        "value": "ROLE_RESERVE",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2932
+        }
+      },
+      "inBattleParty": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "level": {
+        "value": 40,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "hp": {
+        "value": 393,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxHp": {
+        "value": 393,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2932
+        }
+      },
+      "sp": {
+        "value": 186,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxSp": {
+        "value": 186,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2932
+        }
+      },
+      "nextExp": {
+        "value": 1832,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2932
+        }
+      },
+      "attack": {
+        "value": 170,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2932
+        }
+      },
+      "defense": {
+        "value": 165,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2932
+        }
+      },
+      "attackTypeId": {
+        "value": "ATTR_02",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2932
+        }
+      },
+      "equippedPersonaId": {
+        "value": "PS0011",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2932
+        }
+      },
+      "personaDetail": {
+        "personaId": {
+          "value": "PS0011",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3747
+          }
+        },
+        "arcanaId": {
+          "value": "RC_CHARIOT",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3747
+          }
+        },
+        "level": {
+          "value": 40,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3747
+          }
+        },
+        "nextExp": {
+          "value": 1832,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3747
+          }
+        },
+        "stats": {
+          "st": {
+            "value": 39,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          },
+          "ma": {
+            "value": 21,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          },
+          "en": {
+            "value": 33,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          },
+          "ag": {
+            "value": 25,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          },
+          "lu": {
+            "value": 20,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          }
+        },
+        "skills": [
+          {
+            "value": "SKL_0128",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          },
+          {
+            "value": "SKL_0145",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          },
+          {
+            "value": "SKL_0143",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          },
+          {
+            "value": "SKL_0156",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          },
+          {
+            "value": "SKL_0180",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          },
+          {
+            "value": "SKL_0186",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          },
+          {
+            "value": "SKL_0201",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          },
+          {
+            "value": "SKL_0869",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          }
+        ],
+        "nextSkill": {
+          "level": {
+            "value": 43,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          },
+          "skillId": {
+            "value": "SKL_0144",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3747
+            }
+          }
+        }
+      }
+    },
+    {
+      "characterId": {
+        "value": "PC0008",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "roleId": {
+        "value": "ROLE_RESERVE",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2990
+        }
+      },
+      "inBattleParty": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "level": {
+        "value": 37,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "hp": {
+        "value": 295,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxHp": {
+        "value": 295,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2990
+        }
+      },
+      "sp": {
+        "value": 181,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxSp": {
+        "value": 181,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2990
+        }
+      },
+      "nextExp": {
+        "value": 3301,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2990
+        }
+      },
+      "attack": {
+        "value": 169,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2990
+        }
+      },
+      "defense": {
+        "value": 150,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2990
+        }
+      },
+      "attackTypeId": {
+        "value": "ATTR_02",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2990
+        }
+      },
+      "equippedPersonaId": {
+        "value": "PS0013",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 2990
+        }
+      },
+      "personaDetail": {
+        "personaId": {
+          "value": "PS0013",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3805
+          }
+        },
+        "arcanaId": {
+          "value": "RC_JUSTICE",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3805
+          }
+        },
+        "level": {
+          "value": 37,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3805
+          }
+        },
+        "nextExp": {
+          "value": 3301,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 3805
+          }
+        },
+        "stats": {
+          "st": {
+            "value": 19,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3805
+            }
+          },
+          "ma": {
+            "value": 28,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3805
+            }
+          },
+          "en": {
+            "value": 23,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3805
+            }
+          },
+          "ag": {
+            "value": 25,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3805
+            }
+          },
+          "lu": {
+            "value": 23,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3805
+            }
+          }
+        },
+        "skills": [
+          {
+            "value": "SKL_0041",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3805
+            }
+          },
+          {
+            "value": "SKL_0058",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3805
+            }
+          },
+          {
+            "value": "SKL_0161",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3805
+            }
+          },
+          {
+            "value": "SKL_0216",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3805
+            }
+          },
+          {
+            "value": "SKL_0200",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3805
+            }
+          }
+        ],
+        "nextSkill": {
+          "level": {
+            "value": 38,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3805
+            }
+          },
+          "skillId": {
+            "value": "SKL_0060",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 3805
+            }
+          }
+        }
+      }
+    },
+    {
+      "characterId": {
+        "value": "PC0009",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "roleId": {
+        "value": "ROLE_RESERVE",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3048
+        }
+      },
+      "inBattleParty": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "level": {
+        "value": 35,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "hp": {
+        "value": 349,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxHp": {
+        "value": 349,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3048
+        }
+      },
+      "sp": {
+        "value": 207,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxSp": {
+        "value": 207,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3048
+        }
+      },
+      "nextExp": {
+        "value": 799,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3048
+        }
+      },
+      "attack": {
+        "value": 155,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3048
+        }
+      },
+      "defense": {
+        "value": 150,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3048
+        }
+      },
+      "attackTypeId": {
+        "value": "ATTR_00",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3048
+        }
+      },
+      "equippedPersonaId": {
+        "value": "PS0016",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3048
+        }
+      }
+    },
+    {
+      "characterId": {
+        "value": "PC0010",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "roleId": {
+        "value": "ROLE_PARTY",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "inBattleParty": {
+        "value": true,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "level": {
+        "value": 40,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "hp": {
+        "value": 386,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxHp": {
+        "value": 386,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3120
+        }
+      },
+      "sp": {
+        "value": 180,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 310
+        }
+      },
+      "maxSp": {
+        "value": 180,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3120
+        }
+      },
+      "nextExp": {
+        "value": 1334,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3120
+        }
+      },
+      "attack": {
+        "value": 190,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3120
+        }
+      },
+      "defense": {
+        "value": 150,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3120
+        }
+      },
+      "attackTypeId": {
+        "value": "ATTR_01",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3120
+        }
+      },
+      "equippedPersonaId": {
+        "value": "PS0015",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3120
+        }
+      },
+      "equipment": {
+        "weaponId": {
+          "value": "IT_WEA_BLUNT_10_",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 9081
+          }
+        },
+        "armorId": {
+          "value": "IT_ARM_KKAHOI___",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 9081
+          }
+        },
+        "footwearId": {
+          "value": "IT_SHO_SYOKI_ARA",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 9081
+          }
+        },
+        "accessoryId": {
+          "value": "IT_ACC_UCHU_____",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 9081
+          }
+        },
+        "outfitId": {
+          "value": "IT_COS_BATTL_ARA",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 9081
+          }
+        }
+      }
+    },
+    {
+      "characterId": {
+        "value": "PC0006",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 652
+        }
+      },
+      "roleId": {
+        "value": "ROLE_NAVI",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 652
+        }
+      },
+      "inBattleParty": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 652
+        }
+      },
+      "level": {
+        "value": 42,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 652
+        }
+      },
+      "hp": {
+        "value": 295,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 652
+        }
+      },
+      "maxHp": {
+        "value": 295,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3198
+        }
+      },
+      "sp": {
+        "value": 264,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 652
+        }
+      },
+      "maxSp": {
+        "value": 264,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3198
+        }
+      },
+      "nextExp": {
+        "value": 4486,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3198
+        }
+      },
+      "defense": {
+        "value": 101,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3198
+        }
+      },
+      "equippedPersonaId": {
+        "value": "PS0009",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 3198
+        }
+      },
+      "equipment": {
+        "armorId": {
+          "value": "IT_ARM_AMTSTU___",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8915
+          }
+        },
+        "footwearId": {
+          "value": "IT_SHO_HAPSND___",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8915
+          }
+        },
+        "accessoryId": {
+          "value": "IT_ACC_SP10UP___",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8915
+          }
+        },
+        "outfitId": {
+          "value": "IT_COS_BATTL_FUK",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8915
+          }
+        }
+      }
+    }
+  ],
+  "personas": [
+    {
+      "slot": {
+        "value": 1,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1440
+        }
+      },
+      "personaId": {
+        "value": "PS0119",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1440
+        }
+      },
+      "arcanaId": {
+        "value": "RC_TEMPERA",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1440
+        }
+      },
+      "level": {
+        "value": 42,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1440
+        }
+      },
+      "equipped": {
+        "value": true,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1440
+        }
+      },
+      "equippedAfterSwap": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1923
+        }
+      }
+    },
+    {
+      "slot": {
+        "value": 2,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1495
+        }
+      },
+      "personaId": {
+        "value": "PS0106",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1495
+        }
+      },
+      "arcanaId": {
+        "value": "RC_FOOL___",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1495
+        }
+      },
+      "level": {
+        "value": 40,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1495
+        }
+      },
+      "equipped": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1495
+        }
+      }
+    },
+    {
+      "slot": {
+        "value": 3,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "personaId": {
+        "value": "PS0102",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "arcanaId": {
+        "value": "RC_HIEROPH",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "level": {
+        "value": 30,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "equipped": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      }
+    },
+    {
+      "slot": {
+        "value": 4,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "personaId": {
+        "value": "PS0152",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1670
+        }
+      },
+      "arcanaId": {
+        "value": "RC_DEVIL__",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1670
+        }
+      },
+      "level": {
+        "value": 34,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1670
+        }
+      },
+      "equipped": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "nextExp": {
+        "value": 9229,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1670
+        }
+      },
+      "stats": {
+        "st": {
+          "value": 24,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        },
+        "ma": {
+          "value": 31,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        },
+        "en": {
+          "value": 25,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        },
+        "ag": {
+          "value": 18,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        },
+        "lu": {
+          "value": 20,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        }
+      },
+      "skills": [
+        {
+          "value": "SKL_0120",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        },
+        {
+          "value": "SKL_0011",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        },
+        {
+          "value": "SKL_0013",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        },
+        {
+          "value": "SKL_0071",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        },
+        {
+          "value": "SKL_0074",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        },
+        {
+          "value": "SKL_0798",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        },
+        {
+          "value": "SKL_0765",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        },
+        {
+          "value": "SKL_0808",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        }
+      ],
+      "nextSkill": {
+        "level": {
+          "value": 36,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        },
+        "skillId": {
+          "value": "SKL_0851",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1670
+          }
+        }
+      }
+    },
+    {
+      "slot": {
+        "value": 5,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "personaId": {
+        "value": "PS0094",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1712
+        }
+      },
+      "arcanaId": {
+        "value": "RC_MAGICIA",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1712
+        }
+      },
+      "level": {
+        "value": 34,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1712
+        }
+      },
+      "equipped": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "nextExp": {
+        "value": 7018,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1712
+        }
+      },
+      "stats": {
+        "st": {
+          "value": 16,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        },
+        "ma": {
+          "value": 34,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        },
+        "en": {
+          "value": 14,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        },
+        "ag": {
+          "value": 27,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        },
+        "lu": {
+          "value": 22,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        }
+      },
+      "skills": [
+        {
+          "value": "SKL_0111",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        },
+        {
+          "value": "SKL_0011",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        },
+        {
+          "value": "SKL_0013",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        },
+        {
+          "value": "SKL_0014",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        },
+        {
+          "value": "SKL_0160",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        },
+        {
+          "value": "SKL_0170",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        },
+        {
+          "value": "SKL_0172",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        },
+        {
+          "value": "SKL_0752",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        }
+      ],
+      "nextSkill": {
+        "level": {
+          "value": 35,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        },
+        "skillId": {
+          "value": "SKL_0768",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1712
+          }
+        }
+      }
+    },
+    {
+      "slot": {
+        "value": 6,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "personaId": {
+        "value": "PS0199",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1807
+        }
+      },
+      "arcanaId": {
+        "value": "RC_HERMIT_",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1807
+        }
+      },
+      "level": {
+        "value": 25,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1807
+        }
+      },
+      "equipped": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "equippedAfterSwap": {
+        "value": true,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1923
+        }
+      },
+      "nextExp": {
+        "value": 7170,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1807
+        }
+      },
+      "stats": {
+        "st": {
+          "value": 15,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1807
+          }
+        },
+        "ma": {
+          "value": 20,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1807
+          }
+        },
+        "en": {
+          "value": 16,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1807
+          }
+        },
+        "ag": {
+          "value": 14,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1807
+          }
+        },
+        "lu": {
+          "value": 17,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1807
+          }
+        }
+      },
+      "skills": [
+        {
+          "value": "SKL_0011",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1807
+          }
+        },
+        {
+          "value": "SKL_0085",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1807
+          }
+        },
+        {
+          "value": "SKL_0742",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1807
+          }
+        }
+      ],
+      "nextSkill": {
+        "level": {
+          "value": 27,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1807
+          }
+        },
+        "skillId": {
+          "value": "SKL_0812",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1807
+          }
+        }
+      }
+    },
+    {
+      "slot": {
+        "value": 7,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "personaId": {
+        "value": "PS0083",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "arcanaId": {
+        "value": "RC_FORTUNE",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "level": {
+        "value": 28,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "equipped": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      }
+    },
+    {
+      "slot": {
+        "value": 8,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "personaId": {
+        "value": "PS0120",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "arcanaId": {
+        "value": "RC_STAR___",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "level": {
+        "value": 30,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "equipped": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      }
+    },
+    {
+      "slot": {
+        "value": 9,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "personaId": {
+        "value": "PS0190",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "arcanaId": {
+        "value": "RC_SUN____",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "level": {
+        "value": 25,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "equipped": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      }
+    },
+    {
+      "slot": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "personaId": {
+        "value": "PS0079",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "arcanaId": {
+        "value": "RC_EMPEROR",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "level": {
+        "value": 37,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "equipped": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      }
+    },
+    {
+      "slot": {
+        "value": 11,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "personaId": {
+        "value": "PS0080",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "arcanaId": {
+        "value": "RC_LOVERS_",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "level": {
+        "value": 28,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "equipped": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      }
+    },
+    {
+      "slot": {
+        "value": 12,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "personaId": {
+        "value": "PS0085",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "arcanaId": {
+        "value": "RC_MOON___",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "level": {
+        "value": 15,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      },
+      "equipped": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 1548
+        }
+      }
+    }
+  ],
+  "items": {
+    "consumableItems": [
+      {
+        "itemId": {
+          "value": "IT_COM_MASEKI___",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        },
+        "quantity": {
+          "value": 16,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_COM_KIZUKUSUR",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_COM_VEGET_00C",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        },
+        "quantity": {
+          "value": 4,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_COM_MEDICALPO",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        },
+        "quantity": {
+          "value": 2,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_COM_VEGET_00A",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        },
+        "quantity": {
+          "value": 9,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_COM_HEALJELLY",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        },
+        "quantity": {
+          "value": 3,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_COM_HOUGYOKU_",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_COM_KISAGAI_",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        },
+        "quantity": {
+          "value": 6,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 652
+          }
+        }
+      }
+    ],
+    "orderObtained": [
+      {
+        "itemId": {
+          "value": "IT_COM_VEGET_03D",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "quantity": {
+          "value": 2,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_COM_VEGET_03C",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "quantity": {
+          "value": 10,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_COM_VEGET_03B",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "quantity": {
+          "value": 2,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_COM_VEGET_03A",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "quantity": {
+          "value": 3,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_EVI_CRD_HERMI",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_EVI_HUKUGAKU_",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_SKC_B_KANT___",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "quantity": {
+          "value": 2,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_MAT_YBZ_B_F04",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "quantity": {
+          "value": 4,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 705
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_EVI_REQ_DOC12",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_MAT_FOR_BDS02",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_MAT_FOR_BDS01",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "isNew": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_SKC_LOWGLW___",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "quantity": {
+          "value": 5,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "isNew": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_COM_WEBBOOK25",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "isNew": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_SKC_MEGAMI___",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "isNew": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_SKC_B_SHIF___",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "isNew": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_MAT_EMERALD__",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "quantity": {
+          "value": 4,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        },
+        "isNew": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 790
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_MAT_STONE_15_",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 725
+          }
+        },
+        "quantity": {
+          "value": 2,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 725
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 725
+          }
+        }
+      }
+    ],
+    "weapons": [
+      {
+        "itemId": {
+          "value": "IT_WEA_SWORD_38_",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1027
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1027
+          }
+        },
+        "equipped": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1027
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_WEA_SWORD_35_",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1027
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1027
+          }
+        },
+        "equipped": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1027
+          }
+        }
+      },
+      {
+        "itemId": {
+          "value": "IT_WEA_NEW_W_HER",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1027
+          }
+        },
+        "quantity": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1027
+          }
+        },
+        "equipped": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 1027
+          }
+        }
+      }
+    ]
+  },
+  "socialStats": {
+    "academics": {
+      "statId": {
+        "value": "HERO_PARAM_BRAIN",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 4010
+        }
+      },
+      "rank": {
+        "value": 5,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 4010
+        }
+      },
+      "maxRank": {
+        "value": 6,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 4010
+        }
+      }
+    },
+    "charm": {
+      "statId": {
+        "value": "HERO_PARAM_CHARM",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 4010
+        }
+      },
+      "rank": {
+        "value": 6,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 4010
+        }
+      },
+      "maxRank": {
+        "value": 6,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 4010
+        }
+      }
+    },
+    "courage": {
+      "statId": {
+        "value": "HERO_PARAM_COURAGE",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 4010
+        }
+      },
+      "rank": {
+        "value": 5,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 4010
+        }
+      },
+      "maxRank": {
+        "value": 6,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 4010
+        }
+      }
+    }
+  },
+  "quests": {
+    "requests": [
+      {
+        "questId": {
+          "value": "REQ_060",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        },
+        "statusId": {
+          "value": "QUEST_IN_PROGRESS",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        },
+        "progressTarget": {
+          "value": 800,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        }
+      },
+      {
+        "questId": {
+          "value": "REQ_057",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        },
+        "statusId": {
+          "value": "QUEST_IN_PROGRESS",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        }
+      },
+      {
+        "questId": {
+          "value": "REQ_056",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        },
+        "statusId": {
+          "value": "QUEST_IN_PROGRESS",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        }
+      },
+      {
+        "questId": {
+          "value": "REQ_054",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        },
+        "statusId": {
+          "value": "QUEST_IN_PROGRESS",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        }
+      },
+      {
+        "questId": {
+          "value": "REQ_038",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        },
+        "statusId": {
+          "value": "QUEST_IN_PROGRESS",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        }
+      },
+      {
+        "questId": {
+          "value": "REQ_033",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        },
+        "statusId": {
+          "value": "QUEST_IN_PROGRESS",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        }
+      },
+      {
+        "questId": {
+          "value": "REQ_020",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        },
+        "statusId": {
+          "value": "QUEST_IN_PROGRESS",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4405
+          }
+        }
+      }
+    ],
+    "missingPersons": [
+      {
+        "questId": {
+          "value": "MIS_008",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "statusId": {
+          "value": "MISSING_RESCUED",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineMonth": {
+          "value": 9,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineDay": {
+          "value": 4,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        }
+      },
+      {
+        "questId": {
+          "value": "MIS_007",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "statusId": {
+          "value": "MISSING_RESCUED",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineMonth": {
+          "value": 9,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineDay": {
+          "value": 4,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        }
+      },
+      {
+        "questId": {
+          "value": "MIS_006",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "statusId": {
+          "value": "MISSING_RESCUED",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineMonth": {
+          "value": 9,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineDay": {
+          "value": 4,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        }
+      },
+      {
+        "questId": {
+          "value": "MIS_005",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "statusId": {
+          "value": "MISSING_RESCUED",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineMonth": {
+          "value": 8,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineDay": {
+          "value": 5,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        }
+      },
+      {
+        "questId": {
+          "value": "MIS_004",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "statusId": {
+          "value": "MISSING_RESCUED",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "isNew": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineMonth": {
+          "value": 8,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineDay": {
+          "value": 5,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        }
+      },
+      {
+        "questId": {
+          "value": "MIS_003",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "statusId": {
+          "value": "MISSING_RESCUED",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "isNew": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineMonth": {
+          "value": 7,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineDay": {
+          "value": 6,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        }
+      },
+      {
+        "questId": {
+          "value": "MIS_002",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "statusId": {
+          "value": "MISSING_RESCUED",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "isNew": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineMonth": {
+          "value": 7,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        },
+        "deadlineDay": {
+          "value": 6,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 4600
+          }
+        }
+      }
+    ]
+  },
+  "socialLinks": [
+    {
+      "socialLinkId": {
+        "value": "RC_FOOL___",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5310
+        }
+      },
+      "arcanaId": {
+        "value": "RC_FOOL___",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5310
+        }
+      },
+      "rank": {
+        "value": 5,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5310
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5310
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5310
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5310
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5310
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_MAGICIA",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5440
+        }
+      },
+      "arcanaId": {
+        "value": "RC_MAGICIA",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5440
+        }
+      },
+      "rank": {
+        "value": 7,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5440
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5440
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5440
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5440
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5440
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_EMPEROR",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5515
+        }
+      },
+      "arcanaId": {
+        "value": "RC_EMPEROR",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5515
+        }
+      },
+      "rank": {
+        "value": 6,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5515
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5515
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5515
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5515
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5515
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_HIEROPH",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5553
+        }
+      },
+      "arcanaId": {
+        "value": "RC_HIEROPH",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5553
+        }
+      },
+      "rank": {
+        "value": 6,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5553
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5553
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5553
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5553
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5553
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_LOVERS_",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5755
+        }
+      },
+      "arcanaId": {
+        "value": "RC_LOVERS_",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5755
+        }
+      },
+      "rank": {
+        "value": 2,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5755
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5755
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5755
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5755
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5755
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_CHARIOT",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5825
+        }
+      },
+      "arcanaId": {
+        "value": "RC_CHARIOT",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5825
+        }
+      },
+      "rank": {
+        "value": 6,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5825
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5825
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5825
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5825
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5825
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_JUSTICE",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5900
+        }
+      },
+      "arcanaId": {
+        "value": "RC_JUSTICE",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5900
+        }
+      },
+      "rank": {
+        "value": 4,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5900
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5900
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5900
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5900
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5900
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_HERMIT_",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5970
+        }
+      },
+      "arcanaId": {
+        "value": "RC_HERMIT_",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5970
+        }
+      },
+      "rank": {
+        "value": 5,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5970
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5970
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5970
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5970
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 5970
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_FORTUNE",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6010
+        }
+      },
+      "arcanaId": {
+        "value": "RC_FORTUNE",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6010
+        }
+      },
+      "rank": {
+        "value": 3,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6010
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6010
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6010
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6010
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6010
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_STRENGT",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6075
+        }
+      },
+      "arcanaId": {
+        "value": "RC_STRENGT",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6075
+        }
+      },
+      "rank": {
+        "value": 4,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6075
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6075
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6075
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6075
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6075
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_HANGEDM",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6143
+        }
+      },
+      "arcanaId": {
+        "value": "RC_HANGEDM",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6143
+        }
+      },
+      "rank": {
+        "value": 6,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6143
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6143
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6143
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6143
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6143
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_DEATH__",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6180
+        }
+      },
+      "arcanaId": {
+        "value": "RC_DEATH__",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6180
+        }
+      },
+      "rank": {
+        "value": 5,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6180
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6180
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6180
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6180
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6180
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_TEMPERA",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6240
+        }
+      },
+      "arcanaId": {
+        "value": "RC_TEMPERA",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6240
+        }
+      },
+      "rank": {
+        "value": 7,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6240
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6240
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6240
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6240
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6240
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_DEVIL__",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6290
+        }
+      },
+      "arcanaId": {
+        "value": "RC_DEVIL__",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6290
+        }
+      },
+      "rank": {
+        "value": 6,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6290
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6290
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6290
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6290
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6290
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_STAR___",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6345
+        }
+      },
+      "arcanaId": {
+        "value": "RC_STAR___",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6345
+        }
+      },
+      "rank": {
+        "value": 2,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6345
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6345
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6345
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6345
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6345
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_MOON___",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6390
+        }
+      },
+      "arcanaId": {
+        "value": "RC_MOON___",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6390
+        }
+      },
+      "rank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6390
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6390
+        }
+      },
+      "isMax": {
+        "value": true,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6390
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6390
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6390
+        }
+      }
+    },
+    {
+      "socialLinkId": {
+        "value": "RC_SUN____",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6445
+        }
+      },
+      "arcanaId": {
+        "value": "RC_SUN____",
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6445
+        }
+      },
+      "rank": {
+        "value": 3,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6445
+        }
+      },
+      "maxRank": {
+        "value": 10,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6445
+        }
+      },
+      "isMax": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6445
+        }
+      },
+      "isReversed": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6445
+        }
+      },
+      "isBroken": {
+        "value": false,
+        "cite": {
+          "footageId": "4d6x1CIgLSc",
+          "frame": 6445
+        }
+      }
+    }
+  ],
+  "calendar": {
+    "year": {
+      "value": 2009,
+      "cite": {
+        "footageId": "4d6x1CIgLSc",
+        "frame": 6730
+      }
+    },
+    "month": {
+      "value": 9,
+      "cite": {
+        "footageId": "4d6x1CIgLSc",
+        "frame": 6730
+      }
+    },
+    "today": {
+      "value": 9,
+      "cite": {
+        "footageId": "4d6x1CIgLSc",
+        "frame": 6730
+      }
+    },
+    "days": [
+      {
+        "day": {
+          "value": 1,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/0/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/0/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 10,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/0/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 2,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/1/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/1/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 11,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/1/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 3,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/2/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/2/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 12,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/2/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 4,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/3/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/3/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 13,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/3/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 5,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/4/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/4/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 14,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/4/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 6,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": true,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/5/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/5/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 15,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/5/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 7,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/6/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/6/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 16,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/6/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 8,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/7/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/7/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 17,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/7/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 9,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/8/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/8/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 18,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/8/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 10,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/9/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/9/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 19,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/9/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 11,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/10/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/10/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 20,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/10/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 12,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/11/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/11/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 21,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/11/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 13,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": true,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/12/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/12/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 22,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/12/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 14,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/13/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/13/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 23,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/13/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 15,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/14/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/14/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 24,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/14/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 16,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/15/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/15/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 25,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/15/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 17,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/16/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/16/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 26,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/16/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 18,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/17/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/17/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 28,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/17/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 19,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/18/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/18/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 29,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/18/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 20,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": true,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/19/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/19/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 0,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/19/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 21,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": true,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/20/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": true,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/20/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 1,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/20/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 22,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": true,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/21/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": true,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/21/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 2,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/21/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 23,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": true,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/22/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": true,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/22/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 3,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/22/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 24,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/23/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/23/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 4,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/23/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 25,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/24/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/24/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 5,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/24/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 26,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/25/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/25/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 6,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/25/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": true,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 27,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": true,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/26/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/26/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 7,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/26/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 28,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/27/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/27/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 8,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/27/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 29,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/28/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/28/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 9,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/28/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      },
+      {
+        "day": {
+          "value": 30,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "isHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/29/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsHoliday"
+          }
+        },
+        "isPublicHoliday": {
+          "value": false,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/29/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].IsPublicHoliday"
+          }
+        },
+        "moonAge": {
+          "value": 10,
+          "derived": {
+            "from": [
+              "/calendar/month",
+              "/calendar/days/29/day"
+            ],
+            "formula": "CalendarDatesDataAsset.Data[Month==month && Day==day].MoonAge"
+          }
+        },
+        "hasEventDot": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        },
+        "hasCircleMarker": {
+          "value": false,
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 6730
+          }
+        }
+      }
+    ]
+  },
+  "system": {
+    "tutorial": {
+      "categories": [
+        {
+          "value": "TUT_CAT_BATTLE",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 7525
+          }
+        },
+        {
+          "value": "TUT_CAT_DUNGEON",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 7525
+          }
+        },
+        {
+          "value": "TUT_CAT_DAILY",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 7525
+          }
+        },
+        {
+          "value": "TUT_CAT_COMBINE",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 7525
+          }
+        },
+        {
+          "value": "TUT_CAT_SYSTEM",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 7525
+          }
+        }
+      ],
+      "entries": [
+        {
+          "tutorialId": {
+            "value": "TUT_BATTLE_001",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_BATTLE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_BATTLE_002",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_BATTLE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_BATTLE_004",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_BATTLE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_BATTLE_005",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_BATTLE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_BATTLE_006",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_BATTLE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_BATTLE_008",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_BATTLE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_BATTLE_009",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_BATTLE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_BATTLE_010",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_BATTLE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_BATTLE_031",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_BATTLE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_BATTLE_033",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_BATTLE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7525
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_COMBINE_001",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_COMBINE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_COMBINE_002",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_COMBINE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_COMBINE_003",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_COMBINE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_COMBINE_004",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_COMBINE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_COMBINE_005",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_COMBINE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_COMBINE_006",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_COMBINE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_COMBINE_007",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_COMBINE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7650
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_SYSTEM_001",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7720
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_SYSTEM",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7720
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_SYSTEM_002",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7720
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_SYSTEM",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7720
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_SYSTEM_003",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7720
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_SYSTEM",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7720
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_SYSTEM_005",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7720
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_SYSTEM",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7720
+            }
+          }
+        },
+        {
+          "tutorialId": {
+            "value": "TUT_SYSTEM_004",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7720
+            }
+          },
+          "categoryId": {
+            "value": "TUT_CAT_SYSTEM",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 7720
+            }
+          }
+        }
+      ]
+    },
+    "config": {
+      "categories": [
+        {
+          "value": "CFG_23",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8045
+          }
+        },
+        {
+          "value": "CFG_24",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8045
+          }
+        },
+        {
+          "value": "CFG_25",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8045
+          }
+        },
+        {
+          "value": "CFG_26",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8045
+          }
+        },
+        {
+          "value": "CFG_27",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8045
+          }
+        }
+      ]
+    },
+    "dictionary": {
+      "entries": [
+        {
+          "value": "SYS_DICTIONARY_OLDDOCUMENT_01",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8200
+          }
+        },
+        {
+          "value": "SYS_DICTIONARY_OLDDOCUMENT_02",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8200
+          }
+        },
+        {
+          "value": "SYS_DICTIONARY_OLDDOCUMENT_03",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8200
+          }
+        },
+        {
+          "value": "SYS_DICTIONARY_OLDDOCUMENT_04",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8200
+          }
+        },
+        {
+          "value": "SYS_DICTIONARY_OLDDOCUMENT_05",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8200
+          }
+        },
+        {
+          "value": "SYS_DICTIONARY_MONADO_NOTE_02",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8200
+          }
+        },
+        {
+          "value": "SYS_DICTIONARY_MONADO_NOTE_03",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8200
+          }
+        },
+        {
+          "value": "SYS_DICTIONARY_SCHOOL_01",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8200
+          }
+        },
+        {
+          "value": "SYS_DICTIONARY_DORM_01",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8200
+          }
+        },
+        {
+          "value": "SYS_DICTIONARY_CONTRACT_01",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8200
+          }
+        },
+        {
+          "value": "SYS_DICTIONARY_VELVETROOM",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8283
+          }
+        },
+        {
+          "value": "SYS_DICTIONARY_VELVETKEY",
+          "cite": {
+            "footageId": "4d6x1CIgLSc",
+            "frame": 8283
+          }
+        }
+      ]
+    },
+    "rewind": {
+      "slots": [
+        {
+          "slot": {
+            "value": 1,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "month": {
+            "value": 9,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "day": {
+            "value": 7,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "weekdayId": {
+            "value": "WEEKDAY_MON",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "timeOfDayId": {
+            "value": "TIME_AFTER_SCHOOL",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "locationId": {
+            "value": "LOC_CLASSROOM_2F",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "characterId": {
+            "value": "PC0001",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8550
+            }
+          },
+          "level": {
+            "value": 42,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "playTimeSeconds": {
+            "value": 108180,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "difficultyId": {
+            "value": "DIFFICULTY_NORMAL",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8550
+            }
+          }
+        },
+        {
+          "slot": {
+            "value": 2,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8550
+            }
+          },
+          "month": {
+            "value": 9,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8550
+            }
+          },
+          "day": {
+            "value": 7,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8550
+            }
+          },
+          "weekdayId": {
+            "value": "WEEKDAY_MON",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8550
+            }
+          },
+          "timeOfDayId": {
+            "value": "TIME_EVENING",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8550
+            }
+          },
+          "locationId": {
+            "value": "LOC_DORM_LOUNGE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8550
+            }
+          },
+          "characterId": {
+            "value": "PC0001",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8550
+            }
+          },
+          "level": {
+            "value": 42,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8550
+            }
+          },
+          "playTimeSeconds": {
+            "value": 108300,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8550
+            }
+          },
+          "difficultyId": {
+            "value": "DIFFICULTY_NORMAL",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8550
+            }
+          }
+        },
+        {
+          "slot": {
+            "value": 3,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "month": {
+            "value": 9,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "day": {
+            "value": 8,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "weekdayId": {
+            "value": "WEEKDAY_TUE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "timeOfDayId": {
+            "value": "TIME_AFTER_SCHOOL",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "locationId": {
+            "value": "LOC_CLASSROOM_2F",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "characterId": {
+            "value": "PC0001",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "level": {
+            "value": 42,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "playTimeSeconds": {
+            "value": 108600,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "difficultyId": {
+            "value": "DIFFICULTY_NORMAL",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          }
+        },
+        {
+          "slot": {
+            "value": 4,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "month": {
+            "value": 9,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "day": {
+            "value": 8,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "weekdayId": {
+            "value": "WEEKDAY_TUE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "timeOfDayId": {
+            "value": "TIME_EVENING",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "locationId": {
+            "value": "LOC_DORM_LOUNGE",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "characterId": {
+            "value": "PC0001",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "level": {
+            "value": 42,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "playTimeSeconds": {
+            "value": 108780,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "difficultyId": {
+            "value": "DIFFICULTY_NORMAL",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          }
+        },
+        {
+          "slot": {
+            "value": 5,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "month": {
+            "value": 9,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "day": {
+            "value": 9,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "weekdayId": {
+            "value": "WEEKDAY_WED",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "timeOfDayId": {
+            "value": "TIME_AFTER_SCHOOL",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "locationId": {
+            "value": "LOC_CLASSROOM_2F",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "characterId": {
+            "value": "PC0001",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "level": {
+            "value": 42,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "playTimeSeconds": {
+            "value": 109020,
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          },
+          "difficultyId": {
+            "value": "DIFFICULTY_NORMAL",
+            "cite": {
+              "footageId": "4d6x1CIgLSc",
+              "frame": 8509
+            }
+          }
+        }
+      ]
+    }
+  },
+  "unverifiedVisualDefaults": {
+    "skill.targetSelect": {
+      "casterCharacterId": {
+        "value": "PC0001",
+        "derived": {
+          "from": [
+            "/party/0/characterId"
+          ],
+          "formula": "identity(/party/0/characterId)"
+        }
+      },
+      "skillId": {
+        "value": "SKL_0161",
+        "derived": {
+          "from": [
+            "/party/0/skills/0"
+          ],
+          "formula": "identity(/party/0/skills/0)"
+        }
+      },
+      "targetCharacterId": {
+        "value": "PC0001",
+        "derived": {
+          "from": [
+            "/party/0/characterId"
+          ],
+          "formula": "identity(/party/0/characterId)"
+        }
+      },
+      "spCost": {
+        "value": 16,
+        "derived": {
+          "from": [
+            "/party/0/skills/0"
+          ],
+          "formula": "DatSkillNormalDataAsset.Data[skillIdIndex(/party/0/skills/0)].cost"
+        }
+      }
+    },
+    "item.targetSelect": {
+      "itemId": {
+        "value": "IT_COM_MASEKI___",
+        "derived": {
+          "from": [
+            "/items/consumableItems/0/itemId"
+          ],
+          "formula": "identity(/items/consumableItems/0/itemId)"
+        }
+      },
+      "targetCharacterId": {
+        "value": "PC0001",
+        "derived": {
+          "from": [
+            "/party/0/characterId"
+          ],
+          "formula": "identity(/party/0/characterId)"
+        }
+      }
+    },
+    "item.confirmDialog": {
+      "itemId": {
+        "value": "IT_COM_MASEKI___",
+        "derived": {
+          "from": [
+            "/items/consumableItems/0/itemId"
+          ],
+          "formula": "identity(/items/consumableItems/0/itemId)"
+        }
+      },
+      "targetCharacterId": {
+        "value": "PC0001",
+        "derived": {
+          "from": [
+            "/party/0/characterId"
+          ],
+          "formula": "identity(/party/0/characterId)"
+        }
+      },
+      "defaultConfirm": {
+        "value": false,
+        "derived": {
+          "from": [
+            "/items/consumableItems/0/itemId"
+          ],
+          "formula": "Camp menu confirm dialog defaults cursor to Cancel (false)"
+        }
+      }
+    },
+    "equip.detailCompare": {
+      "characterId": {
+        "value": "PC0001",
+        "derived": {
+          "from": [
+            "/party/0/characterId"
+          ],
+          "formula": "identity(/party/0/characterId)"
+        }
+      },
+      "equippedWeaponId": {
+        "value": "IT_WEA_SWORD_38_",
+        "derived": {
+          "from": [
+            "/party/0/equipment/weaponId"
+          ],
+          "formula": "identity(/party/0/equipment/weaponId)"
+        }
+      },
+      "candidateWeaponId": {
+        "value": "IT_WEA_SWORD_35_",
+        "derived": {
+          "from": [
+            "/items/weapons/1/itemId"
+          ],
+          "formula": "identity(/items/weapons/1/itemId)"
+        }
+      },
+      "attackDelta": {
+        "value": -52,
+        "derived": {
+          "from": [
+            "/party/0/equipment/weaponId",
+            "/items/weapons/1/itemId"
+          ],
+          "formula": "DatItemWeaponDataAsset[candidate].Attack - DatItemWeaponDataAsset[equipped].Attack"
+        }
+      },
+      "accuracyDelta": {
+        "value": -5,
+        "derived": {
+          "from": [
+            "/party/0/equipment/weaponId",
+            "/items/weapons/1/itemId"
+          ],
+          "formula": "DatItemWeaponDataAsset[candidate].Accuracy - DatItemWeaponDataAsset[equipped].Accuracy"
+        }
+      }
+    },
+    "persona.statusBackgroundOff": {
+      "personaId": {
+        "value": "PS0152",
+        "derived": {
+          "from": [
+            "/personas/3/personaId"
+          ],
+          "formula": "identity(/personas/3/personaId)"
+        }
+      },
+      "backgroundVisible": {
+        "value": false,
+        "derived": {
+          "from": [
+            "/personas/3/personaId"
+          ],
+          "formula": "persona.statusBackgroundOff hides background when D-pad toggle pressed"
+        }
+      }
+    },
+    "persona.releaseConfirm": {
+      "personaId": {
+        "value": "PS0085",
+        "derived": {
+          "from": [
+            "/personas/11/personaId"
+          ],
+          "formula": "Last non-equipped stock Persona in /personas"
+        }
+      },
+      "defaultConfirm": {
+        "value": false,
+        "derived": {
+          "from": [
+            "/personas/11/equipped"
+          ],
+          "formula": "Persona release confirm dialog defaults cursor to Cancel (false)"
+        }
+      }
+    },
+    "stats.partyOrder": {
+      "activeBattleOrder": [
+        {
+          "value": "PC0001",
+          "derived": {
+            "from": [
+              "/party/0/characterId",
+              "/party/0/inBattleParty"
+            ],
+            "formula": "filter(/party, inBattleParty==true)[0]"
+          }
+        },
+        {
+          "value": "PC0004",
+          "derived": {
+            "from": [
+              "/party/3/characterId",
+              "/party/3/inBattleParty"
+            ],
+            "formula": "filter(/party, inBattleParty==true)[1]"
+          }
+        },
+        {
+          "value": "PC0005",
+          "derived": {
+            "from": [
+              "/party/4/characterId",
+              "/party/4/inBattleParty"
+            ],
+            "formula": "filter(/party, inBattleParty==true)[2]"
+          }
+        },
+        {
+          "value": "PC0010",
+          "derived": {
+            "from": [
+              "/party/8/characterId",
+              "/party/8/inBattleParty"
+            ],
+            "formula": "filter(/party, inBattleParty==true)[3]"
+          }
+        }
+      ]
+    },
+    "quest.detail": {
+      "questId": {
+        "value": "REQ_060",
+        "derived": {
+          "from": [
+            "/quests/requests/0/questId"
+          ],
+          "formula": "identity(/quests/requests/0/questId)"
+        }
+      },
+      "statusId": {
+        "value": "QUEST_IN_PROGRESS",
+        "derived": {
+          "from": [
+            "/quests/requests/0/statusId"
+          ],
+          "formula": "identity(/quests/requests/0/statusId)"
+        }
+      }
+    },
+    "calendar.jobInfo": {
+      "jobs": [
+        {
+          "jobId": {
+            "value": "ARBEIT_00",
+            "derived": {
+              "from": [
+                "/date/month",
+                "/date/day"
+              ],
+              "formula": "ArbeitInfoDataAsset.Data[0] (HelpMSGLabel=1, UnlockDayCNT=155)"
+            }
+          },
+          "unlocked": {
+            "value": true,
+            "derived": {
+              "from": [
+                "/date/month",
+                "/date/day"
+              ],
+              "formula": "daysSinceApr1(month=9, day=9)=161 >= ArbeitInfoDataAsset.Data[0].UnlockDayCNT(155)"
+            }
+          }
+        },
+        {
+          "jobId": {
+            "value": "ARBEIT_01",
+            "derived": {
+              "from": [
+                "/date/month",
+                "/date/day"
+              ],
+              "formula": "ArbeitInfoDataAsset.Data[1] (HelpMSGLabel=0, UnlockDayCNT=156)"
+            }
+          },
+          "unlocked": {
+            "value": true,
+            "derived": {
+              "from": [
+                "/date/month",
+                "/date/day"
+              ],
+              "formula": "daysSinceApr1(month=9, day=9)=161 >= ArbeitInfoDataAsset.Data[1].UnlockDayCNT(156)"
+            }
+          }
+        }
+      ]
+    },
+    "system.configDetail": {
+      "categoryId": {
+        "value": "CFG_23",
+        "derived": {
+          "from": [
+            "/system/config/categories/0"
+          ],
+          "formula": "identity(/system/config/categories/0)"
+        }
+      },
+      "entryIds": [
+        {
+          "value": "CFG_06",
+          "derived": {
+            "from": [
+              "/system/config/categories/0"
+            ],
+            "formula": "DT_ConfigContents Game System Settings row 6"
+          }
+        },
+        {
+          "value": "CFG_09",
+          "derived": {
+            "from": [
+              "/system/config/categories/0"
+            ],
+            "formula": "DT_ConfigContents Game System Settings row 9"
+          }
+        },
+        {
+          "value": "CFG_10",
+          "derived": {
+            "from": [
+              "/system/config/categories/0"
+            ],
+            "formula": "DT_ConfigContents Game System Settings row 10"
+          }
+        },
+        {
+          "value": "CFG_11",
+          "derived": {
+            "from": [
+              "/system/config/categories/0"
+            ],
+            "formula": "DT_ConfigContents Game System Settings row 11"
+          }
+        },
+        {
+          "value": "CFG_12",
+          "derived": {
+            "from": [
+              "/system/config/categories/0"
+            ],
+            "formula": "DT_ConfigContents Game System Settings row 12"
+          }
+        },
+        {
+          "value": "CFG_21",
+          "derived": {
+            "from": [
+              "/system/config/categories/0"
+            ],
+            "formula": "DT_ConfigContents Game System Settings row 21"
+          }
+        },
+        {
+          "value": "CFG_22",
+          "derived": {
+            "from": [
+              "/system/config/categories/0"
+            ],
+            "formula": "DT_ConfigContents Game System Settings row 22"
+          }
+        }
+      ]
+    },
+    "system.loadData": {
+      "slot": {
+        "value": 5,
+        "derived": {
+          "from": [
+            "/system/rewind/slots/4/slot"
+          ],
+          "formula": "identity(/system/rewind/slots/4/slot)"
+        }
+      },
+      "characterId": {
+        "value": "PC0001",
+        "derived": {
+          "from": [
+            "/system/rewind/slots/4/characterId"
+          ],
+          "formula": "identity(/system/rewind/slots/4/characterId)"
+        }
+      },
+      "level": {
+        "value": 42,
+        "derived": {
+          "from": [
+            "/system/rewind/slots/4/level"
+          ],
+          "formula": "identity(/system/rewind/slots/4/level)"
+        }
+      },
+      "month": {
+        "value": 9,
+        "derived": {
+          "from": [
+            "/system/rewind/slots/4/month"
+          ],
+          "formula": "identity(/system/rewind/slots/4/month)"
+        }
+      },
+      "day": {
+        "value": 9,
+        "derived": {
+          "from": [
+            "/system/rewind/slots/4/day"
+          ],
+          "formula": "identity(/system/rewind/slots/4/day)"
+        }
+      },
+      "playTimeSeconds": {
+        "value": 109020,
+        "derived": {
+          "from": [
+            "/system/rewind/slots/4/playTimeSeconds"
+          ],
+          "formula": "identity(/system/rewind/slots/4/playTimeSeconds)"
+        }
+      }
+    },
+    "system.saveData": {
+      "characterId": {
+        "value": "PC0001",
+        "derived": {
+          "from": [
+            "/party/0/characterId"
+          ],
+          "formula": "identity(/party/0/characterId)"
+        }
+      },
+      "level": {
+        "value": 42,
+        "derived": {
+          "from": [
+            "/party/0/level"
+          ],
+          "formula": "identity(/party/0/level)"
+        }
+      },
+      "month": {
+        "value": 9,
+        "derived": {
+          "from": [
+            "/date/month"
+          ],
+          "formula": "identity(/date/month)"
+        }
+      },
+      "day": {
+        "value": 9,
+        "derived": {
+          "from": [
+            "/date/day"
+          ],
+          "formula": "identity(/date/day)"
+        }
+      },
+      "timeOfDayId": {
+        "value": "TIME_AFTER_SCHOOL",
+        "derived": {
+          "from": [
+            "/date/timeOfDayId"
+          ],
+          "formula": "identity(/date/timeOfDayId)"
+        }
+      },
+      "locationId": {
+        "value": "LOC_CLASSROOM_2F",
+        "derived": {
+          "from": [
+            "/date/locationId"
+          ],
+          "formula": "identity(/date/locationId)"
+        }
+      }
+    },
+    "system.returnToTitle": {
+      "defaultConfirm": {
+        "value": false,
+        "derived": {
+          "from": [
+            "/party/0/characterId"
+          ],
+          "formula": "Return to Title confirm dialog defaults cursor to Cancel (false)"
+        }
+      }
+    }
+  }
+}
