@@ -1,0 +1,187 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import dotenv from 'dotenv';
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { camera, characters, lookAdjust, meta } from '../../../src/generated';
+import type { ScreenId } from '../../../src/engine/fsm';
+import {
+  buildPostChainConfig,
+  createCharaStage,
+  getAnimTiming,
+  getCharacterDescriptor,
+  getPersonaCameraConfig,
+  getScreenCameraConfig,
+  menuFrameToAnimTimeSec,
+  SCREEN_TO_CAMERA_ROW,
+} from '../../../src/render/chara3d';
+
+const REPO_ROOT = resolve(__dirname, '../../..');
+const ENV_PARSED = dotenv.parse(readFileSync(resolve(REPO_ROOT, '.env'), 'utf8'));
+const EXTRACT_DIR = resolve(ENV_PARSED.P3R_EXTRACT_DIR ?? process.env.P3R_EXTRACT_DIR ?? '');
+
+const ALL_SCREEN_IDS: readonly ScreenId[] = [
+  'root',
+  'skill',
+  'item',
+  'equip',
+  'persona',
+  'stats',
+  'quest',
+  'socialLink',
+  'calendar',
+  'system',
+];
+
+describe('chara3d', () => {
+  it('maps every screenId camera config directly to generated.camera without invented values', () => {
+    for (const screenId of ALL_SCREEN_IDS) {
+      const cfg = getScreenCameraConfig(screenId);
+      const rowKey = SCREEN_TO_CAMERA_ROW[screenId];
+      const expectedRow = camera.rows[rowKey];
+      expect(cfg.fov).toBe(camera.sceneCapture.fovAngle);
+      expect(cfg.orthoWidth).toBe(camera.sceneCapture.orthoWidth);
+      expect(cfg.cameraPos).toEqual(expectedRow.CameraPos);
+      expect(cfg.cameraRot).toEqual(expectedRow.CameraRot);
+      expect(cfg.charaPos).toEqual(expectedRow.CharaPos);
+      expect(cfg.charaRot).toEqual(expectedRow.CharaRot);
+      expect(cfg.postProcess.BloomIntensity).toBe(0);
+      expect(cfg.postProcess.AmbientOcclusionIntensity).toBe(0);
+      expect(cfg.postProcess.VignetteIntensity).toBe(0);
+      expect(cfg.postProcess.MotionBlurAmount).toBe(0);
+      expect(cfg.postProcess.ToneCurveAmount).toBe(0);
+    }
+
+    for (const psId of Object.keys(characters.personas) as Array<keyof typeof characters.personas>) {
+      const idx = Number(psId.slice(2));
+      const statusCfg = getPersonaCameraConfig(psId, 'status');
+      const listCfg = getPersonaCameraConfig(psId, 'list');
+      expect(statusCfg.fov).toBe(camera.personaCapture.status.Data[idx].Fov);
+      expect(statusCfg.location).toEqual(camera.personaCapture.status.Data[idx].Location);
+      expect(statusCfg.rotation).toEqual(camera.personaCapture.status.Data[idx].Rotation);
+      expect(listCfg.fov).toBe(camera.personaCapture.list.Data[idx].Fov);
+      expect(listCfg.location).toEqual(camera.personaCapture.list.Data[idx].Location);
+    }
+  });
+
+  it('matches animation durations, frame counts, and 30fps-to-60fps timing against generated.characters', () => {
+    const pc0051 = characters.players.PC0051;
+    for (const [animId, animDef] of Object.entries(pc0051.anims)) {
+      const timing = getAnimTiming(animDef);
+      expect(timing.sourceFps).toBe(animDef.framesPerSecond);
+      expect(timing.numFrames).toBe(animDef.numFrames);
+      const expectedDuration =
+        animDef.numFrames > 1 ? (animDef.numFrames - 1) / animDef.framesPerSecond : 0;
+      expect(timing.durationSec).toBeCloseTo(animDef.durationSec, 5);
+      expect(timing.durationSec).toBeCloseTo(expectedDuration, 5);
+
+      // Menu runs at 60 fps while source animations are 30 fps (2 menu frames per 1 anim frame).
+      const tAt60Frames = menuFrameToAnimTimeSec(60, 0, animDef, false);
+      const expectedAtOneSec = Math.min(60 / meta.fps, animDef.durationSec);
+      expect(tAt60Frames).toBeCloseTo(expectedAtOneSec, 5);
+
+      // Looping wraps cleanly modulo durationSec
+      if (animDef.durationSec > 0) {
+        const loopFrame = Math.round(animDef.durationSec * meta.fps) + 30;
+        const wrapped = menuFrameToAnimTimeSec(loopFrame, 0, animDef, true);
+        expect(wrapped).toBeGreaterThanOrEqual(0);
+        expect(wrapped).toBeLessThan(animDef.durationSec + 1e-6);
+      }
+      expect(animId.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('reports exact skeleton bone counts for PC0001-PC0010, PC0051, and all Personas', () => {
+    const pc0051Desc = getCharacterDescriptor('PC0051');
+    expect(pc0051Desc.kind).toBe('player');
+    expect(pc0051Desc.masterMeshName).toBe('SK_PC0051_BaseSkelton');
+    expect(pc0051Desc.skeletonBoneCount).toBe(
+      characters.players.PC0051.meshes.SK_PC0051_BaseSkelton.boneCount,
+    );
+    expect(pc0051Desc.partMeshNames).toEqual([
+      'SK_PC0051_C002',
+      'SK_PC0051_F000',
+      'SK_PC0051_H000',
+    ]);
+
+    for (const pid of Object.keys(characters.players) as Array<keyof typeof characters.players>) {
+      const desc = getCharacterDescriptor(pid);
+      const baseMeshKey = Object.keys(characters.players[pid].meshes).find((k) =>
+        k.endsWith('_BaseSkelton'),
+      )!;
+      expect(desc.skeletonBoneCount).toBe(
+        (characters.players[pid].meshes as Record<string, { boneCount: number }>)[baseMeshKey]
+          .boneCount,
+      );
+    }
+
+    for (const psId of Object.keys(characters.personas) as Array<keyof typeof characters.personas>) {
+      const desc = getCharacterDescriptor(psId);
+      expect(desc.kind).toBe('persona');
+      const primaryMesh = Object.values(characters.personas[psId].meshes)[0];
+      expect(desc.skeletonBoneCount).toBe(primaryMesh.boneCount);
+    }
+  });
+
+  it('loads every player and Persona mesh/anim strictly from /@p3r/raw/ on disk (never AllModelXPS)', () => {
+    const allIds = [
+      ...(Object.keys(characters.players) as Array<keyof typeof characters.players>),
+      ...(Object.keys(characters.personas) as Array<keyof typeof characters.personas>),
+    ];
+    expect(allIds.length).toBe(11 + 22);
+
+    for (const id of allIds) {
+      const desc = getCharacterDescriptor(id);
+      const urls = [...desc.meshUrls, ...desc.animUrls];
+      expect(urls.length).toBeGreaterThan(0);
+      for (const url of urls) {
+        expect(url.startsWith('/@p3r/raw/')).toBe(true);
+        expect(url).not.toMatch(/AllModelXPS/i);
+        const diskPath = resolve(EXTRACT_DIR, url.replace(/^\/@p3r\//, ''));
+        expect(existsSync(diskPath), `Missing GLB on disk: ${diskPath}`).toBe(true);
+      }
+    }
+  });
+
+  it('configures RT_UI_CampSceneCapture2D, HeroGaussMask, and HeroBlur offscreen pipeline and returns a THREE.Texture', () => {
+    const post = buildPostChainConfig();
+    expect(post.captureTarget.width).toBe(meta.logicalWidth);
+    expect(post.captureTarget.height).toBe(meta.logicalHeight);
+    expect(post.captureTarget.bgColorHex).toBe(lookAdjust.heroCapture.HeroCaptureBgColor.Hex);
+    expect(post.gaussMask.type).toBe(lookAdjust.heroCapture.HeroGaussType);
+    expect(post.gaussMask.horizontal).toBe(lookAdjust.heroCapture.HeroGaussHorizontal);
+    expect(post.gaussMask.vertical).toBe(lookAdjust.heroCapture.HeroGaussVertical);
+    expect(post.gaussMask.scale).toBe(lookAdjust.heroCapture.HeroGaussScale);
+    expect(post.heroBlur.passes).toEqual([
+      {
+        offsetPx: lookAdjust.heroCapture.HeroBlurPrev1Offset,
+        alphaByte: lookAdjust.heroCapture.HeroBlurPrev1Alpha,
+      },
+      {
+        offsetPx: lookAdjust.heroCapture.HeroBlurPrev2Offset,
+        alphaByte: lookAdjust.heroCapture.HeroBlurPrev2Alpha,
+      },
+    ]);
+
+    const fakeRenderer = {
+      getRenderTarget: () => null,
+      setRenderTarget: () => {},
+      getClearColor: (target: THREE.Color) => target.setRGB(0, 0, 0),
+      getClearAlpha: () => 0,
+      setClearColor: () => {},
+      clear: () => {},
+      render: () => {},
+    } as unknown as THREE.WebGLRenderer;
+
+    const stage = createCharaStage(fakeRenderer, 'root');
+    expect(stage.screenId).toBe('root');
+    expect(stage.camera.fov).toBe(camera.sceneCapture.fovAngle);
+    const tex = stage.render(0);
+    expect(tex).toBeInstanceOf(THREE.Texture);
+    stage.setScreen('skill');
+    expect(stage.screenId).toBe('skill');
+    const skillTex = stage.render(2);
+    expect(skillTex).toBeInstanceOf(THREE.Texture);
+    stage.dispose();
+  });
+});

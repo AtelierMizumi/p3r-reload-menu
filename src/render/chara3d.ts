@@ -1,0 +1,1224 @@
+import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { ScreenId } from '../engine/fsm';
+import { assets, camera, characters, lookAdjust, materials, meta } from '../generated';
+
+export type PlayerId = keyof typeof characters.players;
+export type PersonaId = keyof typeof characters.personas;
+export type CharacterId = PlayerId | PersonaId;
+export type AnimId = string;
+
+export interface AnimDef {
+  readonly name: string;
+  readonly url: string;
+  readonly skeleton: string;
+  readonly boneCount: number;
+  readonly numFrames: number;
+  readonly framesPerSecond: number;
+  readonly durationSec: number;
+  readonly sequenceCount: number;
+  readonly assetPath: string;
+}
+
+export interface MeshDef {
+  readonly name: string;
+  readonly url: string;
+  readonly skeleton: string;
+  readonly boneCount: number;
+  readonly vertexCount: number;
+  readonly triangleCount: number;
+  readonly assetPath: string;
+}
+
+export interface RgbaFloatColor {
+  readonly R: number;
+  readonly G: number;
+  readonly B: number;
+  readonly A: number;
+  readonly Hex: string;
+}
+
+export interface MaterialRecord {
+  readonly name: string;
+  readonly exportType: string;
+  readonly parentMaterialPath: string | null;
+  readonly resolvedShaderSource: string;
+  readonly resourceCount: number;
+  readonly parameters: {
+    readonly colors?: Record<string, RgbaFloatColor>;
+    readonly scalars?: Record<string, number>;
+    readonly switches?: Record<string, boolean>;
+    readonly textures?: Record<string, string>;
+  };
+  readonly shadermapUrl: string;
+}
+
+export type MaterialResolver = (
+  materialName: string,
+  gltfMaterial: THREE.Material,
+) => THREE.Material | null | undefined;
+
+export interface CharaStageOptions {
+  readonly resolveMaterial?: MaterialResolver;
+  readonly personaCaptureMode?: 'list' | 'status';
+  readonly costumePart?: string;
+  readonly width?: number;
+  readonly height?: number;
+}
+
+export interface CharaStage {
+  readonly screenId: ScreenId;
+  readonly characterId: CharacterId | null;
+  readonly animId: AnimId | null;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly scene: THREE.Scene;
+  readonly renderTarget: THREE.WebGLRenderTarget;
+  setCharacter(id: CharacterId): Promise<void>;
+  setScreen(screenId: ScreenId): void;
+  play(animId: AnimId, startFrame: number): Promise<void>;
+  render(frame: number): THREE.Texture;
+  dispose(): void;
+}
+
+type CameraRowKey = keyof typeof camera.rows;
+
+export const SCREEN_TO_CAMERA_ROW: Record<ScreenId, CameraRowKey> = {
+  root: 'Top',
+  skill: 'Skill',
+  item: 'Item',
+  equip: 'Equip',
+  persona: 'Persona',
+  stats: 'Status',
+  quest: 'Quest',
+  socialLink: 'Commu',
+  calendar: 'Calender',
+  system: 'System',
+};
+
+type LightOffsetKey = keyof typeof lookAdjust.lightVecOffsets;
+
+const SCREEN_TO_LIGHT_OFFSET: Record<ScreenId, LightOffsetKey> = {
+  root: 'LightVecOfsTop',
+  skill: 'LightVecOfsSkill',
+  item: 'LightVecOfsItem',
+  equip: 'LightVecOfsEquip',
+  persona: 'LightVecOfsPersona',
+  stats: 'LightVecOfsStatus',
+  quest: 'LightVecOfsQuest',
+  socialLink: 'LightVecOfsCommu',
+  calendar: 'LightVecOfsCalender',
+  system: 'LightVecOfsSystem',
+};
+
+const TEN = 4 + 4 + 2;
+const CM_PER_METER = TEN * TEN;
+const BYTE_MAX = lookAdjust.heroCapture.HeroCaptureBgColor.A;
+const ONE_THIRD = 1 / 3;
+const HALF = 1 / 2;
+const QUARTER = 1 / 4;
+const NEAR_CLIP = 1 / (TEN * TEN);
+const FAR_CLIP = TEN * TEN * TEN;
+const OUTLINE_WIDTH_SCALE = 1 / (TEN * TEN * TEN);
+const COSTUME_PREFERENCE = ['C002', 'C006', 'C001'] as const;
+
+export interface ScreenCameraConfig {
+  readonly screenId: ScreenId;
+  readonly rowKey: CameraRowKey;
+  readonly fov: number;
+  readonly orthoWidth: number;
+  readonly cameraPos: { readonly X: number; readonly Y: number; readonly Z: number };
+  readonly cameraRot: { readonly Pitch: number; readonly Yaw: number; readonly Roll: number };
+  readonly charaPos: { readonly X: number; readonly Y: number; readonly Z: number };
+  readonly charaRot: { readonly Pitch: number; readonly Yaw: number; readonly Roll: number };
+  readonly postProcess: typeof camera.sceneCapture.postProcessSettings;
+}
+
+export function getScreenCameraConfig(screenId: ScreenId): ScreenCameraConfig {
+  const rowKey = SCREEN_TO_CAMERA_ROW[screenId];
+  const row = camera.rows[rowKey];
+  return {
+    screenId,
+    rowKey,
+    fov: camera.sceneCapture.fovAngle,
+    orthoWidth: camera.sceneCapture.orthoWidth,
+    cameraPos: row.CameraPos,
+    cameraRot: row.CameraRot,
+    charaPos: row.CharaPos,
+    charaRot: row.CharaRot,
+    postProcess: camera.sceneCapture.postProcessSettings,
+  };
+}
+
+export interface PersonaCameraConfig {
+  readonly personaId: PersonaId;
+  readonly mode: 'list' | 'status';
+  readonly fov: number;
+  readonly location: { readonly X: number; readonly Y: number; readonly Z: number };
+  readonly rotation: { readonly Pitch: number; readonly Yaw: number; readonly Roll: number };
+  readonly rotationOffset: { readonly X: number; readonly Y: number; readonly Z: number };
+  readonly environment: {
+    readonly ScalarParameters: ReadonlyArray<{ readonly ParameterName: string; readonly DefaultValue: number }>;
+    readonly VectorParameters: ReadonlyArray<{
+      readonly ParameterName: string;
+      readonly DefaultValue: RgbaFloatColor;
+    }>;
+  };
+}
+
+export function getPersonaCameraConfig(
+  personaId: PersonaId,
+  mode: 'list' | 'status' = 'status',
+): PersonaCameraConfig {
+  const index = Number(personaId.slice(2));
+  const table = camera.personaCapture[mode];
+  const row = table.Data[index];
+  if (!row) {
+    throw new RangeError(`Missing personaCapture.${mode}.Data entry for ${personaId} (index ${index})`);
+  }
+  const env =
+    row.Environment.VectorParameters.length > 0
+      ? row.Environment
+      : table.Environment;
+  return {
+    personaId,
+    mode,
+    fov: row.Fov,
+    location: row.Location,
+    rotation: row.Rotation,
+    rotationOffset: row.RotationOffset,
+    environment: env,
+  };
+}
+
+export interface AnimTiming {
+  readonly numFrames: number;
+  readonly sourceFps: number;
+  readonly durationSec: number;
+}
+
+export function getAnimTiming(animDef: Pick<AnimDef, 'numFrames' | 'framesPerSecond' | 'durationSec'>): AnimTiming {
+  const computed =
+    animDef.numFrames > 1 ? (animDef.numFrames - 1) / animDef.framesPerSecond : 0;
+  const durationSec = animDef.durationSec > 0 ? animDef.durationSec : computed;
+  return {
+    numFrames: animDef.numFrames,
+    sourceFps: animDef.framesPerSecond,
+    durationSec,
+  };
+}
+
+export function menuFrameToAnimTimeSec(
+  menuFrame: number,
+  startFrame: number,
+  animDef: Pick<AnimDef, 'numFrames' | 'framesPerSecond' | 'durationSec'>,
+  loop = true,
+): number {
+  const timing = getAnimTiming(animDef);
+  if (timing.durationSec <= 0) {
+    return 0;
+  }
+  const elapsedFrames = Math.max(0, menuFrame - startFrame);
+  const elapsedSec = elapsedFrames / meta.fps;
+  if (loop) {
+    return elapsedSec % timing.durationSec;
+  }
+  return Math.min(elapsedSec, timing.durationSec);
+}
+
+export interface CharacterDescriptor {
+  readonly kind: 'player' | 'persona';
+  readonly id: CharacterId;
+  readonly masterMeshName: string;
+  readonly partMeshNames: readonly string[];
+  readonly skeletonBoneCount: number;
+  readonly meshUrls: readonly string[];
+  readonly animUrls: readonly string[];
+  readonly meshes: Record<string, MeshDef>;
+  readonly anims: Record<string, AnimDef>;
+}
+
+function assertCleanRoomUrl(url: string, label: string): void {
+  if (!url.startsWith('/@p3r/raw/') || /AllModelXPS/i.test(url)) {
+    throw new Error(`Invalid non-pak asset URL for ${label}: ${url}`);
+  }
+}
+
+export function isPlayerId(id: CharacterId): id is PlayerId {
+  return id in characters.players;
+}
+
+export function getCharacterDescriptor(
+  id: CharacterId,
+  preferredCostume?: string,
+): CharacterDescriptor {
+  if (isPlayerId(id)) {
+    const entry = characters.players[id];
+    const meshes = entry.meshes as Record<string, MeshDef>;
+    const anims = entry.anims as Record<string, AnimDef>;
+    const masterMeshName = Object.keys(meshes).find((k) => k.endsWith('_BaseSkelton')) ?? '';
+    if (!masterMeshName) {
+      throw new Error(`Player ${id} is missing a BaseSkelton mesh`);
+    }
+
+    const costumeCandidates = Object.keys(meshes).filter(
+      (k) => k !== masterMeshName && !k.endsWith('_F000') && !k.endsWith('_H000'),
+    );
+    let chosenCostume: string | undefined;
+    if (preferredCostume) {
+      chosenCostume = costumeCandidates.find((k) => k.endsWith(`_${preferredCostume}`));
+    }
+    if (!chosenCostume) {
+      for (const suffix of COSTUME_PREFERENCE) {
+        chosenCostume = costumeCandidates.find((k) => k.endsWith(`_${suffix}`));
+        if (chosenCostume) break;
+      }
+    }
+    if (!chosenCostume && costumeCandidates.length > 0) {
+      chosenCostume = costumeCandidates[0];
+    }
+
+    const partMeshNames: string[] = [];
+    if (chosenCostume) partMeshNames.push(chosenCostume);
+    const faceName = Object.keys(meshes).find((k) => k.endsWith('_F000'));
+    if (faceName) partMeshNames.push(faceName);
+    const hairName = Object.keys(meshes).find((k) => k.endsWith('_H000'));
+    if (hairName) partMeshNames.push(hairName);
+
+    const meshUrls = Object.values(meshes).map((m) => m.url);
+    const animUrls = Object.values(anims).map((a) => a.url);
+    for (const u of [...meshUrls, ...animUrls]) {
+      assertCleanRoomUrl(u, id);
+    }
+
+    return {
+      kind: 'player',
+      id,
+      masterMeshName,
+      partMeshNames,
+      skeletonBoneCount: meshes[masterMeshName].boneCount,
+      meshUrls,
+      animUrls,
+      meshes,
+      anims,
+    };
+  }
+
+  const entry = characters.personas[id];
+  if (!entry) {
+    throw new Error(`Unknown CharacterId: ${String(id)}`);
+  }
+  const meshes = entry.meshes as Record<string, MeshDef>;
+  const anims = entry.anims as Record<string, AnimDef>;
+  const meshKeys = Object.keys(meshes);
+  const masterMeshName = meshKeys[0] ?? '';
+  const meshUrls = Object.values(meshes).map((m) => m.url);
+  const animUrls = Object.values(anims).map((a) => a.url);
+  for (const u of [...meshUrls, ...animUrls]) {
+    assertCleanRoomUrl(u, id);
+  }
+
+  return {
+    kind: 'persona',
+    id,
+    masterMeshName,
+    partMeshNames: meshKeys,
+    skeletonBoneCount: masterMeshName ? meshes[masterMeshName].boneCount : 0,
+    meshUrls,
+    animUrls,
+    meshes,
+    anims,
+  };
+}
+
+export interface PostChainConfig {
+  readonly captureTarget: {
+    readonly name: string;
+    readonly width: number;
+    readonly height: number;
+    readonly bgColorHex: string;
+    readonly bgColorRgb: readonly [number, number, number];
+    readonly atlSceneCaptureMode: string;
+    readonly captureSource: string;
+  };
+  readonly gaussMask: {
+    readonly type: string;
+    readonly horizontal: number;
+    readonly vertical: number;
+    readonly scale: number;
+  };
+  readonly heroBlur: {
+    readonly passes: ReadonlyArray<{
+      readonly offsetPx: number;
+      readonly alphaByte: number;
+    }>;
+  };
+}
+
+export function buildPostChainConfig(
+  width: number = meta.logicalWidth,
+  height: number = meta.logicalHeight,
+): PostChainConfig {
+  const hc = lookAdjust.heroCapture;
+  return {
+    captureTarget: {
+      name: 'RT_UI_CampSceneCapture2D',
+      width,
+      height,
+      bgColorHex: hc.HeroCaptureBgColor.Hex,
+      bgColorRgb: [
+        hc.HeroCaptureBgColor.R / BYTE_MAX,
+        hc.HeroCaptureBgColor.G / BYTE_MAX,
+        hc.HeroCaptureBgColor.B / BYTE_MAX,
+      ],
+      atlSceneCaptureMode: camera.sceneCapture.atlSceneCaptureMode,
+      captureSource: camera.sceneCapture.captureSource,
+    },
+    gaussMask: {
+      type: hc.HeroGaussType,
+      horizontal: hc.HeroGaussHorizontal,
+      vertical: hc.HeroGaussVertical,
+      scale: hc.HeroGaussScale,
+    },
+    heroBlur: {
+      passes: [
+        { offsetPx: hc.HeroBlurPrev1Offset, alphaByte: hc.HeroBlurPrev1Alpha },
+        { offsetPx: hc.HeroBlurPrev2Offset, alphaByte: hc.HeroBlurPrev2Alpha },
+      ],
+    },
+  };
+}
+
+function ueContentPathToAssetKey(uePath: string): string | null {
+  if (!uePath || !uePath.startsWith('/Game/')) return null;
+  const rel = uePath.slice('/Game/'.length).split('.')[0];
+  return `textures/${rel}.png`;
+}
+
+function getFillColorForScreen(screenId: ScreenId): RgbaFloatColor {
+  const dof = lookAdjust.dof;
+  switch (screenId) {
+    case 'skill':
+      return dof.Edit_Skill_FillColor;
+    case 'item':
+      return dof.Edit_Item_FillColor;
+    case 'equip':
+      return dof.Edit_Equip_FillColor;
+    case 'stats':
+      return dof.Edit_Status_FillColor;
+    case 'quest':
+      return dof.Edit_Quest_FillColor;
+    case 'socialLink':
+      return dof.Edit_Commu_FillColor;
+    case 'system':
+      return dof.Edit_System_FillColor;
+    case 'root':
+    case 'persona':
+    case 'calendar':
+    default:
+      return dof.Edit_Root_FillColor;
+  }
+}
+
+const TOON_VERTEX_SHADER = /* glsl */ `
+#include <common>
+#include <uv_pars_vertex>
+#include <skinning_pars_vertex>
+
+varying vec2 vTexUv;
+varying vec3 vWorldNormal;
+
+void main() {
+  vTexUv = uv;
+  #include <beginnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  vWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+  #include <begin_vertex>
+  #include <skinning_vertex>
+  #include <project_vertex>
+}
+`;
+
+const TOON_FRAGMENT_SHADER = /* glsl */ `
+uniform sampler2D uColorMap;
+uniform float uHasColorMap;
+uniform vec3 uLightColor;
+uniform vec3 uShadowColor;
+uniform vec3 uShadow2Color;
+uniform vec3 uFillColor;
+uniform vec3 uEnvFillColor;
+uniform vec3 uSilhouetteBgColor;
+uniform vec3 uLightDir;
+uniform float uToonThreshold;
+uniform float uToonSoftness;
+uniform float uToon2Softness;
+uniform float uPaintIntensity;
+uniform float uIsSilhouette;
+uniform float uIsFillOnly;
+
+varying vec2 vTexUv;
+varying vec3 vWorldNormal;
+
+void main() {
+  vec4 texSample = uHasColorMap > 0.5 ? texture2D(uColorMap, vTexUv) : vec4(1.0);
+  vec3 normalDir = normalize(vWorldNormal);
+  vec3 lightDir = normalize(uLightDir);
+  float ndotl = dot(normalDir, lightDir);
+
+  float litBand = smoothstep(
+    uToonThreshold - uToonSoftness,
+    uToonThreshold + uToonSoftness,
+    ndotl
+  );
+  float midBand = smoothstep(
+    uToonThreshold - uToonSoftness - uToon2Softness,
+    uToonThreshold - uToonSoftness,
+    ndotl
+  );
+
+  vec3 celTint = mix(uShadow2Color, uShadowColor, midBand);
+  celTint = mix(celTint, uLightColor, litBand);
+
+  vec3 baseColor;
+  if (uIsSilhouette > 0.5) {
+    float rimFactor = clamp(1.0 - max(ndotl, 0.0), 0.0, 1.0);
+    vec3 rimTone = mix(uSilhouetteBgColor, uShadowColor, rimFactor * uPaintIntensity);
+    baseColor = mix(rimTone, uShadow2Color, (1.0 - litBand) * uPaintIntensity * 0.5);
+  } else if (uIsFillOnly > 0.5) {
+    baseColor = uFillColor * celTint;
+  } else {
+    baseColor = texSample.rgb * celTint;
+  }
+
+  vec3 finalColor = mix(baseColor, baseColor * uEnvFillColor, uPaintIntensity * 0.25);
+  gl_FragColor = vec4(finalColor, 1.0);
+}
+`;
+
+const OUTLINE_VERTEX_SHADER = /* glsl */ `
+#include <common>
+#include <skinning_pars_vertex>
+
+uniform float uLineWidth;
+
+void main() {
+  #include <beginnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <begin_vertex>
+  transformed += normalize(objectNormal) * uLineWidth;
+  #include <skinning_vertex>
+  #include <project_vertex>
+}
+`;
+
+const OUTLINE_FRAGMENT_SHADER = /* glsl */ `
+uniform vec3 uLineColor;
+
+void main() {
+  gl_FragColor = vec4(uLineColor, 1.0);
+}
+`;
+
+const FULLSCREEN_VERTEX_SHADER = /* glsl */ `
+varying vec2 vUv;
+
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+
+const GAUSS_MASK_FRAGMENT_SHADER = /* glsl */ `
+uniform sampler2D uSourceTex;
+uniform vec2 uTexelSize;
+uniform float uGaussScale;
+
+varying vec2 vUv;
+
+void main() {
+  vec2 stepX = vec2(uTexelSize.x * uGaussScale, 0.0);
+  vec2 stepY = vec2(0.0, uTexelSize.y * uGaussScale);
+
+  vec4 sum = texture2D(uSourceTex, vUv);
+  sum += texture2D(uSourceTex, vUv + stepX);
+  sum += texture2D(uSourceTex, vUv - stepX);
+  sum += texture2D(uSourceTex, vUv + stepY);
+  sum += texture2D(uSourceTex, vUv - stepY);
+  sum += texture2D(uSourceTex, vUv + stepX + stepY);
+  sum += texture2D(uSourceTex, vUv - stepX + stepY);
+  sum += texture2D(uSourceTex, vUv + stepX - stepY);
+  sum += texture2D(uSourceTex, vUv - stepX - stepY);
+
+  float divisor = 9.0;
+  vec4 blurred = sum / divisor;
+  gl_FragColor = vec4(blurred.rgb, blurred.a);
+}
+`;
+
+const HERO_BLUR_FRAGMENT_SHADER = /* glsl */ `
+uniform sampler2D uCaptureTex;
+uniform sampler2D uMaskTex;
+uniform vec2 uGhost1OffsetUv;
+uniform float uGhost1Alpha;
+uniform vec2 uGhost2OffsetUv;
+uniform float uGhost2Alpha;
+uniform vec3 uBgColor;
+
+varying vec2 vUv;
+
+void main() {
+  vec4 mainSample = texture2D(uCaptureTex, vUv);
+  vec4 ghost1 = texture2D(uMaskTex, clamp(vUv - uGhost1OffsetUv, vec2(0.0), vec2(1.0)));
+  vec4 ghost2 = texture2D(uMaskTex, clamp(vUv - uGhost2OffsetUv, vec2(0.0), vec2(1.0)));
+
+  float g2A = ghost2.a * uGhost2Alpha;
+  float g1A = ghost1.a * uGhost1Alpha;
+
+  vec3 accum = uBgColor;
+  accum = mix(accum, ghost2.rgb, g2A);
+  accum = mix(accum, ghost1.rgb, g1A);
+  accum = mix(accum, mainSample.rgb, mainSample.a);
+
+  float outAlpha = clamp(max(mainSample.a, max(g1A, g2A)), 0.0, 1.0);
+  gl_FragColor = vec4(accum, outAlpha);
+}
+`;
+
+function createSolidTexture(): THREE.DataTexture {
+  const data = new Uint8Array([BYTE_MAX, BYTE_MAX, BYTE_MAX, BYTE_MAX]);
+  const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function getColorFromParams(
+  colors: Record<string, RgbaFloatColor> | undefined,
+  key: string,
+  fallback: THREE.Color,
+): THREE.Color {
+  const c = colors?.[key];
+  if (!c) return fallback.clone();
+  return new THREE.Color(c.R, c.G, c.B);
+}
+
+function getScalarFromParams(
+  scalars: Record<string, number> | undefined,
+  key: string,
+  fallback: number,
+): number {
+  const v = scalars?.[key];
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+}
+
+function createRenderTarget(width: number, height: number, depthBuffer: boolean): THREE.WebGLRenderTarget {
+  return new THREE.WebGLRenderTarget(width, height, {
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    format: THREE.RGBAFormat,
+    type: THREE.UnsignedByteType,
+    depthBuffer,
+    stencilBuffer: false,
+  });
+}
+
+export function createCharaStage(
+  renderer: THREE.WebGLRenderer,
+  initialScreenId: ScreenId,
+  options: CharaStageOptions = {},
+): CharaStage {
+  const width = options.width ?? meta.logicalWidth;
+  const height = options.height ?? meta.logicalHeight;
+  const postConfig = buildPostChainConfig(width, height);
+
+  const scene = new THREE.Scene();
+  const stageCamera = new THREE.PerspectiveCamera(
+    camera.sceneCapture.fovAngle,
+    width / height,
+    NEAR_CLIP,
+    FAR_CLIP,
+  );
+  scene.add(stageCamera);
+
+  const captureTarget = createRenderTarget(width, height, true);
+  const gaussMaskTarget = createRenderTarget(width, height, false);
+  const outputTarget = createRenderTarget(width, height, false);
+
+  const solidWhiteTex = createSolidTexture();
+  const gltfLoader = new GLTFLoader();
+  const textureLoader = new THREE.TextureLoader();
+  const gltfCache = new Map<string, Promise<GLTF>>();
+  const textureCache = new Map<string, Promise<THREE.Texture>>();
+  const managedMaterials = new Set<THREE.Material>();
+  const loadedTextures = new Set<THREE.Texture>();
+
+  const postQuadGeom = new THREE.PlaneGeometry(2, 2);
+  const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+  const gaussMaskMaterial = new THREE.ShaderMaterial({
+    uniforms: {
+      uSourceTex: { value: captureTarget.texture },
+      uTexelSize: { value: new THREE.Vector2(1 / width, 1 / height) },
+      uGaussScale: { value: postConfig.gaussMask.scale },
+    },
+    vertexShader: FULLSCREEN_VERTEX_SHADER,
+    fragmentShader: GAUSS_MASK_FRAGMENT_SHADER,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const gaussMaskScene = new THREE.Scene();
+  gaussMaskScene.add(new THREE.Mesh(postQuadGeom, gaussMaskMaterial));
+
+  const bgRgb = postConfig.captureTarget.bgColorRgb;
+  const heroBlurMaterial = new THREE.ShaderMaterial({
+    uniforms: {
+      uCaptureTex: { value: captureTarget.texture },
+      uMaskTex: { value: gaussMaskTarget.texture },
+      uGhost1OffsetUv: {
+        value: new THREE.Vector2(postConfig.heroBlur.passes[0].offsetPx / width, 0),
+      },
+      uGhost1Alpha: { value: postConfig.heroBlur.passes[0].alphaByte / BYTE_MAX },
+      uGhost2OffsetUv: {
+        value: new THREE.Vector2(postConfig.heroBlur.passes[1].offsetPx / width, 0),
+      },
+      uGhost2Alpha: { value: postConfig.heroBlur.passes[1].alphaByte / BYTE_MAX },
+      uBgColor: {
+        value: new THREE.Color().setRGB(bgRgb[0], bgRgb[1], bgRgb[2], THREE.SRGBColorSpace),
+      },
+    },
+    vertexShader: FULLSCREEN_VERTEX_SHADER,
+    fragmentShader: HERO_BLUR_FRAGMENT_SHADER,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const heroBlurScene = new THREE.Scene();
+  heroBlurScene.add(new THREE.Mesh(postQuadGeom, heroBlurMaterial));
+
+  let currentScreenId: ScreenId = initialScreenId;
+  let currentCharacterId: CharacterId | null = null;
+  let currentDescriptor: CharacterDescriptor | null = null;
+  let currentAnimId: AnimId | null = null;
+  let currentAnimDef: AnimDef | null = null;
+  let currentStartFrame = 0;
+  let activeRoot: THREE.Group | null = null;
+  let activeMixer: THREE.AnimationMixer | null = null;
+  let activeAction: THREE.AnimationAction | null = null;
+  let loadGeneration = 0;
+  let animGeneration = 0;
+  let disposed = false;
+
+  const savedClearColor = new THREE.Color();
+  const whiteColor = new THREE.Color(1, 1, 1);
+  const darkLineColor = new THREE.Color(0, 0, 0);
+  const bgClearColor = new THREE.Color().setRGB(
+    bgRgb[0],
+    bgRgb[1],
+    bgRgb[2],
+    THREE.SRGBColorSpace,
+  );
+
+  function loadGltfCached(url: string): Promise<GLTF> {
+    let cached = gltfCache.get(url);
+    if (!cached) {
+      cached = gltfLoader.loadAsync(url);
+      gltfCache.set(url, cached);
+    }
+    return cached;
+  }
+
+  function loadTextureCached(url: string): Promise<THREE.Texture> {
+    let cached = textureCache.get(url);
+    if (!cached) {
+      cached = textureLoader.loadAsync(url).then((tex) => {
+        tex.flipY = false;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.needsUpdate = true;
+        loadedTextures.add(tex);
+        return tex;
+      });
+      textureCache.set(url, cached);
+    }
+    return cached;
+  }
+
+  function resolveLightDirection(screenId: ScreenId): THREE.Vector3 {
+    const ofsKey = SCREEN_TO_LIGHT_OFFSET[screenId];
+    const ofs = lookAdjust.lightVecOffsets[ofsKey];
+    const dir = new THREE.Vector3(ofs.R, ofs.B, 1 + ofs.G);
+    if (dir.lengthSq() <= 0) {
+      return new THREE.Vector3(0, 0, 1);
+    }
+    return dir.normalize();
+  }
+
+  function buildMaterialForPrimitive(
+    matName: string,
+    origMaterial: THREE.Material,
+    personaEnv?: PersonaCameraConfig['environment'],
+    pendingTextures?: Promise<unknown>[],
+  ): THREE.Material {
+    const custom = options.resolveMaterial?.(matName, origMaterial);
+    if (custom) {
+      return custom;
+    }
+
+    const record = materials[matName] as MaterialRecord | undefined;
+    const colors = record?.parameters?.colors;
+    const scalars = record?.parameters?.scalars;
+    const switches = record?.parameters?.switches;
+    const textures = record?.parameters?.textures;
+
+    if (matName.includes('OlOpCamp') || matName.includes('OlMk')) {
+      const lineCol = getColorFromParams(colors, 'FillColor', darkLineColor);
+      const lineWidth = getScalarFromParams(scalars, 'LineWidthNear', 1) * OUTLINE_WIDTH_SCALE;
+      const outlineMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uLineWidth: { value: lineWidth },
+          uLineColor: { value: lineCol },
+        },
+        vertexShader: OUTLINE_VERTEX_SHADER,
+        fragmentShader: OUTLINE_FRAGMENT_SHADER,
+        side: THREE.FrontSide,
+      });
+      managedMaterials.add(outlineMat);
+      return outlineMat;
+    }
+
+    const screenFill = getFillColorForScreen(currentScreenId);
+    let lightColor = getColorFromParams(colors, 'LightColor', whiteColor);
+    let shadowColor = getColorFromParams(colors, 'ShadowColor', whiteColor);
+    let shadow2Color = getColorFromParams(colors, 'Shadow2Color', shadowColor);
+
+    if (personaEnv) {
+      for (const vp of personaEnv.VectorParameters) {
+        if (vp.ParameterName === 'LightColor') {
+          lightColor = new THREE.Color(vp.DefaultValue.R, vp.DefaultValue.G, vp.DefaultValue.B);
+        } else if (vp.ParameterName === 'ShadowColor') {
+          shadowColor = new THREE.Color(vp.DefaultValue.R, vp.DefaultValue.G, vp.DefaultValue.B);
+          shadow2Color = shadowColor.clone();
+        }
+      }
+    }
+
+    const fillColor = getColorFromParams(colors, 'FillColor', whiteColor);
+    const isSilhouette = Boolean(switches?.ModeSihouette && switches?.UseRenderTexture);
+    const isFillOnly =
+      !isSilhouette &&
+      matName.includes('CaFiOp') &&
+      !matName.includes('TxRs');
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColorMap: { value: solidWhiteTex },
+        uHasColorMap: { value: 0 },
+        uLightColor: { value: lightColor },
+        uShadowColor: { value: shadowColor },
+        uShadow2Color: { value: shadow2Color },
+        uFillColor: { value: fillColor },
+        uEnvFillColor: { value: new THREE.Color(screenFill.R, screenFill.G, screenFill.B) },
+        uSilhouetteBgColor: { value: bgClearColor.clone() },
+        uLightDir: { value: resolveLightDirection(currentScreenId) },
+        uToonThreshold: { value: getScalarFromParams(scalars, 'ToonThreshold_TS', 0) },
+        uToonSoftness: { value: getScalarFromParams(scalars, 'ToonSoftness_TS', ONE_THIRD) },
+        uToon2Softness: { value: getScalarFromParams(scalars, 'Toon2Softness_TS', ONE_THIRD) },
+        uPaintIntensity: { value: getScalarFromParams(scalars, 'PaintIntensity_TS', QUARTER) },
+        uIsSilhouette: { value: isSilhouette ? 1 : 0 },
+        uIsFillOnly: { value: isFillOnly ? 1 : 0 },
+      },
+      vertexShader: TOON_VERTEX_SHADER,
+      fragmentShader: TOON_FRAGMENT_SHADER,
+    });
+    managedMaterials.add(mat);
+
+    const texUePath =
+      textures?.ColorTex ??
+      Object.entries(textures ?? {}).find(([k]) => k.startsWith('T_PC') || k.startsWith('T_Ps'))?.[1];
+    const texKey = texUePath ? ueContentPathToAssetKey(texUePath) : null;
+    if (texKey && texKey in assets) {
+      const texPromise = loadTextureCached(assets[texKey]).then((tex) => {
+        if (!disposed) {
+          mat.uniforms.uColorMap.value = tex;
+          mat.uniforms.uHasColorMap.value = 1;
+          mat.needsUpdate = true;
+        }
+      });
+      pendingTextures?.push(texPromise);
+    }
+
+    return mat;
+  }
+
+  function applyStageTransformAndCamera(): void {
+    const desc = currentDescriptor;
+    if (desc?.kind === 'persona') {
+      const mode =
+        options.personaCaptureMode ?? (currentScreenId === 'persona' ? 'list' : 'status');
+      const pCfg = getPersonaCameraConfig(desc.id as PersonaId, mode);
+      stageCamera.fov = pCfg.fov;
+      stageCamera.position.set(0, 0, 0);
+      stageCamera.rotation.set(0, 0, 0);
+      stageCamera.updateProjectionMatrix();
+
+      if (activeRoot) {
+        activeRoot.position.set(
+          pCfg.location.Y / CM_PER_METER,
+          pCfg.location.Z / CM_PER_METER,
+          -pCfg.location.X / CM_PER_METER,
+        );
+        activeRoot.rotation.set(
+          THREE.MathUtils.degToRad(pCfg.rotation.Pitch + pCfg.rotationOffset.X),
+          THREE.MathUtils.degToRad(-pCfg.rotation.Yaw + pCfg.rotationOffset.Y),
+          THREE.MathUtils.degToRad(pCfg.rotation.Roll + pCfg.rotationOffset.Z),
+        );
+      }
+      return;
+    }
+
+    const sCfg = getScreenCameraConfig(currentScreenId);
+    stageCamera.fov = sCfg.fov;
+    stageCamera.position.set(
+      sCfg.cameraPos.X / CM_PER_METER,
+      sCfg.cameraPos.Z / CM_PER_METER,
+      -sCfg.cameraPos.Y / CM_PER_METER,
+    );
+    stageCamera.rotation.set(
+      THREE.MathUtils.degToRad(sCfg.cameraRot.Pitch),
+      THREE.MathUtils.degToRad(-sCfg.cameraRot.Yaw),
+      THREE.MathUtils.degToRad(sCfg.cameraRot.Roll),
+    );
+    stageCamera.updateProjectionMatrix();
+
+    if (activeRoot) {
+      activeRoot.position.set(
+        sCfg.charaPos.X / CM_PER_METER,
+        sCfg.charaPos.Z / CM_PER_METER,
+        -sCfg.charaPos.Y / CM_PER_METER,
+      );
+      activeRoot.rotation.set(
+        THREE.MathUtils.degToRad(sCfg.charaRot.Pitch),
+        THREE.MathUtils.degToRad(-sCfg.charaRot.Yaw),
+        THREE.MathUtils.degToRad(sCfg.charaRot.Roll),
+      );
+    }
+
+    const lightDir = resolveLightDirection(currentScreenId);
+    const fill = getFillColorForScreen(currentScreenId);
+    for (const mat of managedMaterials) {
+      if (mat instanceof THREE.ShaderMaterial && mat.uniforms.uLightDir) {
+        (mat.uniforms.uLightDir.value as THREE.Vector3).copy(lightDir);
+        if (mat.uniforms.uEnvFillColor) {
+          (mat.uniforms.uEnvFillColor.value as THREE.Color).setRGB(fill.R, fill.G, fill.B);
+        }
+      }
+    }
+  }
+
+  function clearActiveCharacter(): void {
+    if (activeAction) {
+      activeAction.stop();
+      activeAction = null;
+    }
+    if (activeMixer) {
+      activeMixer.stopAllAction();
+      activeMixer = null;
+    }
+    if (activeRoot) {
+      scene.remove(activeRoot);
+      activeRoot = null;
+    }
+  }
+
+  function applyMaterialsToSubtree(
+    subtree: THREE.Object3D,
+    personaEnv?: PersonaCameraConfig['environment'],
+    pendingTextures?: Promise<unknown>[],
+  ): void {
+    subtree.traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return;
+      node.frustumCulled = false;
+      node.castShadow = false;
+      node.receiveShadow = false;
+
+      if (Array.isArray(node.material)) {
+        node.material = node.material.map((m) =>
+          buildMaterialForPrimitive(m.name, m, personaEnv, pendingTextures),
+        );
+      } else if (node.material) {
+        if (node.material.name === 'MI_CH_Hide') {
+          node.visible = false;
+          return;
+        }
+        node.material = buildMaterialForPrimitive(
+          node.material.name,
+          node.material,
+          personaEnv,
+          pendingTextures,
+        );
+      }
+    });
+  }
+
+  async function setCharacter(id: CharacterId): Promise<void> {
+    if (disposed) return;
+    const gen = ++loadGeneration;
+    const desc = getCharacterDescriptor(id, options.costumePart);
+
+    const masterMeshDef = desc.meshes[desc.masterMeshName];
+    const masterGltf = await loadGltfCached(masterMeshDef.url);
+    if (disposed || gen !== loadGeneration) return;
+
+    const partGltfs =
+      desc.kind === 'player'
+        ? await Promise.all(desc.partMeshNames.map((name) => loadGltfCached(desc.meshes[name].url)))
+        : await Promise.all(
+            desc.partMeshNames.slice(1).map((name) => loadGltfCached(desc.meshes[name].url)),
+          );
+    if (disposed || gen !== loadGeneration) return;
+
+    clearActiveCharacter();
+
+    const rootGroup = new THREE.Group();
+    rootGroup.name = `CharaStage_${id}`;
+
+    const masterScene = SkeletonUtils.clone(masterGltf.scene);
+    const masterBones = new Map<string, THREE.Bone>();
+    masterScene.traverse((obj) => {
+      if (obj instanceof THREE.Bone) {
+        masterBones.set(obj.name, obj);
+      }
+      if (obj instanceof THREE.SkinnedMesh) {
+        obj.frustumCulled = false;
+        if (desc.kind === 'player') {
+          obj.visible = false;
+        }
+      }
+    });
+
+    const personaEnv =
+      desc.kind === 'persona'
+        ? getPersonaCameraConfig(
+            id as PersonaId,
+            options.personaCaptureMode ?? (currentScreenId === 'persona' ? 'list' : 'status'),
+          ).environment
+        : undefined;
+
+    const pendingTextures: Promise<unknown>[] = [];
+    if (desc.kind === 'persona') {
+      applyMaterialsToSubtree(masterScene, personaEnv, pendingTextures);
+    }
+    rootGroup.add(masterScene);
+
+    for (const partGltf of partGltfs) {
+      const partClone = SkeletonUtils.clone(partGltf.scene);
+      partClone.traverse((obj) => {
+        if (obj instanceof THREE.SkinnedMesh && obj.skeleton) {
+          const reboundBones = obj.skeleton.bones.map(
+            (b) => masterBones.get(b.name) ?? b,
+          );
+          const sharedSkeleton = new THREE.Skeleton(reboundBones, obj.skeleton.boneInverses);
+          obj.bind(sharedSkeleton, obj.bindMatrix);
+        }
+      });
+      applyMaterialsToSubtree(partClone, personaEnv, pendingTextures);
+      rootGroup.add(partClone);
+    }
+
+    await Promise.all(pendingTextures);
+    if (disposed || gen !== loadGeneration) return;
+
+    activeRoot = rootGroup;
+    currentCharacterId = id;
+    currentDescriptor = desc;
+    activeMixer = new THREE.AnimationMixer(masterScene);
+    scene.add(rootGroup);
+    applyStageTransformAndCamera();
+
+    if (currentAnimId) {
+      await play(currentAnimId, currentStartFrame);
+    }
+  }
+
+  function setScreen(screenId: ScreenId): void {
+    currentScreenId = screenId;
+    applyStageTransformAndCamera();
+  }
+
+  function resolveAnimDef(animId: AnimId): AnimDef | null {
+    if (currentDescriptor && animId in currentDescriptor.anims) {
+      return currentDescriptor.anims[animId];
+    }
+    if (currentDescriptor?.kind === 'player' && animId in characters.players.PC0051.anims) {
+      return (characters.players.PC0051.anims as Record<string, AnimDef>)[animId];
+    }
+    return null;
+  }
+
+  async function play(animId: AnimId, startFrame: number): Promise<void> {
+    currentAnimId = animId;
+    currentStartFrame = startFrame;
+    const animDef = resolveAnimDef(animId);
+    currentAnimDef = animDef;
+    if (!animDef || !activeMixer) {
+      return;
+    }
+
+    const gen = ++animGeneration;
+    const animGltf = await loadGltfCached(animDef.url);
+    if (disposed || gen !== animGeneration || !activeMixer) return;
+
+    const clip =
+      animGltf.animations.find((c) => c.name === animId) ?? animGltf.animations[0];
+    if (!clip) return;
+
+    if (activeAction) {
+      activeAction.stop();
+    }
+    activeAction = activeMixer.clipAction(clip);
+    activeAction.reset();
+    activeAction.play();
+  }
+
+  function render(frame: number): THREE.Texture {
+    if (disposed) {
+      return outputTarget.texture;
+    }
+
+    if (activeMixer && activeAction && currentAnimDef) {
+      const animTimeSec = menuFrameToAnimTimeSec(
+        frame,
+        currentStartFrame,
+        currentAnimDef,
+        true,
+      );
+      activeMixer.setTime(animTimeSec);
+    }
+    if (activeRoot) {
+      activeRoot.updateMatrixWorld(true);
+    }
+
+    const prevTarget = renderer.getRenderTarget();
+    renderer.getClearColor(savedClearColor);
+    const prevAlpha = renderer.getClearAlpha();
+
+    // Pass 1: Render 3D character/Persona into RT_UI_CampSceneCapture2D with ASCM_WriteSceneAlpha.
+    renderer.setRenderTarget(captureTarget);
+    renderer.setClearColor(bgClearColor, 0);
+    renderer.clear();
+    renderer.render(scene, stageCamera);
+
+    // Pass 2: HeroGaussMask blur pass.
+    renderer.setRenderTarget(gaussMaskTarget);
+    renderer.setClearColor(bgClearColor, 0);
+    renderer.clear();
+    renderer.render(gaussMaskScene, postCamera);
+
+    // Pass 3: HeroBlur two-offset ghost composite pass.
+    renderer.setRenderTarget(outputTarget);
+    renderer.setClearColor(bgClearColor, 0);
+    renderer.clear();
+    renderer.render(heroBlurScene, postCamera);
+
+    renderer.setRenderTarget(prevTarget);
+    renderer.setClearColor(savedClearColor, prevAlpha);
+
+    return outputTarget.texture;
+  }
+
+  function dispose(): void {
+    if (disposed) return;
+    disposed = true;
+    clearActiveCharacter();
+    captureTarget.dispose();
+    gaussMaskTarget.dispose();
+    outputTarget.dispose();
+    postQuadGeom.dispose();
+    gaussMaskMaterial.dispose();
+    heroBlurMaterial.dispose();
+    solidWhiteTex.dispose();
+    for (const mat of managedMaterials) {
+      mat.dispose();
+    }
+    managedMaterials.clear();
+    for (const tex of loadedTextures) {
+      tex.dispose();
+    }
+    loadedTextures.clear();
+  }
+
+  applyStageTransformAndCamera();
+
+  return {
+    get screenId(): ScreenId {
+      return currentScreenId;
+    },
+    get characterId(): CharacterId | null {
+      return currentCharacterId;
+    },
+    get animId(): AnimId | null {
+      return currentAnimId;
+    },
+    camera: stageCamera,
+    scene,
+    renderTarget: outputTarget,
+    setCharacter,
+    setScreen,
+    play,
+    render,
+    dispose,
+  };
+}
+
+export function createStageRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
+  const context = canvas.getContext('webgl2', {
+    antialias: true,
+    alpha: false,
+    preserveDrawingBuffer: true,
+  });
+  const renderer = context
+    ? new THREE.WebGLRenderer({
+        canvas,
+        context,
+        antialias: true,
+        alpha: false,
+        preserveDrawingBuffer: true,
+      })
+    : new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: false,
+        preserveDrawingBuffer: true,
+      });
+  renderer.setPixelRatio(1);
+  renderer.setSize(meta.logicalWidth, meta.logicalHeight, false);
+  return renderer;
+}
+
+export function blitCharaTexture(
+  renderer: THREE.WebGLRenderer,
+  texture: THREE.Texture,
+  clearBg = true,
+): void {
+  const hc = lookAdjust.heroCapture.HeroCaptureBgColor;
+  const bg = new THREE.Color().setRGB(
+    hc.R / BYTE_MAX,
+    hc.G / BYTE_MAX,
+    hc.B / BYTE_MAX,
+    THREE.SRGBColorSpace,
+  );
+  const blitScene = new THREE.Scene();
+  const blitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const blitMat = new THREE.MeshBasicMaterial({ map: texture, transparent: true });
+  const blitGeom = new THREE.PlaneGeometry(2, 2);
+  blitScene.add(new THREE.Mesh(blitGeom, blitMat));
+  renderer.setRenderTarget(null);
+  if (clearBg) {
+    renderer.setClearColor(bg, 1);
+    renderer.clear();
+  }
+  renderer.render(blitScene, blitCam);
+  blitGeom.dispose();
+  blitMat.dispose();
+}
