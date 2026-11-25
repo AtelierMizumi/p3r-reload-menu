@@ -88,8 +88,8 @@ function createTopDownQuadGeometry(
   return geom;
 }
 
-function toLinearRgb(c: ParamColor, byteMax: number): THREE.Color {
-  return new THREE.Color().setRGB(c.R / byteMax, c.G / byteMax, c.B / byteMax, THREE.SRGBColorSpace);
+function toDirectRgb(c: ParamColor, byteMax: number): THREE.Color {
+  return new THREE.Color().setRGB(c.R / byteMax, c.G / byteMax, c.B / byteMax);
 }
 
 function createVerticalGradientGeometry(
@@ -102,8 +102,8 @@ function createVerticalGradientGeometry(
   const ba = bottomColor.A / byteMax;
   const topSrc = ta <= 0 && ba > 0 ? bottomColor : topColor;
   const botSrc = ba <= 0 && ta > 0 ? topColor : bottomColor;
-  const topCol = toLinearRgb(topSrc, byteMax);
-  const botCol = toLinearRgb(botSrc, byteMax);
+  const topCol = toDirectRgb(topSrc, byteMax);
+  const botCol = toDirectRgb(botSrc, byteMax);
   const colors = new Float32Array([
     topCol.r, topCol.g, topCol.b, ta,
     topCol.r, topCol.g, topCol.b, ta,
@@ -209,7 +209,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
 
   const namiAlpha = Number(common.NamiAlpha ?? 1) * rootMeas.backdrop.waterLightOpacityScale;
   const waterAMat = new THREE.MeshBasicMaterial({
-    color: toLinearRgb(colA, byteMax),
+    color: toDirectRgb(colA, byteMax),
     opacity: (colA.A / byteMax) * namiAlpha,
     transparent: true,
     blending: addA ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -218,7 +218,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     side: THREE.DoubleSide,
   });
   const waterBMat = new THREE.MeshBasicMaterial({
-    color: toLinearRgb(colB, byteMax),
+    color: toDirectRgb(colB, byteMax),
     opacity: (colB.A / byteMax) * namiAlpha,
     transparent: true,
     blending: addB ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -293,10 +293,14 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   async function loadTex(
     url: string,
     wrap: THREE.Wrapping = THREE.ClampToEdgeWrapping,
+    srgb = false,
   ): Promise<THREE.Texture | null> {
     const img = await loadTextureImage(url);
     if (!img) return null;
     const tex = createImageTexture(img, false);
+    if (srgb) {
+      tex.colorSpace = THREE.SRGBColorSpace;
+    }
     tex.wrapS = wrap;
     tex.wrapT = wrap;
     ownedTextures.push(tex);
@@ -319,8 +323,8 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
         holoCTex,
         holoDTex,
       ] = await Promise.all([
-        loadTex(fieldMeas.url),
-        curveUrl ? loadTex(curveUrl) : Promise.resolve(null),
+        loadTex(fieldMeas.url, THREE.ClampToEdgeWrapping, true),
+        curveUrl ? loadTex(curveUrl, THREE.ClampToEdgeWrapping, false) : Promise.resolve(null),
         loadTex(assets[TEX_KEYS.waveWarp0], THREE.RepeatWrapping),
         loadTex(assets[TEX_KEYS.waveWarp1], THREE.RepeatWrapping),
         loadTex(assets[TEX_KEYS.caustics], THREE.RepeatWrapping),
@@ -333,6 +337,9 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
 
       monoMat.uniforms.u_RT_Temp1.value = fieldTex;
       monoMat.uniforms.u_CA_UI_CampColorCurve.value = curveTex;
+      if (curveTex && curveTex.image && curveTex.image.height > 0) {
+        monoMat.uniforms.u_Param.value = HALF / curveTex.image.height;
+      }
 
       waveMat.uniforms.u_T_UI_Field_Day_Wave_Warp_00.value = warp0Tex;
       waveMat.uniforms.u_T_UI_Field_Day_Wave_Warp_01.value = warp1Tex;

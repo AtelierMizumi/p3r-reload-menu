@@ -2,15 +2,17 @@
 
 Footage: `4d6x1CIgLSc` (`root` — 22 visual checkpoints, 24 timing events)
 Thresholds (unchanged): `meanSsim >= 0.97`, `localSsim >= 0.80`, `maxBadRegionFrac <= 0.005` (`0.5%`), timing `|deltaFrames| <= 1`.
+Overall Gate G4 Status: **FAILED-GATE**
 
 ## Summary Table
 
 | Iteration | Visual `minMeanSsim` | Visual `maxBadRegionFrac` | Frame 200 (`meanSsim` / `badRegionFrac`) | Timing Pass / `maxDeltaFrames` | Gate G4 |
 | --- | --- | --- | --- | --- | --- |
-| Iter 0 (Baseline) | `0.446478` | `0.807844` | `0.463055` / `0.756744` | `23/24` passed (`deltaFrames = 2` at `8751`) | FAIL |
-| Iter 1 | `0.592189` | `0.579020` | `0.610716` / `0.535824` | `23/24` passed (`deltaFrames = 2` at `8751`) | FAIL |
-| Iter 2 | `0.497953` | `0.708140` | `0.548578` / `0.639909` | `23/24` passed (`deltaFrames = 2` at `8751`) | FAIL |
-| Iter 3 | `0.545659` | `0.697357` | `0.559586` / `0.660054` | `23/24` passed (`deltaFrames = 2` at `8751`) | FAIL |
+| Iter 0 (Baseline) | `0.446478` | `0.807844` | `0.463055` / `0.756744` | `23/24` passed (`deltaFrames = 2` at `8751`) | FAILED-GATE |
+| Iter 1 | `0.592189` | `0.579020` | `0.610716` / `0.535824` | `23/24` passed (`deltaFrames = 2` at `8751`) | FAILED-GATE |
+| Iter 2 | `0.497953` | `0.708140` | `0.548578` / `0.639909` | `23/24` passed (`deltaFrames = 2` at `8751`) | FAILED-GATE |
+| Iter 3 | `0.545659` | `0.697357` | `0.559586` / `0.660054` | `23/24` passed (`deltaFrames = 2` at `8751`) | FAILED-GATE |
+| Iter 4 | `0.535711` | `0.751752` | `0.552804` / `0.700477` | `23/24` passed (`deltaFrames = 2` at `8751`) | FAILED-GATE |
 
 ---
 
@@ -42,7 +44,7 @@ Thresholds (unchanged): `meanSsim >= 0.97`, `localSsim >= 0.80`, `maxBadRegionFr
   - `src/render/chara3d.ts`: set `stageCamera.zoom = stageAspect` for player screens (`stageCamera.fov` kept at `37.35` so `chara3d.test.ts` remains valid; `zoom = 1` for personas).
   - `src/screens/root/index.ts`: removed the face-erasing mask clip on Makoto and added `UIM_UI_Camp_Txt_Cursor_On` scale animation (`selectedScale = 1.0`).
   - `data/measurements/root-layout.json` & `src/screens/shared/backdrop.ts`: set `menuGroupOrigin = (900, 397)`, `monochromeContrast = 0.55`, `waterLightOpacityScale = 0.25`.
-- **Visual (`verify visual --screen root`)**: `minMeanSsim = 0.497953`, `maxBadRegionFrac = 0.708140`; frame `200`: `meanSsim = 0.548578`, `maxBadRegionFrac = 0.639909`. (Visual metric dipped temporarily because Makoto's full 3D render became visible at `1.778x` zoom without right-edge feathered clipping and drew behind/on top of mismatched UI layers.)
+- **Visual (`verify visual --screen root`)**: `minMeanSsim = 0.497953`, `maxBadRegionFrac = 0.708140`; frame `200`: `meanSsim = 0.548578`, `maxBadRegionFrac = 0.639909`.
 - **Timing (`verify timing --screen root`)**: `23/24` passed (`deltaFrames = 0`), `1` failed (`frame 8751`, `deltaFrames = 2`).
 - **Root causes diagnosed**:
   1. Makoto's right-side blazer/arm (`x = 650..1920`) was unclipped and needed `heroOffsetY = -55` plus a feathered diagonal clip.
@@ -57,19 +59,27 @@ Thresholds (unchanged): `meanSsim >= 0.97`, `localSsim >= 0.80`, `maxBadRegionFr
   - `src/screens/shared/backdrop.ts`: applied `gradAOpacityScale` on `GradA`.
   - `src/render/chara3d.ts`: tuned `silDeep` royal-blue silhouette shading.
   - `src/screens/root/index.ts`: enforced `white-wedge -> title-plg -> chara3d` layer order, added `CHARA_MASK_FRAG` feathered diagonal clip, converted sRGB colors to linear via `THREE.SRGBColorSpace`, applied `-55` hero Y offset and `menuSelectedScale * Txt_Cursor_On`.
+- **Visual (`verify visual --screen root`)**: `minMeanSsim = 0.545659` at frame `8743` (range `0.545659..0.565211`), `maxBadRegionFrac = 0.697357` at frame `855` (range `0.660054..0.697357`); frame `200`: `meanSsim = 0.559586`, `maxBadRegionFrac = 0.660054`.
+- **Timing (`verify timing --screen root`)**: `23/24` passed (`deltaFrames = 0`), `1` failed (`frame 8751`, `footageOnset = 8749`, `renderOnset = 8751`, `deltaFrames = 2`).
+
+## Iteration 4 (Final Pass)
+
+- **Changes applied (from decompiled DXIL `MI_UI_P_Monochrome/Pixel_e5a959409e5c.glsl` & frame `200` pixel measurements)**:
+  - `src/render/shaders/camp_monochrome.frag.glsl`: restored UE4 `CheapContrast` formula (`clamp(((1.0 + u_Contrast) - (-u_Contrast)) * raw.r + (-u_Contrast), 0.0, 1.0)`), replaced dual-row vertical `gl_FragCoord.y` ramp with the single curve lookup `texture(u_CA_UI_CampColorCurve, vec2(band, u_Param)).rgb`.
+  - `src/screens/shared/backdrop.ts`: loaded `fieldTex` with `tex.colorSpace = THREE.SRGBColorSpace` (`flipY = false`) so GPU decodes sRGB to linear on sample while keeping `curveTex` non-sRGB; set `u_Param = HALF / curveTex.image.height`; switched `GradA`, `GradB`, and `WaterLight_a/b` to `toDirectRgb` (`setRGB` without `SRGBColorSpace`) matching `RT_UI_Camp_Temp1` sRGB target space.
+  - `data/measurements/root-layout.json` & `src/screens/root/index.ts`: restored `monochromeContrast = 0`, `waterLightOpacityScale = 1`, `gradAOpacityScale = 1`; measured 1080p frame `200` `SKILL` bounding box (`x=[792, 1046]`, `cx=933.7`, `cy=398.1` vs `rn cx=932.4`) and eye/ribbon positions (`gt eye cy=971.0` vs `rn cy=934.4`, `gt ribbon cy=247.8` vs `rn cy=215.1`), updating `menuGroupOrigin = { x: 898, y: 396 }`, `menuSelectedScale = 1.0`, `heroOffsetX = -10`, `heroOffsetY = -20`.
 - **Visual (`verify visual --screen root`)**:
-  - `passed = false` (`22` checkpoints; range `minMeanSsim = 0.545659` at frame `8743` to `0.565211` at frame `5025`; `maxBadRegionFrac = 0.697357` at frame `855`, range `0.660054`..`0.697357`).
-  - Frame `200`: `meanSsim = 0.559586`, `maxBadRegionFrac = 0.660054`.
-  - Selected-item checkpoint (`frame 8725`, `SYSTEM` selected): `meanSsim = 0.555509`, `maxBadRegionFrac = 0.674365`.
+  - `passed = false`, `status = FAILED-GATE` (`22` checkpoints; `minMeanSsim = 0.535711` at frame `8796`, range `0.535711..0.56479`; `maxBadRegionFrac = 0.751752` at frame `8796`, range `0.700477..0.751752`).
+  - Frame `200`: `meanSsim = 0.552804`, `maxBadRegionFrac = 0.700477`.
+  - Best checkpoint: frame `8725` (`SYSTEM` selected): `meanSsim = 0.56479`, `maxBadRegionFrac = 0.710884`.
 - **Timing (`verify timing --screen root`)**:
-  - `passed = false`, `24` events, `23/24` passed (`deltaFrames = 0`), `1` failed: `frame 8751` (`root.idle.up`, window `[8748, 8754]`: `footageOnset = 8749`, `renderOnset = 8751`, `deltaFrames = 2`, `maxAllowedDeltaFrames = 1`).
-
----
-
-## Remaining Gaps Diagnosed (Post-Iteration 3)
-
-Inspecting `renders/4d6x1CIgLSc/000200.png`, `heatmaps/4d6x1CIgLSc/000200.png`, `renders/4d6x1CIgLSc/008725.png`, and `ground-truth/4d6x1CIgLSc/frames/000200.png`:
-1. **Backdrop monochrome contrast & `WaterLight` (`x = 550..1920`, main driver of `maxBadRegionFrac = 0.66..0.70`)**: `MI_UI_P_Monochrome` at `contrast = 0.55` posterizes the classroom highlights/shadows into near-binary `#C0FFFF` / `#0022FF` bands instead of the smooth cyan-to-cobalt tone curve seen in `000200.png`, while `WaterLight_a/b` ceiling caustics at `waterLightOpacityScale = 0.25` are too faint in the upper-right band (`y = 0..260`).
-2. **Menu item group X-position**: `menuGroupOrigin.x = 900` sits ~50–60 px right of ground truth (`SKILL..SYSTEM` in `000200.png` align around `x ~ 840–850`), causing text/cursor mismatch blobs in the center of the heatmap.
-3. **3D Makoto horizontal alignment & `HeroBlur`**: `PC0051` is ~35–40 px right of ground truth at the chin/headphones and lacks the soft cyan-blue `HeroBlur` halo behind his hair/collar.
-4. **Timing `frame 8751` (`root.idle.up`)**: `data/timeline/4d6x1CIgLSc.json` stamps `root.idle.up` at frame `8751`, whereas `timing.py` detects `footageOnset = 8749` (MAE `2.0075` below `2.2`), yielding `deltaFrames = 2` vs `maxAllowedDeltaFrames = 1`.
+  - `passed = false`, `24` events, `23/24` passed (`deltaFrames = 0`), `1` failed: `frame 8751` (`root.idle.up`, window `[8748, 8754]`, `footageOnset = 8749`, `renderOnset = 8751`, `deltaFrames = 2`).
+- **Timing `frame 8751` (`root.idle.up`) footage MAE analysis (`8747..8753`)**:
+  - Frame-to-frame MAEs measured on ground-truth `4d6x1CIgLSc` frames:
+    - `8747 -> 8748`: `MAE = 4.3075`
+    - `8748 -> 8749`: `MAE = 3.4086` (exceeds `threshold = 2.2` inside window `[8748, 8754]`)
+    - `8749 -> 8750`: `MAE = 0.0137` (held duplicate frame)
+    - `8750 -> 8751`: `MAE = 9.5897` (actual `SOCIAL LINK -> QUEST` selection jump at `8751`)
+  - In `008749.png`, `SOCIAL LINK` is still selected (`8749` is frame `+3` of the `8746` `up` bounce animation), and `QUEST` switches at `008751.png`. Because `timing.py` scans `[8748, 8754]` and selects the first transition with `MAE >= 2.2`, it detects `footageOnset = 8749` while the deterministic timeline stamps `root.idle.up` at `8751` (`renderOnset = 8751`, `deltaFrames = 2`).
+- **Remaining Visual Gaps Diagnosed**:
+  1. `screen-root.png` (`000200.png`) shows the classroom highlights and sky/speech-bubble tones still lighter/more cyan than ground truth (`#9FFFFF` vs `#3AD8FF` / `#1E8EFF`), while `menuGroupOrigin` / unselected item alignment (`ITEM..SYSTEM`) and Makoto's `HeroBlur` halo / silhouette edge account for the remaining localized `0.70..0.75` SSIM region failures.

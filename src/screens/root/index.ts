@@ -120,6 +120,7 @@ interface RootLayoutMeasurement {
     readonly siroItaStartOffsetX: number;
     readonly siroItaFrames: number;
     readonly charaStartAnimFrames: number;
+    readonly heroOffsetX: number;
     readonly heroOffsetY: number;
     readonly heroClipTopX: number;
     readonly heroClipBotX: number;
@@ -819,7 +820,7 @@ export function createRootScreen(): RootScreenModule {
           )
         : 1;
       charaBlitMesh.position.set(
-        (1 - charaT) * ROOT_MEAS.backdrop.charaStartOffsetX,
+        (1 - charaT) * ROOT_MEAS.backdrop.charaStartOffsetX + ROOT_MEAS.backdrop.heroOffsetX,
         ROOT_MEAS.backdrop.heroOffsetY,
         0,
       );
