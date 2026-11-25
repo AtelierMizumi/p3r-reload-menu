@@ -1,0 +1,103 @@
+{
+  "id": "anim-curveup3",
+  "animType": "CurveUp3",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [
+    4850,
+    4854
+  ],
+  "roi": [
+    80,
+    145,
+    400,
+    100
+  ],
+  "template": "/home/thuanc177/.local/state/agent-artifacts/p3r-re/2026-11/r2/tmp/measure_templates/quest_requests_row0.png",
+  "method": "template-subpixel",
+  "signal": "position-x",
+  "samples": [
+    {
+      "frame": 4850,
+      "value": 0.0,
+      "x": 129.1842,
+      "y": 159.847,
+      "dx": 0.0,
+      "dy": 0.0,
+      "alpha": 0.5331,
+      "scale": 1.0002,
+      "rotationDeg": -0.149,
+      "score": 0.7462,
+      "u": -0.0
+    },
+    {
+      "frame": 4851,
+      "value": -3.2502,
+      "x": 125.934,
+      "y": 159.9208,
+      "dx": -3.2502,
+      "dy": 0.0738,
+      "alpha": 0.6495,
+      "scale": 1.0003,
+      "rotationDeg": -0.1639,
+      "score": 0.8558,
+      "u": 0.354
+    },
+    {
+      "frame": 4852,
+      "value": -5.8591,
+      "x": 123.3251,
+      "y": 159.9995,
+      "dx": -5.8591,
+      "dy": 0.1526,
+      "alpha": 0.7752,
+      "scale": 1.0001,
+      "rotationDeg": -0.6045,
+      "score": 0.9386,
+      "u": 0.6381
+    },
+    {
+      "frame": 4853,
+      "value": -7.6988,
+      "x": 121.4854,
+      "y": 159.9897,
+      "dx": -7.6988,
+      "dy": 0.1428,
+      "alpha": 0.87,
+      "scale": 0.9998,
+      "rotationDeg": -1.0031,
+      "score": 0.9629,
+      "u": 0.8384
+    },
+    {
+      "frame": 4854,
+      "value": -9.1826,
+      "x": 120.0016,
+      "y": 159.9991,
+      "dx": -9.1826,
+      "dy": 0.1521,
+      "alpha": 0.9991,
+      "scale": 1.0001,
+      "rotationDeg": 0.0135,
+      "score": 0.9999,
+      "u": 1.0
+    }
+  ],
+  "fit": {
+    "model": "piecewise-bezier",
+    "params": {
+      "startValue": 0.0,
+      "endValue": -9.1826,
+      "p1": 0.5381,
+      "p2": 0.8162,
+      "startFrame": 4850,
+      "endFrame": 4854,
+      "durationFrames": 4
+    },
+    "maxErrorPx": 0.0477,
+    "rmsePx": 0.0293
+  },
+  "paramRefs": [
+    "DT_CampParamCommon.NewRow.ListAllSlideAnimType"
+  ],
+  "notes": "Quest request list slide-in on quest.requests.enter (5 consecutive unique frames, ListAllSlideFrame=4)."
+}

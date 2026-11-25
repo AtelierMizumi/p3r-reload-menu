@@ -6,7 +6,7 @@ from typing import Annotated
 
 import typer
 
-from p3r import audio, extract, fixture, footage, gen, inventory, report, shaders, timeline
+from p3r import audio, extract, fixture, footage, gen, inventory, measure, report, shaders, timeline
 from p3r.verify import timing as verify_timing_mod
 from p3r.verify import visual as verify_visual_mod
 
@@ -461,6 +461,86 @@ def report_gallery_cmd(
         f"Gallery written ({summary['footageId']}): {summary['screenCount']} screens, "
         f"{summary['checkpointCount']} checkpoints, {summary['unverifiedVisualCount']} "
         f"UNVERIFIED-VISUAL sub-states -> {summary['galleryPath']}"
+    )
+
+
+def _parse_frame_range(spec: str) -> tuple[int, int]:
+    parts = spec.split(":", 1)
+    if len(parts) != 2:
+        raise typer.BadParameter(f"Expected a:b frame range, got '{spec}'")
+    return int(parts[0]), int(parts[1])
+
+
+def _parse_roi(spec: str) -> tuple[int, int, int, int]:
+    parts = [p.strip() for p in spec.split(",")]
+    if len(parts) != 4:
+        raise typer.BadParameter(f"Expected x,y,w,h ROI, got '{spec}'")
+    return int(parts[0]), int(parts[1]), int(parts[2]), int(parts[3])
+
+
+@measure_app.command("track")
+def measure_track(
+    footage_id: Annotated[str, typer.Option("--footage", help="Registered footage ID.")],
+    frames_spec: Annotated[str, typer.Option("--frames", help="Inclusive frame range a:b.")],
+    roi_spec: Annotated[str, typer.Option("--roi", help="ROI x,y,w,h in pixels.")],
+    template: Annotated[
+        str | None,
+        typer.Option("--template", help="Template PNG path or extracted texture asset id."),
+    ] = None,
+    anim_type: Annotated[
+        str,
+        typer.Option("--anim-type", help="EOneAnimType name or 'unknown'."),
+    ] = "unknown",
+    measurement_id: Annotated[
+        str | None,
+        typer.Option("--id", help="Measurement ID (defaults to anim-<anim_type>)."),
+    ] = None,
+    out_path: Annotated[
+        Path | None,
+        typer.Option("--out", help="Output JSON path (defaults to data/measurements/<id>.json)."),
+    ] = None,
+    axis: Annotated[
+        str,
+        typer.Option("--axis", help="Tracked signal axis: auto, x, y, norm, alpha, scale, rotation."),
+    ] = "auto",
+    method: Annotated[
+        str,
+        typer.Option("--method", help="Tracking method: auto, template, edge, ridge."),
+    ] = "auto",
+    template_scale: Annotated[
+        float,
+        typer.Option("--template-scale", help="Scale multiplier applied to template image."),
+    ] = 1.0,
+    param_ref: Annotated[
+        list[str] | None,
+        typer.Option("--param-ref", help="Optional DT_CampParam* property path cited by this measurement."),
+    ] = None,
+    notes: Annotated[
+        str | None,
+        typer.Option("--notes", help="Optional measurement notes."),
+    ] = None,
+) -> None:
+    """Track a UI element across frames and fit an analytic easing curve."""
+    a, b = _parse_frame_range(frames_spec)
+    roi = _parse_roi(roi_spec)
+    doc = measure.track(
+        footage_id=footage_id,
+        frame_range=(a, b),
+        roi=roi,
+        template=template,
+        anim_type=anim_type,
+        measurement_id=measurement_id,
+        out_path=out_path,
+        axis=axis,
+        method=method,
+        template_scale=template_scale,
+        param_refs=param_ref,
+        notes=notes,
+    )
+    fit = doc["fit"]
+    typer.echo(
+        f"Measured {doc['id']} ({doc['animType']}): {len(doc['samples'])} samples "
+        f"[{a}, {b}] -> model={fit['model']}, maxErrorPx={fit['maxErrorPx']}"
     )
 
 

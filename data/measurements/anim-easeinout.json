@@ -1,0 +1,90 @@
+{
+  "id": "anim-easeinout",
+  "animType": "EaseInOut",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [
+    276,
+    279
+  ],
+  "roi": [
+    790,
+    280,
+    220,
+    4
+  ],
+  "template": "ridge-profile",
+  "method": "ridge-subpixel",
+  "signal": "position-x",
+  "samples": [
+    {
+      "frame": 276,
+      "value": 0.0,
+      "x": 992.527,
+      "y": 280.0,
+      "dx": 0.0,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.5549,
+      "u": -0.0
+    },
+    {
+      "frame": 277,
+      "value": -105.1575,
+      "x": 887.3696,
+      "y": 280.0,
+      "dx": -105.1575,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.5,
+      "u": 0.5657
+    },
+    {
+      "frame": 278,
+      "value": -158.0634,
+      "x": 834.4636,
+      "y": 280.0,
+      "dx": -158.0634,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.8294,
+      "u": 0.8503
+    },
+    {
+      "frame": 279,
+      "value": -185.8842,
+      "x": 806.6429,
+      "y": 280.0,
+      "dx": -185.8842,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.8539,
+      "u": 1.0
+    }
+  ],
+  "fit": {
+    "model": "hermite",
+    "params": {
+      "startValue": 0.0,
+      "endValue": -185.8842,
+      "m0": 2.2649,
+      "m1": 0.3927,
+      "startFrame": 276,
+      "endFrame": 279,
+      "durationFrames": 3
+    },
+    "maxErrorPx": 0.0,
+    "rmsePx": 0.0
+  },
+  "paramRefs": [
+    "DT_CampParamSkill.NewRow.GunRefRotAnimType"
+  ],
+  "notes": "Evoker GunRef diagonal reflection ray x-intercept at y=280 in skill.partySelect (4 consecutive unique frames)."
+}

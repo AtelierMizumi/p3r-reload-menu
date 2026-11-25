@@ -1,0 +1,90 @@
+{
+  "id": "anim-easeout1",
+  "animType": "EaseOut1",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [
+    3732,
+    3735
+  ],
+  "roi": [
+    670,
+    38,
+    65,
+    55
+  ],
+  "template": "/home/thuanc177/.local/state/agent-artifacts/p3r-re/2026-11/r2/tmp/measure_templates/tab_arrow_right_pd.png",
+  "method": "template-subpixel",
+  "signal": "position-x",
+  "samples": [
+    {
+      "frame": 3732,
+      "value": 0.0,
+      "x": 693.3405,
+      "y": 41.1052,
+      "dx": 0.0,
+      "dy": 0.0,
+      "alpha": 0.9761,
+      "scale": 0.9853,
+      "rotationDeg": -4.1278,
+      "score": 0.969,
+      "u": -0.0
+    },
+    {
+      "frame": 3733,
+      "value": -7.2426,
+      "x": 686.0978,
+      "y": 42.9485,
+      "dx": -7.2426,
+      "dy": 1.8432,
+      "alpha": 0.9933,
+      "scale": 1.0,
+      "rotationDeg": -3.512,
+      "score": 0.9877,
+      "u": 0.4729
+    },
+    {
+      "frame": 3734,
+      "value": -12.1312,
+      "x": 681.2093,
+      "y": 44.1819,
+      "dx": -12.1312,
+      "dy": 3.0766,
+      "alpha": 0.9909,
+      "scale": 0.9866,
+      "rotationDeg": -3.9042,
+      "score": 0.9858,
+      "u": 0.7921
+    },
+    {
+      "frame": 3735,
+      "value": -15.3144,
+      "x": 678.0261,
+      "y": 45.0453,
+      "dx": -15.3144,
+      "dy": 3.9401,
+      "alpha": 0.9981,
+      "scale": 0.9981,
+      "rotationDeg": -3.4388,
+      "score": 0.9919,
+      "u": 1.0
+    }
+  ],
+  "fit": {
+    "model": "piecewise-bezier",
+    "params": {
+      "startValue": 0.0,
+      "endValue": -15.3144,
+      "p1": 0.5639,
+      "p2": 0.8337,
+      "startFrame": 3732,
+      "endFrame": 3735,
+      "durationFrames": 3
+    },
+    "maxErrorPx": 0.0,
+    "rmsePx": 0.0
+  },
+  "paramRefs": [
+    "DT_CampParamCommon.NewRow.TabShakeAnimType"
+  ],
+  "notes": "Right tab arrow shake snap-back on stats.personaDetail.nextTab (4 consecutive unique frames)."
+}

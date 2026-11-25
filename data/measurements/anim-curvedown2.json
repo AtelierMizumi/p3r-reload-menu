@@ -1,0 +1,91 @@
+{
+  "id": "anim-curvedown2",
+  "animType": "CurveDown2",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [
+    2888,
+    2891
+  ],
+  "roi": [
+    720,
+    668,
+    290,
+    4
+  ],
+  "template": "edge-profile",
+  "method": "edge-gradient-subpixel",
+  "signal": "position-x",
+  "samples": [
+    {
+      "frame": 2888,
+      "value": 0.0,
+      "x": 735.3358,
+      "y": 668.0,
+      "dx": 0.0,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.1608,
+      "u": 0.0
+    },
+    {
+      "frame": 2889,
+      "value": 68.007,
+      "x": 803.3429,
+      "y": 668.0,
+      "dx": 68.007,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.15,
+      "u": 0.2555
+    },
+    {
+      "frame": 2890,
+      "value": 217.0203,
+      "x": 952.3562,
+      "y": 668.0,
+      "dx": 217.0203,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.1245,
+      "u": 0.8153
+    },
+    {
+      "frame": 2891,
+      "value": 266.1973,
+      "x": 1001.5331,
+      "y": 668.0,
+      "dx": 266.1973,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.2912,
+      "u": 1.0
+    }
+  ],
+  "fit": {
+    "model": "hermite",
+    "params": {
+      "startValue": 0.0,
+      "endValue": 266.1973,
+      "m0": -0.3694,
+      "m1": -0.6877,
+      "startFrame": 2888,
+      "endFrame": 2891,
+      "durationFrames": 3
+    },
+    "maxErrorPx": 0.0,
+    "rmsePx": 0.0
+  },
+  "paramRefs": [
+    "DT_CampParamStatus.NewRow.Edit_MaskB_Change_SlideIn_Type",
+    "DT_CampParamStatus.NewRow.Edit_MaskB_InAnimation_SlideIn_Type"
+  ],
+  "notes": "MaskB right edge sweep at y=668 during stats.characterDetail.nextTab (4 consecutive unique frames)."
+}
