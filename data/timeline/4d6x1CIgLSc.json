@@ -637,12 +637,12 @@
         {
           "frame": 1733,
           "type": "anim-onset",
-          "value": "persona.status.nextTab"
+          "value": "persona.status.confirm"
         },
         {
           "frame": 1733,
           "type": "input",
-          "value": "nextTab"
+          "value": "confirm"
         },
         {
           "frame": 1734,
