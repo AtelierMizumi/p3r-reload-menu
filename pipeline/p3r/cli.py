@@ -1,11 +1,12 @@
 """CLI entry point for the p3r pipeline."""
 
+import json
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from p3r import footage, inventory
+from p3r import footage, inventory, timeline
 
 app = typer.Typer(
     name="p3r",
@@ -120,6 +121,74 @@ def inventory_check(
         f"({summary['verifiedPendingCount']} VERIFIED-PENDING, "
         f"{summary['unverifiedVisualCount']} UNVERIFIED-VISUAL), "
         f"{summary['uniqueAssetCount']} unique assets"
+    )
+
+
+@timeline_app.command("diffcurve")
+def timeline_diffcurve(
+    footage_id: Annotated[str, typer.Argument(help="Registered footage identifier.")],
+    out: Annotated[
+        Path | None,
+        typer.Option("--out", help="Optional output JSON path for the diffcurve."),
+    ] = None,
+    top: Annotated[
+        int,
+        typer.Option("--top", help="Print the top N highest-MAE frames."),
+    ] = 20,
+) -> None:
+    """Compute per-frame MAE/MSE difference curve across extracted frames."""
+    frames_dir = timeline.default_frames_dir(footage_id)
+    curve = timeline.compute_diffcurve(frames_dir)
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(curve), encoding="utf-8")
+        typer.echo(f"Wrote {len(curve)} diffcurve entries to {out}")
+    ranked = sorted(curve, key=lambda item: float(item["mae"]), reverse=True)[:top]
+    for item in ranked:
+        typer.echo(
+            f"frame={item['frame']:06d} mae={item['mae']:.4f} mse={item['mse']:.3f} "
+            f"changed={item['changedFrac']:.4f}"
+        )
+
+
+@timeline_app.command("check")
+def timeline_check(
+    footage_id: Annotated[
+        str | None,
+        typer.Option("--footage", help="Footage ID (defaults to primary in registry)."),
+    ] = None,
+    timeline_path: Annotated[
+        Path | None,
+        typer.Option("--timeline", help="Path to timeline JSON."),
+    ] = None,
+    threshold_path: Annotated[
+        Path | None,
+        typer.Option("--threshold", help="Path to still-threshold.json."),
+    ] = None,
+    requirements_path: Annotated[
+        Path | None,
+        typer.Option("--requirements", help="Path to asset-requirements.json."),
+    ] = None,
+) -> None:
+    """Validate timeline schema, coverage, events, asset IDs, and still checkpoints."""
+    try:
+        summary = timeline.check(
+            footage_id,
+            timeline_path=timeline_path,
+            threshold_path=threshold_path,
+            requirements_path=requirements_path,
+        )
+    except (timeline.TimelineError, FileNotFoundError) as exc:
+        typer.echo(f"Timeline check failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    ev = summary["eventCounts"]
+    typer.echo(
+        f"Timeline OK ({summary['footageId']}): {summary['segmentCount']} segments covering "
+        f"{summary['frameCount']} frames @ {summary['fps']} fps; "
+        f"{summary['checkpointCount']} checkpoints (maxMAE={summary['maxCheckpointMae']} <= "
+        f"{summary['threshold']}); events input={ev['input']}, anim-onset={ev['anim-onset']}, "
+        f"cue={ev['cue']}"
     )
 
 
