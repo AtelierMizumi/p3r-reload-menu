@@ -2111,67 +2111,102 @@
         {
           "frame": 6759,
           "type": "anim-onset",
-          "value": "calendar.monthGrid.right"
+          "value": "calendar.monthGrid.nextTab"
         },
         {
           "frame": 6759,
           "type": "input",
-          "value": "right"
+          "value": "nextTab"
         },
         {
           "frame": 6774,
           "type": "anim-onset",
-          "value": "calendar.monthGrid.right"
+          "value": "calendar.monthGrid.nextTab"
         },
         {
           "frame": 6774,
           "type": "input",
-          "value": "right"
+          "value": "nextTab"
         },
         {
           "frame": 6788,
           "type": "anim-onset",
-          "value": "calendar.monthGrid.right"
+          "value": "calendar.monthGrid.nextTab"
         },
         {
           "frame": 6788,
           "type": "input",
-          "value": "right"
+          "value": "nextTab"
         },
         {
           "frame": 6803,
           "type": "anim-onset",
-          "value": "calendar.monthGrid.down"
+          "value": "calendar.monthGrid.nextTab"
         },
         {
           "frame": 6803,
           "type": "input",
-          "value": "down"
+          "value": "nextTab"
         },
         {
           "frame": 6818,
           "type": "anim-onset",
-          "value": "calendar.monthGrid.down"
+          "value": "calendar.monthGrid.nextTab"
         },
         {
           "frame": 6818,
           "type": "input",
-          "value": "down"
+          "value": "nextTab"
         },
         {
           "frame": 6833,
           "type": "anim-onset",
-          "value": "calendar.monthGrid.down"
+          "value": "calendar.monthGrid.nextTab"
         },
         {
           "frame": 6833,
           "type": "input",
-          "value": "down"
+          "value": "nextTab"
         },
         {
           "frame": 6838,
           "type": "cue",
           "value": "cue.page"
+        },
+        {
+          "frame": 6849,
+          "type": "anim-onset",
+          "value": "calendar.monthGrid.down"
+        },
+        {
+          "frame": 6849,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 6849,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 6849,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 6849,
+          "type": "input",
+          "value": "right"
+        },
+        {
+          "frame": 6930,
+          "type": "input",
+          "value": "left"
+        },
+        {
+          "frame": 6981,
+          "type": "input",
+          "value": "right"
         },
         {
           "frame": 7005,

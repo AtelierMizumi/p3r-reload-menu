@@ -11,6 +11,7 @@ import {
 } from './engine/fsm';
 import { createInput, type Action, type InputSource } from './engine/input';
 import { audio as generatedAudio, fixture, input as generatedInput, menuGraph, meta } from './generated';
+import { createCalendarScreen } from './screens/calendar';
 import { createEquipScreen } from './screens/equip';
 import { createItemScreen } from './screens/item';
 import { createPersonaScreen } from './screens/persona';
@@ -237,6 +238,7 @@ export function createApp(config: AppConfig): P3RApp {
   registerScreen(createPersonaScreen());
   registerScreen(createQuestScreen());
   registerScreen(createStatsScreen());
+  registerScreen(createCalendarScreen());
   applyRendererSizing();
   updateViewport();
   window.addEventListener('resize', updateViewport);
