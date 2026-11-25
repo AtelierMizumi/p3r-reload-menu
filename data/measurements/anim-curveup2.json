@@ -1,0 +1,143 @@
+{
+  "id": "anim-curveup2",
+  "animType": "CurveUp2",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [
+    2821,
+    2828
+  ],
+  "roi": [
+    900,
+    545,
+    75,
+    14
+  ],
+  "template": "edge-profile",
+  "method": "edge-gradient-subpixel",
+  "signal": "position-x",
+  "samples": [
+    {
+      "frame": 2821,
+      "value": 0.0,
+      "x": 919.5538,
+      "y": 545.0,
+      "dx": 0.0,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.0644,
+      "u": 0.0
+    },
+    {
+      "frame": 2822,
+      "value": 10.8194,
+      "x": 930.3732,
+      "y": 545.0,
+      "dx": 10.8194,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.0846,
+      "u": 0.2792
+    },
+    {
+      "frame": 2823,
+      "value": 18.829,
+      "x": 938.3828,
+      "y": 545.0,
+      "dx": 18.829,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.1162,
+      "u": 0.4858
+    },
+    {
+      "frame": 2824,
+      "value": 25.806,
+      "x": 945.3598,
+      "y": 545.0,
+      "dx": 25.806,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.1552,
+      "u": 0.6659
+    },
+    {
+      "frame": 2825,
+      "value": 30.0677,
+      "x": 949.6215,
+      "y": 545.0,
+      "dx": 30.0677,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.1972,
+      "u": 0.7758
+    },
+    {
+      "frame": 2826,
+      "value": 33.3666,
+      "x": 952.9204,
+      "y": 545.0,
+      "dx": 33.3666,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.2266,
+      "u": 0.8609
+    },
+    {
+      "frame": 2827,
+      "value": 35.6953,
+      "x": 955.2491,
+      "y": 545.0,
+      "dx": 35.6953,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.2787,
+      "u": 0.921
+    },
+    {
+      "frame": 2828,
+      "value": 38.7558,
+      "x": 958.3096,
+      "y": 545.0,
+      "dx": 38.7558,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.391,
+      "u": 1.0
+    }
+  ],
+  "fit": {
+    "model": "hermite",
+    "params": {
+      "startValue": 0.0,
+      "endValue": 38.7558,
+      "m0": 2.2403,
+      "m1": 0.4957,
+      "startFrame": 2821,
+      "endFrame": 2828,
+      "durationFrames": 7
+    },
+    "maxErrorPx": 0.4182,
+    "rmsePx": 0.258
+  },
+  "paramRefs": [
+    "DT_CampParamStatus.NewRow.Edit_CharacterShadow_Change_SlideIn_Type",
+    "DT_CampParamTop.NewRow.TopInMenuAnimType"
+  ],
+  "notes": "Character shadow slanted edge slide-in during stats.characterDetail.nextTab (8 consecutive unique frames)."
+}

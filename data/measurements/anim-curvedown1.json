@@ -1,0 +1,116 @@
+{
+  "id": "anim-curvedown1",
+  "animType": "CurveDown1",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [
+    7072,
+    7077
+  ],
+  "roi": [
+    0,
+    200,
+    295,
+    4
+  ],
+  "template": "edge-profile",
+  "method": "edge-gradient-subpixel",
+  "signal": "position-x",
+  "samples": [
+    {
+      "frame": 7072,
+      "value": 0.0,
+      "x": 283.6843,
+      "y": 200.0,
+      "dx": 0.0,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.3363,
+      "u": -0.0
+    },
+    {
+      "frame": 7073,
+      "value": -40.1996,
+      "x": 243.4847,
+      "y": 200.0,
+      "dx": -40.1996,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.5255,
+      "u": 0.1439
+    },
+    {
+      "frame": 7074,
+      "value": -86.2566,
+      "x": 197.4277,
+      "y": 200.0,
+      "dx": -86.2566,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.4186,
+      "u": 0.3088
+    },
+    {
+      "frame": 7075,
+      "value": -139.9727,
+      "x": 143.7116,
+      "y": 200.0,
+      "dx": -139.9727,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.3363,
+      "u": 0.5011
+    },
+    {
+      "frame": 7076,
+      "value": -203.6445,
+      "x": 80.0398,
+      "y": 200.0,
+      "dx": -203.6445,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.2725,
+      "u": 0.729
+    },
+    {
+      "frame": 7077,
+      "value": -279.3326,
+      "x": 4.3517,
+      "y": 200.0,
+      "dx": -279.3326,
+      "dy": 0.0,
+      "alpha": 1.0,
+      "scale": 1.0,
+      "rotationDeg": 0.0,
+      "score": 0.3167,
+      "u": 1.0
+    }
+  ],
+  "fit": {
+    "model": "piecewise-bezier",
+    "params": {
+      "startValue": 0.0,
+      "endValue": -279.3326,
+      "p1": 0.2272,
+      "p2": 0.5085,
+      "startFrame": 7072,
+      "endFrame": 7077,
+      "durationFrames": 5
+    },
+    "maxErrorPx": 0.0492,
+    "rmsePx": 0.028
+  },
+  "paramRefs": [
+    "DT_CampParamCommon.NewRow.WipeChangeMaskBAnimType"
+  ],
+  "notes": "WipeChangeMaskB white mask outer left boundary expansion at y=200 during system.enter (6 consecutive unique frames)."
+}

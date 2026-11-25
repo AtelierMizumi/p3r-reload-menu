@@ -1,0 +1,118 @@
+{
+  "id": "anim-curveup1",
+  "animType": "CurveUp1",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [
+    274,
+    279
+  ],
+  "roi": [
+    560,
+    280,
+    220,
+    320
+  ],
+  "template": "/home/thuanc177/.local/state/agent-artifacts/p3r-re/2026-11/r2/tmp/measure_templates/skill_silhouette_makoto.png",
+  "method": "template-subpixel",
+  "signal": "position-y",
+  "samples": [
+    {
+      "frame": 274,
+      "value": 0.0,
+      "x": 619.6585,
+      "y": 404.5328,
+      "dx": 0.0,
+      "dy": 0.0,
+      "alpha": 0.7558,
+      "scale": 1.0087,
+      "rotationDeg": 2.2203,
+      "score": 0.758,
+      "u": 0.0
+    },
+    {
+      "frame": 275,
+      "value": 3.519,
+      "x": 618.731,
+      "y": 408.0519,
+      "dx": -0.9275,
+      "dy": 3.519,
+      "alpha": 0.8066,
+      "scale": 1.0136,
+      "rotationDeg": 1.4616,
+      "score": 0.7914,
+      "u": 0.2167
+    },
+    {
+      "frame": 276,
+      "value": 7.5424,
+      "x": 617.059,
+      "y": 412.0752,
+      "dx": -2.5996,
+      "dy": 7.5424,
+      "alpha": 0.8182,
+      "scale": 1.0161,
+      "rotationDeg": 1.1743,
+      "score": 0.8027,
+      "u": 0.4645
+    },
+    {
+      "frame": 277,
+      "value": 10.339,
+      "x": 615.7578,
+      "y": 414.8718,
+      "dx": -3.9008,
+      "dy": 10.339,
+      "alpha": 0.8283,
+      "scale": 1.01,
+      "rotationDeg": 1.1827,
+      "score": 0.8144,
+      "u": 0.6367
+    },
+    {
+      "frame": 278,
+      "value": 13.7717,
+      "x": 614.4972,
+      "y": 418.3045,
+      "dx": -5.1613,
+      "dy": 13.7717,
+      "alpha": 0.841,
+      "scale": 1.0261,
+      "rotationDeg": 0.1272,
+      "score": 0.8263,
+      "u": 0.848
+    },
+    {
+      "frame": 279,
+      "value": 16.2393,
+      "x": 613.0727,
+      "y": 420.7721,
+      "dx": -6.5859,
+      "dy": 16.2393,
+      "alpha": 0.8523,
+      "scale": 1.0147,
+      "rotationDeg": 0.6408,
+      "score": 0.8389,
+      "u": 1.0
+    }
+  ],
+  "fit": {
+    "model": "power-k",
+    "params": {
+      "direction": "out",
+      "k": 1.155,
+      "startValue": -0.0209,
+      "endValue": 16.2368,
+      "startFrame": 274,
+      "endFrame": 279,
+      "durationFrames": 5
+    },
+    "maxErrorPx": 0.3176,
+    "rmsePx": 0.1803
+  },
+  "paramRefs": [
+    "DT_CampParamSkill.NewRow.SkillSilhouetteAnimType",
+    "DT_CampParamSkill.NewRow.SkillListAnimType",
+    "DT_CampParamCommon.NewRow.WipeChangeMaskAAnimType"
+  ],
+  "notes": "Makoto SkillSilhouette vertical entry motion in skill.partySelect (6 consecutive unique frames)."
+}

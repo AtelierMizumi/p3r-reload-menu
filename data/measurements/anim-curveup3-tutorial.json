@@ -1,0 +1,142 @@
+{
+  "id": "anim-curveup3-tutorial",
+  "animType": "CurveUp3",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [
+    7702,
+    7709
+  ],
+  "roi": [
+    120,
+    140,
+    400,
+    85
+  ],
+  "template": "/home/thuanc177/.local/state/agent-artifacts/p3r-re/2026-11/r2/tmp/measure_templates/tutorial_list_row0.png",
+  "method": "template-subpixel",
+  "signal": "position-x",
+  "samples": [
+    {
+      "frame": 7702,
+      "value": 0.0,
+      "x": 158.3674,
+      "y": 154.8912,
+      "dx": 0.0,
+      "dy": 0.0,
+      "alpha": 0.2022,
+      "scale": 1.0004,
+      "rotationDeg": -0.9676,
+      "score": 0.6617,
+      "u": -0.0
+    },
+    {
+      "frame": 7703,
+      "value": -1.2943,
+      "x": 157.0731,
+      "y": 154.8969,
+      "dx": -1.2943,
+      "dy": 0.0057,
+      "alpha": 0.3229,
+      "scale": 1.0011,
+      "rotationDeg": 0.375,
+      "score": 0.7667,
+      "u": 0.163
+    },
+    {
+      "frame": 7704,
+      "value": -2.844,
+      "x": 155.5234,
+      "y": 154.9502,
+      "dx": -2.844,
+      "dy": 0.059,
+      "alpha": 0.4544,
+      "scale": 1.0002,
+      "rotationDeg": -0.8407,
+      "score": 0.8601,
+      "u": 0.3582
+    },
+    {
+      "frame": 7705,
+      "value": -4.2351,
+      "x": 154.1323,
+      "y": 154.9641,
+      "dx": -4.2351,
+      "dy": 0.0729,
+      "alpha": 0.6057,
+      "scale": 1.0,
+      "rotationDeg": 0.2897,
+      "score": 0.9374,
+      "u": 0.5334
+    },
+    {
+      "frame": 7706,
+      "value": -5.395,
+      "x": 152.9724,
+      "y": 154.9806,
+      "dx": -5.395,
+      "dy": 0.0894,
+      "alpha": 0.7448,
+      "scale": 1.0001,
+      "rotationDeg": 0.0921,
+      "score": 0.978,
+      "u": 0.6794
+    },
+    {
+      "frame": 7707,
+      "value": -6.4354,
+      "x": 151.932,
+      "y": 154.9923,
+      "dx": -6.4354,
+      "dy": 0.1011,
+      "alpha": 0.8854,
+      "scale": 1.0,
+      "rotationDeg": -0.0915,
+      "score": 0.9932,
+      "u": 0.8105
+    },
+    {
+      "frame": 7708,
+      "value": -7.2829,
+      "x": 151.0845,
+      "y": 155.0049,
+      "dx": -7.2829,
+      "dy": 0.1137,
+      "alpha": 0.994,
+      "scale": 0.9996,
+      "rotationDeg": 0.0829,
+      "score": 0.9971,
+      "u": 0.9172
+    },
+    {
+      "frame": 7709,
+      "value": -7.9404,
+      "x": 150.427,
+      "y": 155.0064,
+      "dx": -7.9404,
+      "dy": 0.1153,
+      "alpha": 0.9792,
+      "scale": 0.9993,
+      "rotationDeg": 0.3127,
+      "score": 0.9815,
+      "u": 1.0
+    }
+  ],
+  "fit": {
+    "model": "power-k",
+    "params": {
+      "direction": "out",
+      "k": 1.35,
+      "startValue": 0.072,
+      "endValue": -7.9145,
+      "startFrame": 7702,
+      "endFrame": 7709,
+      "durationFrames": 7
+    },
+    "maxErrorPx": 0.1342,
+    "rmsePx": 0.064
+  },
+  "paramRefs": [
+    "DT_CampParamCommon.NewRow.ListAllSlideAnimType"
+  ],
+  "notes": "Tutorial list row slide-in on system.tutorial.nextTab (8 consecutive unique frames)."
+}
