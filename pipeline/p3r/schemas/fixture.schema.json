@@ -1,0 +1,678 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://p3r-reload-menu.local/schemas/fixture.schema.json",
+  "title": "P3R Camp Menu Fixture State",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "footageId",
+    "date",
+    "money",
+    "theurgiaReady",
+    "party",
+    "personas",
+    "items",
+    "socialStats",
+    "quests",
+    "socialLinks",
+    "calendar",
+    "system",
+    "unverifiedVisualDefaults"
+  ],
+  "$defs": {
+    "scalar": {
+      "type": ["string", "number", "boolean", "null"]
+    },
+    "citeRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["footageId", "frame"],
+      "properties": {
+        "footageId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "frame": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "derivedRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "formula"],
+      "properties": {
+        "from": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^/"
+          }
+        },
+        "formula": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "leaf": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value", "cite"],
+          "properties": {
+            "value": { "$ref": "#/$defs/scalar" },
+            "cite": { "$ref": "#/$defs/citeRef" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value", "derived"],
+          "properties": {
+            "value": { "$ref": "#/$defs/scalar" },
+            "derived": { "$ref": "#/$defs/derivedRef" }
+          }
+        }
+      ]
+    },
+    "intLeaf": {
+      "allOf": [
+        { "$ref": "#/$defs/leaf" },
+        { "properties": { "value": { "type": "integer" } } }
+      ]
+    },
+    "boolLeaf": {
+      "allOf": [
+        { "$ref": "#/$defs/leaf" },
+        { "properties": { "value": { "type": "boolean" } } }
+      ]
+    },
+    "strLeaf": {
+      "allOf": [
+        { "$ref": "#/$defs/leaf" },
+        { "properties": { "value": { "type": "string", "minLength": 1 } } }
+      ]
+    },
+    "statBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["st", "ma", "en", "ag", "lu"],
+      "properties": {
+        "st": { "$ref": "#/$defs/intLeaf" },
+        "ma": { "$ref": "#/$defs/intLeaf" },
+        "en": { "$ref": "#/$defs/intLeaf" },
+        "ag": { "$ref": "#/$defs/intLeaf" },
+        "lu": { "$ref": "#/$defs/intLeaf" }
+      }
+    },
+    "itemEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["itemId", "quantity"],
+      "properties": {
+        "itemId": { "$ref": "#/$defs/strLeaf" },
+        "quantity": { "$ref": "#/$defs/intLeaf" },
+        "isNew": { "$ref": "#/$defs/boolLeaf" },
+        "equipped": { "$ref": "#/$defs/boolLeaf" }
+      }
+    }
+  },
+  "properties": {
+    "footageId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "date": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "year",
+        "month",
+        "day",
+        "weekdayId",
+        "timeOfDayId",
+        "daysToFullMoon",
+        "moonAge",
+        "locationId"
+      ],
+      "properties": {
+        "year": { "$ref": "#/$defs/intLeaf" },
+        "month": { "$ref": "#/$defs/intLeaf" },
+        "day": { "$ref": "#/$defs/intLeaf" },
+        "weekdayId": { "$ref": "#/$defs/strLeaf" },
+        "timeOfDayId": { "$ref": "#/$defs/strLeaf" },
+        "daysToFullMoon": { "$ref": "#/$defs/intLeaf" },
+        "moonAge": { "$ref": "#/$defs/intLeaf" },
+        "locationId": { "$ref": "#/$defs/strLeaf" }
+      }
+    },
+    "money": { "$ref": "#/$defs/intLeaf" },
+    "theurgiaReady": { "$ref": "#/$defs/boolLeaf" },
+    "party": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "characterId",
+          "roleId",
+          "inBattleParty",
+          "level",
+          "hp",
+          "maxHp",
+          "sp",
+          "maxSp",
+          "nextExp"
+        ],
+        "properties": {
+          "characterId": { "$ref": "#/$defs/strLeaf" },
+          "roleId": { "$ref": "#/$defs/strLeaf" },
+          "inBattleParty": { "$ref": "#/$defs/boolLeaf" },
+          "level": { "$ref": "#/$defs/intLeaf" },
+          "hp": { "$ref": "#/$defs/intLeaf" },
+          "maxHp": { "$ref": "#/$defs/intLeaf" },
+          "sp": { "$ref": "#/$defs/intLeaf" },
+          "maxSp": { "$ref": "#/$defs/intLeaf" },
+          "nextExp": { "$ref": "#/$defs/intLeaf" },
+          "attack": { "$ref": "#/$defs/intLeaf" },
+          "defense": { "$ref": "#/$defs/intLeaf" },
+          "attackTypeId": { "$ref": "#/$defs/strLeaf" },
+          "equippedPersonaId": { "$ref": "#/$defs/strLeaf" },
+          "equippedPersonaAfterSwapId": { "$ref": "#/$defs/strLeaf" },
+          "equipment": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "weaponId": { "$ref": "#/$defs/strLeaf" },
+              "armorId": { "$ref": "#/$defs/strLeaf" },
+              "footwearId": { "$ref": "#/$defs/strLeaf" },
+              "accessoryId": { "$ref": "#/$defs/strLeaf" },
+              "outfitId": { "$ref": "#/$defs/strLeaf" }
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/strLeaf" }
+          },
+          "theurgia": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["skillId"],
+            "properties": {
+              "skillId": { "$ref": "#/$defs/strLeaf" }
+            }
+          },
+          "personaDetail": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["personaId", "arcanaId", "level", "nextExp", "stats", "skills"],
+            "properties": {
+              "personaId": { "$ref": "#/$defs/strLeaf" },
+              "arcanaId": { "$ref": "#/$defs/strLeaf" },
+              "level": { "$ref": "#/$defs/intLeaf" },
+              "nextExp": { "$ref": "#/$defs/intLeaf" },
+              "stats": { "$ref": "#/$defs/statBlock" },
+              "skills": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/strLeaf" }
+              },
+              "nextSkill": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["level", "skillId"],
+                "properties": {
+                  "level": { "$ref": "#/$defs/intLeaf" },
+                  "skillId": { "$ref": "#/$defs/strLeaf" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "personas": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slot", "personaId", "arcanaId", "level", "equipped"],
+        "properties": {
+          "slot": { "$ref": "#/$defs/intLeaf" },
+          "personaId": { "$ref": "#/$defs/strLeaf" },
+          "arcanaId": { "$ref": "#/$defs/strLeaf" },
+          "level": { "$ref": "#/$defs/intLeaf" },
+          "equipped": { "$ref": "#/$defs/boolLeaf" },
+          "equippedAfterSwap": { "$ref": "#/$defs/boolLeaf" },
+          "nextExp": { "$ref": "#/$defs/intLeaf" },
+          "stats": { "$ref": "#/$defs/statBlock" },
+          "skills": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/strLeaf" }
+          },
+          "nextSkill": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["level", "skillId"],
+            "properties": {
+              "level": { "$ref": "#/$defs/intLeaf" },
+              "skillId": { "$ref": "#/$defs/strLeaf" }
+            }
+          }
+        }
+      }
+    },
+    "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["consumableItems", "orderObtained", "weapons"],
+      "properties": {
+        "consumableItems": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/itemEntry" }
+        },
+        "orderObtained": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/itemEntry" }
+        },
+        "weapons": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/itemEntry" }
+        }
+      }
+    },
+    "socialStats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["academics", "charm", "courage"],
+      "properties": {
+        "academics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["statId", "rank", "maxRank"],
+          "properties": {
+            "statId": { "$ref": "#/$defs/strLeaf" },
+            "rank": { "$ref": "#/$defs/intLeaf" },
+            "maxRank": { "$ref": "#/$defs/intLeaf" }
+          }
+        },
+        "charm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["statId", "rank", "maxRank"],
+          "properties": {
+            "statId": { "$ref": "#/$defs/strLeaf" },
+            "rank": { "$ref": "#/$defs/intLeaf" },
+            "maxRank": { "$ref": "#/$defs/intLeaf" }
+          }
+        },
+        "courage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["statId", "rank", "maxRank"],
+          "properties": {
+            "statId": { "$ref": "#/$defs/strLeaf" },
+            "rank": { "$ref": "#/$defs/intLeaf" },
+            "maxRank": { "$ref": "#/$defs/intLeaf" }
+          }
+        }
+      }
+    },
+    "quests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requests", "missingPersons"],
+      "properties": {
+        "requests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["questId", "statusId"],
+            "properties": {
+              "questId": { "$ref": "#/$defs/strLeaf" },
+              "statusId": { "$ref": "#/$defs/strLeaf" },
+              "progressTarget": { "$ref": "#/$defs/intLeaf" }
+            }
+          }
+        },
+        "missingPersons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["questId", "statusId", "deadlineMonth", "deadlineDay"],
+            "properties": {
+              "questId": { "$ref": "#/$defs/strLeaf" },
+              "statusId": { "$ref": "#/$defs/strLeaf" },
+              "isNew": { "$ref": "#/$defs/boolLeaf" },
+              "deadlineMonth": { "$ref": "#/$defs/intLeaf" },
+              "deadlineDay": { "$ref": "#/$defs/intLeaf" }
+            }
+          }
+        }
+      }
+    },
+    "socialLinks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "socialLinkId",
+          "arcanaId",
+          "rank",
+          "maxRank",
+          "isMax",
+          "isReversed",
+          "isBroken"
+        ],
+        "properties": {
+          "socialLinkId": { "$ref": "#/$defs/strLeaf" },
+          "arcanaId": { "$ref": "#/$defs/strLeaf" },
+          "rank": { "$ref": "#/$defs/intLeaf" },
+          "maxRank": { "$ref": "#/$defs/intLeaf" },
+          "isMax": { "$ref": "#/$defs/boolLeaf" },
+          "isReversed": { "$ref": "#/$defs/boolLeaf" },
+          "isBroken": { "$ref": "#/$defs/boolLeaf" }
+        }
+      }
+    },
+    "calendar": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["year", "month", "today", "days"],
+      "properties": {
+        "year": { "$ref": "#/$defs/intLeaf" },
+        "month": { "$ref": "#/$defs/intLeaf" },
+        "today": { "$ref": "#/$defs/intLeaf" },
+        "days": {
+          "type": "array",
+          "minItems": 28,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "day",
+              "isHoliday",
+              "isPublicHoliday",
+              "moonAge",
+              "hasEventDot",
+              "hasCircleMarker"
+            ],
+            "properties": {
+              "day": { "$ref": "#/$defs/intLeaf" },
+              "isHoliday": { "$ref": "#/$defs/boolLeaf" },
+              "isPublicHoliday": { "$ref": "#/$defs/boolLeaf" },
+              "moonAge": { "$ref": "#/$defs/intLeaf" },
+              "hasEventDot": { "$ref": "#/$defs/boolLeaf" },
+              "hasCircleMarker": { "$ref": "#/$defs/boolLeaf" }
+            }
+          }
+        }
+      }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tutorial", "config", "dictionary", "rewind"],
+      "properties": {
+        "tutorial": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["categories", "entries"],
+          "properties": {
+            "categories": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/strLeaf" }
+            },
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["tutorialId", "categoryId"],
+                "properties": {
+                  "tutorialId": { "$ref": "#/$defs/strLeaf" },
+                  "categoryId": { "$ref": "#/$defs/strLeaf" }
+                }
+              }
+            }
+          }
+        },
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["categories"],
+          "properties": {
+            "categories": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/strLeaf" }
+            }
+          }
+        },
+        "dictionary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entries"],
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/strLeaf" }
+            }
+          }
+        },
+        "rewind": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["slots"],
+          "properties": {
+            "slots": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "slot",
+                  "month",
+                  "day",
+                  "weekdayId",
+                  "timeOfDayId",
+                  "locationId",
+                  "characterId",
+                  "level",
+                  "playTimeSeconds",
+                  "difficultyId"
+                ],
+                "properties": {
+                  "slot": { "$ref": "#/$defs/intLeaf" },
+                  "month": { "$ref": "#/$defs/intLeaf" },
+                  "day": { "$ref": "#/$defs/intLeaf" },
+                  "weekdayId": { "$ref": "#/$defs/strLeaf" },
+                  "timeOfDayId": { "$ref": "#/$defs/strLeaf" },
+                  "locationId": { "$ref": "#/$defs/strLeaf" },
+                  "characterId": { "$ref": "#/$defs/strLeaf" },
+                  "level": { "$ref": "#/$defs/intLeaf" },
+                  "playTimeSeconds": { "$ref": "#/$defs/intLeaf" },
+                  "difficultyId": { "$ref": "#/$defs/strLeaf" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "unverifiedVisualDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "skill.targetSelect",
+        "item.targetSelect",
+        "item.confirmDialog",
+        "equip.detailCompare",
+        "persona.statusBackgroundOff",
+        "persona.releaseConfirm",
+        "stats.partyOrder",
+        "quest.detail",
+        "calendar.jobInfo",
+        "system.configDetail",
+        "system.loadData",
+        "system.saveData",
+        "system.returnToTitle"
+      ],
+      "properties": {
+        "skill.targetSelect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["casterCharacterId", "skillId", "targetCharacterId", "spCost"],
+          "properties": {
+            "casterCharacterId": { "$ref": "#/$defs/strLeaf" },
+            "skillId": { "$ref": "#/$defs/strLeaf" },
+            "targetCharacterId": { "$ref": "#/$defs/strLeaf" },
+            "spCost": { "$ref": "#/$defs/intLeaf" }
+          }
+        },
+        "item.targetSelect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["itemId", "targetCharacterId"],
+          "properties": {
+            "itemId": { "$ref": "#/$defs/strLeaf" },
+            "targetCharacterId": { "$ref": "#/$defs/strLeaf" }
+          }
+        },
+        "item.confirmDialog": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["itemId", "targetCharacterId", "defaultConfirm"],
+          "properties": {
+            "itemId": { "$ref": "#/$defs/strLeaf" },
+            "targetCharacterId": { "$ref": "#/$defs/strLeaf" },
+            "defaultConfirm": { "$ref": "#/$defs/boolLeaf" }
+          }
+        },
+        "equip.detailCompare": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["characterId", "equippedWeaponId", "candidateWeaponId", "attackDelta", "accuracyDelta"],
+          "properties": {
+            "characterId": { "$ref": "#/$defs/strLeaf" },
+            "equippedWeaponId": { "$ref": "#/$defs/strLeaf" },
+            "candidateWeaponId": { "$ref": "#/$defs/strLeaf" },
+            "attackDelta": { "$ref": "#/$defs/intLeaf" },
+            "accuracyDelta": { "$ref": "#/$defs/intLeaf" }
+          }
+        },
+        "persona.statusBackgroundOff": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["personaId", "backgroundVisible"],
+          "properties": {
+            "personaId": { "$ref": "#/$defs/strLeaf" },
+            "backgroundVisible": { "$ref": "#/$defs/boolLeaf" }
+          }
+        },
+        "persona.releaseConfirm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["personaId", "defaultConfirm"],
+          "properties": {
+            "personaId": { "$ref": "#/$defs/strLeaf" },
+            "defaultConfirm": { "$ref": "#/$defs/boolLeaf" }
+          }
+        },
+        "stats.partyOrder": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["activeBattleOrder"],
+          "properties": {
+            "activeBattleOrder": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/strLeaf" }
+            }
+          }
+        },
+        "quest.detail": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["questId", "statusId"],
+          "properties": {
+            "questId": { "$ref": "#/$defs/strLeaf" },
+            "statusId": { "$ref": "#/$defs/strLeaf" }
+          }
+        },
+        "calendar.jobInfo": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["jobs"],
+          "properties": {
+            "jobs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["jobId", "unlocked"],
+                "properties": {
+                  "jobId": { "$ref": "#/$defs/strLeaf" },
+                  "unlocked": { "$ref": "#/$defs/boolLeaf" }
+                }
+              }
+            }
+          }
+        },
+        "system.configDetail": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["categoryId", "entryIds"],
+          "properties": {
+            "categoryId": { "$ref": "#/$defs/strLeaf" },
+            "entryIds": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/strLeaf" }
+            }
+          }
+        },
+        "system.loadData": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["slot", "characterId", "level", "month", "day", "playTimeSeconds"],
+          "properties": {
+            "slot": { "$ref": "#/$defs/intLeaf" },
+            "characterId": { "$ref": "#/$defs/strLeaf" },
+            "level": { "$ref": "#/$defs/intLeaf" },
+            "month": { "$ref": "#/$defs/intLeaf" },
+            "day": { "$ref": "#/$defs/intLeaf" },
+            "playTimeSeconds": { "$ref": "#/$defs/intLeaf" }
+          }
+        },
+        "system.saveData": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["characterId", "level", "month", "day", "timeOfDayId", "locationId"],
+          "properties": {
+            "characterId": { "$ref": "#/$defs/strLeaf" },
+            "level": { "$ref": "#/$defs/intLeaf" },
+            "month": { "$ref": "#/$defs/intLeaf" },
+            "day": { "$ref": "#/$defs/intLeaf" },
+            "timeOfDayId": { "$ref": "#/$defs/strLeaf" },
+            "locationId": { "$ref": "#/$defs/strLeaf" }
+          }
+        },
+        "system.returnToTitle": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["defaultConfirm"],
+          "properties": {
+            "defaultConfirm": { "$ref": "#/$defs/boolLeaf" }
+          }
+        }
+      }
+    }
+  }
+}
