@@ -62,15 +62,15 @@ function getLabelSprite(label: KeyHelpLabelId, metrics: KeyHelpMetrics): SpriteD
 export function drawKeyHelpBar(
   batch: SpriteBatch,
   entries: readonly KeyHelpEntry[],
-  options: { rightX?: number; y?: number; alpha?: number } = {},
+  options: { rightX?: number; y?: number; alpha?: number; color?: RgbaTuple } = {},
 ): void {
   if (entries.length === 0) return;
 
   const layoutMeas = getKeyHelpLayout();
   const m = layoutMeas.keyhelp;
-  const white = layoutMeas.colors.white;
+  const baseColor = options.color ?? layoutMeas.colors.white;
   const alpha = options.alpha ?? 1;
-  const tint: RgbaTuple = [white[0], white[1], white[2], white[3] * alpha];
+  const tint: RgbaTuple = [baseColor[0], baseColor[1], baseColor[2], baseColor[3] * alpha];
 
   const items = entries.map((e) => {
     const btn = getButtonSprite(e.button, m);

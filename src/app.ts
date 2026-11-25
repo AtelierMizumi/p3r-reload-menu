@@ -12,6 +12,7 @@ import {
 import { createInput, type Action, type InputSource } from './engine/input';
 import { audio as generatedAudio, fixture, input as generatedInput, menuGraph, meta } from './generated';
 import { createRootScreen } from './screens/root';
+import { createSkillScreen } from './screens/skill';
 
 export interface ScreenModule {
   readonly id: ScreenId;
@@ -19,7 +20,7 @@ export interface ScreenModule {
   setContext?(app: P3RApp): void;
   preload?(subStateId: SubStateId): Promise<void>;
   reset?(): void;
-  onAction?(action: Action, frame: number): void;
+  onAction?(action: Action, frame: number): boolean | void;
   enter(from: MenuState, frame: number): void;
   exit(to: MenuState, frame: number): void;
   render(frame: number): void;
@@ -198,10 +199,11 @@ export function createApp(config: AppConfig): P3RApp {
     const prev = fsm.state();
     // During deterministic timeline seek(), segment entry inputs at seg.start already transitioned fsm via setState().
     const isSegmentEntryTrigger = seekReplayMode && clock.frame === prev.enteredAt;
+    let consumed = false;
     if (!isSegmentEntryTrigger) {
-      screens.get(prev.screenId)?.onAction?.(action, clock.frame);
+      consumed = screens.get(prev.screenId)?.onAction?.(action, clock.frame) === true;
     }
-    if (!seekReplayMode) {
+    if (!seekReplayMode && !consumed) {
       const handled = fsm.dispatch(action);
       const next = fsm.state();
       if (handled && prev.subStateId !== next.subStateId) {
@@ -224,6 +226,7 @@ export function createApp(config: AppConfig): P3RApp {
   });
 
   registerScreen(createRootScreen());
+  registerScreen(createSkillScreen());
   applyRendererSizing();
   updateViewport();
   window.addEventListener('resize', updateViewport);
