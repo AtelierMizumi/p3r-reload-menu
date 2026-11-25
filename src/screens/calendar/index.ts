@@ -726,13 +726,6 @@ export function createCalendarScreen(): CalendarScreenModule {
         camera: cam,
       },
       {
-        id: 'calendar-waterlight',
-        target: null,
-        blendMode: 'normal',
-        scene: waterScene,
-        camera: cam,
-      },
-      {
         id: 'calendar-plg',
         target: null,
         blendMode: 'normal',
@@ -1557,10 +1550,12 @@ export function createCalendarScreen(): CalendarScreenModule {
         };
         const candidate = selectedDay + (stepMap[action] ?? 0);
         if (candidate >= 1 && candidate <= currentDays.length) {
-          prevCursorCol = prevCell.weekdayCol;
-          prevCursorRow = prevCell.row;
+          if (cursorMoveFrame !== frame) {
+            prevCursorCol = prevCell.weekdayCol;
+            prevCursorRow = prevCell.row;
+            cursorMoveFrame = frame;
+          }
           selectedDay = candidate;
-          cursorMoveFrame = frame;
         }
         return true;
       }

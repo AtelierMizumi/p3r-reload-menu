@@ -547,12 +547,12 @@
           "value": "confirm"
         },
         {
-          "frame": 1453,
+          "frame": 1460,
           "type": "anim-onset",
           "value": "persona.list.down"
         },
         {
-          "frame": 1453,
+          "frame": 1460,
           "type": "input",
           "value": "down"
         },
@@ -562,12 +562,12 @@
           "value": "cue.down"
         },
         {
-          "frame": 1506,
+          "frame": 1509,
           "type": "anim-onset",
           "value": "persona.list.down"
         },
         {
-          "frame": 1506,
+          "frame": 1509,
           "type": "input",
           "value": "down"
         },
@@ -577,12 +577,12 @@
           "value": "cue.down"
         },
         {
-          "frame": 1557,
+          "frame": 1561,
           "type": "anim-onset",
           "value": "persona.list.down"
         },
         {
-          "frame": 1557,
+          "frame": 1561,
           "type": "input",
           "value": "down"
         },

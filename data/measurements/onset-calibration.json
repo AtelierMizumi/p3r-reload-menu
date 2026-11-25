@@ -6,6 +6,20 @@
   "maxAllowedDeltaFrames": 1,
   "threshold": 2.2,
   "defaultRoi": null,
+  "eventRois": {
+    "persona.list.down": [60, 140, 560, 500],
+    "persona.status.enter": [0, 0, 500, 160],
+    "persona.status.nextTab": [60, 120, 600, 260],
+    "persona.status.confirm": [40, 200, 480, 400],
+    "stats.partyList.confirm": [40, 70, 540, 580],
+    "stats.characterDetail.exit": [0, 0, 620, 720],
+    "quest.missingPersons.up": [80, 140, 540, 460],
+    "socialLink.enter": [60, 100, 520, 480],
+    "calendar.monthGrid.nextTab": [360, 40, 560, 180],
+    "calendar.monthGrid.down": [180, 220, 360, 120],
+    "system.enter": [400, 0, 600, 180],
+    "system.tutorial.nextTab": [20, 70, 220, 90]
+  },
   "frames": [138, 9184],
   "observedRange": {
     "stillFrameToFrameMaxMae": 0.84252,

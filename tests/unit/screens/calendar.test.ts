@@ -94,7 +94,7 @@ describe('calendar screen FSM and navigation handling', () => {
     expect(screen.onAction?.('nextTab', 6840)).toBe(true);
     expect(screen.getDebugState().month).toBe(3);
 
-    // Navigate to 3/31 and check description updates back to Nothing in particular
+    // Same-frame multi-step navigation (6849: down x3 + right) preserves start-of-frame cursor cell
     expect(screen.onAction?.('down', 6849)).toBe(true);
     expect(screen.onAction?.('down', 6849)).toBe(true);
     expect(screen.onAction?.('down', 6849)).toBe(true);
