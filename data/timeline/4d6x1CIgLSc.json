@@ -1533,6 +1533,16 @@
           "value": "down"
         },
         {
+          "frame": 4626,
+          "type": "anim-onset",
+          "value": "quest.missingPersons.down"
+        },
+        {
+          "frame": 4626,
+          "type": "input",
+          "value": "down"
+        },
+        {
           "frame": 4631,
           "type": "cue",
           "value": "cue.down"
@@ -1550,12 +1560,12 @@
         {
           "frame": 4710,
           "type": "anim-onset",
-          "value": "quest.missingPersons.down"
+          "value": "quest.missingPersons.up"
         },
         {
           "frame": 4710,
           "type": "input",
-          "value": "down"
+          "value": "up"
         },
         {
           "frame": 4715,
@@ -1565,12 +1575,12 @@
         {
           "frame": 4742,
           "type": "anim-onset",
-          "value": "quest.missingPersons.down"
+          "value": "quest.missingPersons.up"
         },
         {
           "frame": 4742,
           "type": "input",
-          "value": "down"
+          "value": "up"
         },
         {
           "frame": 4746,
@@ -1580,12 +1590,12 @@
         {
           "frame": 4772,
           "type": "anim-onset",
-          "value": "quest.missingPersons.down"
+          "value": "quest.missingPersons.up"
         },
         {
           "frame": 4772,
           "type": "input",
-          "value": "down"
+          "value": "up"
         },
         {
           "frame": 4776,
@@ -1595,12 +1605,12 @@
         {
           "frame": 4798,
           "type": "anim-onset",
-          "value": "quest.missingPersons.down"
+          "value": "quest.missingPersons.up"
         },
         {
           "frame": 4798,
           "type": "input",
-          "value": "down"
+          "value": "up"
         },
         {
           "frame": 4802,
