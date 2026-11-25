@@ -1,0 +1,3053 @@
+{
+  "footageId": "4d6x1CIgLSc",
+  "fps": 60,
+  "frameCount": 10034,
+  "segments": [
+    {
+      "start": 0,
+      "end": 138,
+      "screenId": "root",
+      "subStateId": "root.idle",
+      "preMenu": true,
+      "notes": "Pre-menu Classroom 2-F field/messages before Camp Menu wipe",
+      "checkpoints": [],
+      "events": []
+    },
+    {
+      "start": 138,
+      "end": 253,
+      "screenId": "root",
+      "subStateId": "root.idle",
+      "notes": "Root menu entry Suiteki wipe and idle on SKILL",
+      "checkpoints": [
+        200,
+        250
+      ],
+      "events": [
+        {
+          "frame": 138,
+          "type": "anim-onset",
+          "value": "root.enter"
+        },
+        {
+          "frame": 138,
+          "type": "input",
+          "value": "menuOpen"
+        }
+      ]
+    },
+    {
+      "start": 253,
+      "end": 501,
+      "screenId": "skill",
+      "subStateId": "skill.partySelect",
+      "notes": "Skill party list and Makoto skill list focus",
+      "checkpoints": [
+        310,
+        440,
+        498
+      ],
+      "events": [
+        {
+          "frame": 253,
+          "type": "anim-onset",
+          "value": "skill.enter"
+        },
+        {
+          "frame": 253,
+          "type": "cue",
+          "value": "cue.skill.enter"
+        },
+        {
+          "frame": 253,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 370,
+          "type": "anim-onset",
+          "value": "skill.partySelect.confirm"
+        },
+        {
+          "frame": 370,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 443,
+          "type": "anim-onset",
+          "value": "skill.partySelect.cancel"
+        },
+        {
+          "frame": 443,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 448,
+          "type": "cue",
+          "value": "cue.cancel"
+        }
+      ]
+    },
+    {
+      "start": 501,
+      "end": 588,
+      "screenId": "root",
+      "subStateId": "root.idle",
+      "notes": "Return to Root and move cursor down to ITEM",
+      "checkpoints": [
+        550,
+        585
+      ],
+      "events": [
+        {
+          "frame": 501,
+          "type": "anim-onset",
+          "value": "skill.exit"
+        },
+        {
+          "frame": 501,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 503,
+          "type": "cue",
+          "value": "cue.skill.exit"
+        },
+        {
+          "frame": 564,
+          "type": "anim-onset",
+          "value": "root.idle.down"
+        },
+        {
+          "frame": 564,
+          "type": "input",
+          "value": "down"
+        }
+      ]
+    },
+    {
+      "start": 588,
+      "end": 798,
+      "screenId": "item",
+      "subStateId": "item.list",
+      "notes": "Item list Consumable Items and Order Obtained tabs",
+      "checkpoints": [
+        652,
+        705,
+        725,
+        732,
+        743,
+        790
+      ],
+      "events": [
+        {
+          "frame": 588,
+          "type": "anim-onset",
+          "value": "item.enter"
+        },
+        {
+          "frame": 588,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 659,
+          "type": "anim-onset",
+          "value": "item.list.prevTab"
+        },
+        {
+          "frame": 659,
+          "type": "input",
+          "value": "prevTab"
+        },
+        {
+          "frame": 713,
+          "type": "anim-onset",
+          "value": "item.list.down"
+        },
+        {
+          "frame": 713,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 728,
+          "type": "anim-onset",
+          "value": "item.list.down"
+        },
+        {
+          "frame": 728,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 735,
+          "type": "anim-onset",
+          "value": "item.list.down"
+        },
+        {
+          "frame": 735,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 737,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 740,
+          "type": "anim-onset",
+          "value": "item.list.down"
+        },
+        {
+          "frame": 740,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 747,
+          "type": "anim-onset",
+          "value": "item.list.down"
+        },
+        {
+          "frame": 747,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 751,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 752,
+          "type": "anim-onset",
+          "value": "item.list.down"
+        },
+        {
+          "frame": 752,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 758,
+          "type": "anim-onset",
+          "value": "item.list.down"
+        },
+        {
+          "frame": 758,
+          "type": "input",
+          "value": "down"
+        }
+      ]
+    },
+    {
+      "start": 798,
+      "end": 858,
+      "screenId": "root",
+      "subStateId": "root.idle",
+      "notes": "Return to Root and move cursor down to EQUIP",
+      "checkpoints": [
+        833,
+        855
+      ],
+      "events": [
+        {
+          "frame": 798,
+          "type": "anim-onset",
+          "value": "item.exit"
+        },
+        {
+          "frame": 798,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 842,
+          "type": "anim-onset",
+          "value": "root.idle.down"
+        },
+        {
+          "frame": 842,
+          "type": "input",
+          "value": "down"
+        }
+      ]
+    },
+    {
+      "start": 858,
+      "end": 943,
+      "screenId": "equip",
+      "subStateId": "equip.partyList",
+      "notes": "Equip party list on Makoto",
+      "checkpoints": [
+        933
+      ],
+      "events": [
+        {
+          "frame": 858,
+          "type": "anim-onset",
+          "value": "equip.enter"
+        },
+        {
+          "frame": 858,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 860,
+          "type": "cue",
+          "value": "cue.equip.enter"
+        }
+      ]
+    },
+    {
+      "start": 943,
+      "end": 987,
+      "screenId": "equip",
+      "subStateId": "equip.slotSelect",
+      "notes": "Equip slot select on Makoto Weapon",
+      "checkpoints": [
+        984
+      ],
+      "events": [
+        {
+          "frame": 943,
+          "type": "anim-onset",
+          "value": "equip.slotSelect.enter"
+        },
+        {
+          "frame": 943,
+          "type": "cue",
+          "value": "cue.equip.slotSelect.enter"
+        },
+        {
+          "frame": 943,
+          "type": "input",
+          "value": "confirm"
+        }
+      ]
+    },
+    {
+      "start": 987,
+      "end": 1191,
+      "screenId": "equip",
+      "subStateId": "equip.itemList",
+      "notes": "Equip weapon list comparing and equipping Onimaru Kunitsuna then Outenta Mitsuyo",
+      "checkpoints": [
+        1027,
+        1061,
+        1105,
+        1120,
+        1172
+      ],
+      "events": [
+        {
+          "frame": 987,
+          "type": "anim-onset",
+          "value": "equip.itemList.enter"
+        },
+        {
+          "frame": 987,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 990,
+          "type": "cue",
+          "value": "cue.equip.itemList.enter"
+        },
+        {
+          "frame": 1049,
+          "type": "anim-onset",
+          "value": "equip.itemList.down"
+        },
+        {
+          "frame": 1049,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 1053,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 1073,
+          "type": "anim-onset",
+          "value": "equip.itemList.confirm"
+        },
+        {
+          "frame": 1073,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 1108,
+          "type": "cue",
+          "value": "cue.up"
+        },
+        {
+          "frame": 1110,
+          "type": "anim-onset",
+          "value": "equip.itemList.up"
+        },
+        {
+          "frame": 1110,
+          "type": "input",
+          "value": "up"
+        },
+        {
+          "frame": 1133,
+          "type": "anim-onset",
+          "value": "equip.itemList.confirm"
+        },
+        {
+          "frame": 1133,
+          "type": "input",
+          "value": "confirm"
+        }
+      ]
+    },
+    {
+      "start": 1191,
+      "end": 1233,
+      "screenId": "equip",
+      "subStateId": "equip.slotSelect",
+      "notes": "Return from equip item list to slot select",
+      "checkpoints": [
+        1197,
+        1218
+      ],
+      "events": [
+        {
+          "frame": 1191,
+          "type": "anim-onset",
+          "value": "equip.itemList.exit"
+        },
+        {
+          "frame": 1191,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 1196,
+          "type": "cue",
+          "value": "cue.equip.itemList.exit"
+        },
+        {
+          "frame": 1206,
+          "type": "anim-onset",
+          "value": "equip.slotSelect.cancel"
+        },
+        {
+          "frame": 1206,
+          "type": "cue",
+          "value": "cue.cancel"
+        },
+        {
+          "frame": 1206,
+          "type": "input",
+          "value": "cancel"
+        }
+      ]
+    },
+    {
+      "start": 1233,
+      "end": 1303,
+      "screenId": "equip",
+      "subStateId": "equip.partyList",
+      "notes": "Return from slot select to equip party list",
+      "checkpoints": [
+        1282
+      ],
+      "events": [
+        {
+          "frame": 1233,
+          "type": "anim-onset",
+          "value": "equip.slotSelect.exit"
+        },
+        {
+          "frame": 1233,
+          "type": "input",
+          "value": "cancel"
+        }
+      ]
+    },
+    {
+      "start": 1303,
+      "end": 1377,
+      "screenId": "root",
+      "subStateId": "root.idle",
+      "notes": "Return to Root and move cursor down to PERSONA",
+      "checkpoints": [
+        1330,
+        1350
+      ],
+      "events": [
+        {
+          "frame": 1303,
+          "type": "anim-onset",
+          "value": "equip.exit"
+        },
+        {
+          "frame": 1303,
+          "type": "cue",
+          "value": "cue.equip.exit"
+        },
+        {
+          "frame": 1303,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 1341,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 1343,
+          "type": "anim-onset",
+          "value": "root.idle.down"
+        },
+        {
+          "frame": 1343,
+          "type": "input",
+          "value": "down"
+        }
+      ]
+    },
+    {
+      "start": 1377,
+      "end": 1612,
+      "screenId": "persona",
+      "subStateId": "persona.list",
+      "notes": "Persona stock list browsing Seiryu, Black Frost, Shiisaa, Baphomet",
+      "checkpoints": [
+        1548
+      ],
+      "events": [
+        {
+          "frame": 1377,
+          "type": "anim-onset",
+          "value": "persona.enter"
+        },
+        {
+          "frame": 1377,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 1378,
+          "type": "cue",
+          "value": "cue.persona.enter"
+        },
+        {
+          "frame": 1451,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 1453,
+          "type": "anim-onset",
+          "value": "persona.list.down"
+        },
+        {
+          "frame": 1453,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 1506,
+          "type": "anim-onset",
+          "value": "persona.list.down"
+        },
+        {
+          "frame": 1506,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 1506,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 1557,
+          "type": "anim-onset",
+          "value": "persona.list.down"
+        },
+        {
+          "frame": 1557,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 1561,
+          "type": "cue",
+          "value": "cue.down"
+        }
+      ]
+    },
+    {
+      "start": 1612,
+      "end": 1883,
+      "screenId": "persona",
+      "subStateId": "persona.status",
+      "notes": "Persona status browsing Baphomet, Sati, Lamia and equipping Lamia",
+      "checkpoints": [
+        1670,
+        1712,
+        1754,
+        1780,
+        1807,
+        1841,
+        1864
+      ],
+      "events": [
+        {
+          "frame": 1612,
+          "type": "anim-onset",
+          "value": "persona.status.enter"
+        },
+        {
+          "frame": 1612,
+          "type": "input",
+          "value": "detail"
+        },
+        {
+          "frame": 1616,
+          "type": "cue",
+          "value": "cue.persona.status.enter"
+        },
+        {
+          "frame": 1675,
+          "type": "anim-onset",
+          "value": "persona.status.nextTab"
+        },
+        {
+          "frame": 1675,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 1733,
+          "type": "anim-onset",
+          "value": "persona.status.nextTab"
+        },
+        {
+          "frame": 1733,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 1736,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 1785,
+          "type": "anim-onset",
+          "value": "persona.status.nextTab"
+        },
+        {
+          "frame": 1785,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 1822,
+          "type": "cue",
+          "value": "cue.confirm"
+        },
+        {
+          "frame": 1823,
+          "type": "anim-onset",
+          "value": "persona.status.confirm"
+        },
+        {
+          "frame": 1823,
+          "type": "input",
+          "value": "confirm"
+        }
+      ]
+    },
+    {
+      "start": 1883,
+      "end": 1958,
+      "screenId": "persona",
+      "subStateId": "persona.list",
+      "notes": "Return to Persona stock list with Lamia equipped",
+      "checkpoints": [
+        1923,
+        1955
+      ],
+      "events": [
+        {
+          "frame": 1883,
+          "type": "anim-onset",
+          "value": "persona.status.exit"
+        },
+        {
+          "frame": 1883,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 1887,
+          "type": "cue",
+          "value": "cue.persona.status.exit"
+        }
+      ]
+    },
+    {
+      "start": 1958,
+      "end": 2049,
+      "screenId": "root",
+      "subStateId": "root.idle",
+      "notes": "Return to Root and move cursor down to STATS",
+      "checkpoints": [
+        2000,
+        2046
+      ],
+      "events": [
+        {
+          "frame": 1958,
+          "type": "anim-onset",
+          "value": "persona.exit"
+        },
+        {
+          "frame": 1958,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 1960,
+          "type": "cue",
+          "value": "cue.persona.exit"
+        },
+        {
+          "frame": 2006,
+          "type": "anim-onset",
+          "value": "root.idle.down"
+        },
+        {
+          "frame": 2006,
+          "type": "input",
+          "value": "down"
+        }
+      ]
+    },
+    {
+      "start": 2049,
+      "end": 2441,
+      "screenId": "stats",
+      "subStateId": "stats.partyList",
+      "notes": "Stats party list browsing all 10 members",
+      "checkpoints": [
+        2090,
+        2137,
+        2152,
+        2168,
+        2179,
+        2200,
+        2216,
+        2240,
+        2256,
+        2265,
+        2273,
+        2290,
+        2313,
+        2321,
+        2359,
+        2402
+      ],
+      "events": [
+        {
+          "frame": 2049,
+          "type": "anim-onset",
+          "value": "stats.enter"
+        },
+        {
+          "frame": 2049,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 2050,
+          "type": "cue",
+          "value": "cue.stats.enter"
+        },
+        {
+          "frame": 2125,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 2127,
+          "type": "anim-onset",
+          "value": "stats.partyList.down"
+        },
+        {
+          "frame": 2127,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 2158,
+          "type": "anim-onset",
+          "value": "stats.partyList.down"
+        },
+        {
+          "frame": 2158,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 2180,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 2182,
+          "type": "anim-onset",
+          "value": "stats.partyList.down"
+        },
+        {
+          "frame": 2182,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 2206,
+          "type": "anim-onset",
+          "value": "stats.partyList.down"
+        },
+        {
+          "frame": 2206,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 2207,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 2231,
+          "type": "anim-onset",
+          "value": "stats.partyList.down"
+        },
+        {
+          "frame": 2231,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 2235,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 2253,
+          "type": "anim-onset",
+          "value": "stats.partyList.down"
+        },
+        {
+          "frame": 2253,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 2278,
+          "type": "anim-onset",
+          "value": "stats.partyList.down"
+        },
+        {
+          "frame": 2278,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 2302,
+          "type": "anim-onset",
+          "value": "stats.partyList.down"
+        },
+        {
+          "frame": 2302,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 2303,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 2330,
+          "type": "anim-onset",
+          "value": "stats.partyList.down"
+        },
+        {
+          "frame": 2330,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 2330,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 2367,
+          "type": "anim-onset",
+          "value": "stats.partyList.down"
+        },
+        {
+          "frame": 2367,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 2372,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 2413,
+          "type": "cue",
+          "value": "cue.up"
+        },
+        {
+          "frame": 2415,
+          "type": "anim-onset",
+          "value": "stats.partyList.up"
+        },
+        {
+          "frame": 2415,
+          "type": "input",
+          "value": "up"
+        }
+      ]
+    },
+    {
+      "start": 2441,
+      "end": 3259,
+      "screenId": "stats",
+      "subStateId": "stats.characterDetail",
+      "notes": "Character detail browsing all 10 party members via R",
+      "checkpoints": [
+        2471,
+        2489,
+        2615,
+        2725,
+        2770,
+        2844,
+        2870,
+        2896,
+        2932,
+        2990,
+        3048,
+        3069,
+        3106,
+        3120,
+        3178,
+        3198,
+        3244,
+        3256
+      ],
+      "events": [
+        {
+          "frame": 2441,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.enter"
+        },
+        {
+          "frame": 2441,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 2550,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 2552,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.nextTab"
+        },
+        {
+          "frame": 2552,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 2651,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.nextTab"
+        },
+        {
+          "frame": 2651,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 2656,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 2729,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 2731,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.nextTab"
+        },
+        {
+          "frame": 2731,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 2812,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 2813,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.nextTab"
+        },
+        {
+          "frame": 2813,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 2883,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.nextTab"
+        },
+        {
+          "frame": 2883,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 2888,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 2952,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.nextTab"
+        },
+        {
+          "frame": 2952,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 3018,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.nextTab"
+        },
+        {
+          "frame": 3018,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 3018,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 3077,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.nextTab"
+        },
+        {
+          "frame": 3077,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 3082,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 3148,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.nextTab"
+        },
+        {
+          "frame": 3148,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 3153,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 3213,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.nextTab"
+        },
+        {
+          "frame": 3213,
+          "type": "input",
+          "value": "nextTab"
+        }
+      ]
+    },
+    {
+      "start": 3259,
+      "end": 3567,
+      "screenId": "stats",
+      "subStateId": "stats.theurgy",
+      "notes": "Theurgy tab browsing party members",
+      "checkpoints": [
+        3308,
+        3349,
+        3391,
+        3430,
+        3453,
+        3478,
+        3504,
+        3525,
+        3550,
+        3561
+      ],
+      "events": [
+        {
+          "frame": 3259,
+          "type": "anim-onset",
+          "value": "stats.theurgy.enter"
+        },
+        {
+          "frame": 3259,
+          "type": "input",
+          "value": "prevSubTab"
+        },
+        {
+          "frame": 3416,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 3417,
+          "type": "anim-onset",
+          "value": "stats.theurgy.nextTab"
+        },
+        {
+          "frame": 3417,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 3467,
+          "type": "anim-onset",
+          "value": "stats.theurgy.nextTab"
+        },
+        {
+          "frame": 3467,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 3471,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 3512,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 3513,
+          "type": "anim-onset",
+          "value": "stats.theurgy.nextTab"
+        },
+        {
+          "frame": 3513,
+          "type": "input",
+          "value": "nextTab"
+        }
+      ]
+    },
+    {
+      "start": 3567,
+      "end": 3623,
+      "screenId": "stats",
+      "subStateId": "stats.characterDetail",
+      "notes": "Return to character detail on Akihiko",
+      "checkpoints": [
+        3612
+      ],
+      "events": [
+        {
+          "frame": 3567,
+          "type": "anim-onset",
+          "value": "stats.theurgy.exit"
+        },
+        {
+          "frame": 3567,
+          "type": "cue",
+          "value": "cue.stats.theurgy.exit"
+        },
+        {
+          "frame": 3567,
+          "type": "input",
+          "value": "nextSubTab"
+        }
+      ]
+    },
+    {
+      "start": 3623,
+      "end": 3808,
+      "screenId": "stats",
+      "subStateId": "stats.personaDetail",
+      "notes": "Party Persona detail browsing Polydeuces, Penthesilea, Palladion, Nemesis",
+      "checkpoints": [
+        3685,
+        3715,
+        3747,
+        3790,
+        3805
+      ],
+      "events": [
+        {
+          "frame": 3623,
+          "type": "anim-onset",
+          "value": "stats.personaDetail.enter"
+        },
+        {
+          "frame": 3623,
+          "type": "input",
+          "value": "nextSubTab"
+        },
+        {
+          "frame": 3626,
+          "type": "cue",
+          "value": "cue.stats.personaDetail.enter"
+        },
+        {
+          "frame": 3690,
+          "type": "anim-onset",
+          "value": "stats.personaDetail.nextTab"
+        },
+        {
+          "frame": 3690,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 3691,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 3728,
+          "type": "anim-onset",
+          "value": "stats.personaDetail.nextTab"
+        },
+        {
+          "frame": 3728,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 3779,
+          "type": "anim-onset",
+          "value": "stats.personaDetail.nextTab"
+        },
+        {
+          "frame": 3779,
+          "type": "input",
+          "value": "nextTab"
+        }
+      ]
+    },
+    {
+      "start": 3808,
+      "end": 3977,
+      "screenId": "stats",
+      "subStateId": "stats.characterDetail",
+      "notes": "Return to character detail and switch to Makoto",
+      "checkpoints": [
+        3841,
+        3914,
+        3922,
+        3939,
+        3949
+      ],
+      "events": [
+        {
+          "frame": 3808,
+          "type": "anim-onset",
+          "value": "stats.personaDetail.exit"
+        },
+        {
+          "frame": 3808,
+          "type": "input",
+          "value": "prevSubTab"
+        },
+        {
+          "frame": 3863,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.prevTab"
+        },
+        {
+          "frame": 3863,
+          "type": "input",
+          "value": "prevTab"
+        },
+        {
+          "frame": 3917,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.prevTab"
+        },
+        {
+          "frame": 3917,
+          "type": "input",
+          "value": "prevTab"
+        }
+      ]
+    },
+    {
+      "start": 3977,
+      "end": 4145,
+      "screenId": "stats",
+      "subStateId": "stats.socialStats",
+      "notes": "Protagonist Social Stats overlay",
+      "checkpoints": [
+        4010,
+        4141
+      ],
+      "events": [
+        {
+          "frame": 3977,
+          "type": "anim-onset",
+          "value": "stats.socialStats.enter"
+        },
+        {
+          "frame": 3977,
+          "type": "input",
+          "value": "bgToggle"
+        }
+      ]
+    },
+    {
+      "start": 4145,
+      "end": 4220,
+      "screenId": "stats",
+      "subStateId": "stats.characterDetail",
+      "notes": "Return to character detail on Makoto",
+      "checkpoints": [
+        4183
+      ],
+      "events": [
+        {
+          "frame": 4145,
+          "type": "anim-onset",
+          "value": "stats.socialStats.exit"
+        },
+        {
+          "frame": 4145,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 4150,
+          "type": "cue",
+          "value": "cue.stats.socialStats.exit"
+        },
+        {
+          "frame": 4199,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.cancel"
+        },
+        {
+          "frame": 4199,
+          "type": "input",
+          "value": "cancel"
+        }
+      ]
+    },
+    {
+      "start": 4220,
+      "end": 4286,
+      "screenId": "stats",
+      "subStateId": "stats.partyList",
+      "notes": "Return to Stats party list",
+      "checkpoints": [
+        4226,
+        4283
+      ],
+      "events": [
+        {
+          "frame": 4220,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.exit"
+        },
+        {
+          "frame": 4220,
+          "type": "cue",
+          "value": "cue.stats.characterDetail.exit"
+        },
+        {
+          "frame": 4220,
+          "type": "input",
+          "value": "cancel"
+        }
+      ]
+    },
+    {
+      "start": 4286,
+      "end": 4359,
+      "screenId": "root",
+      "subStateId": "root.idle",
+      "notes": "Return to Root and move cursor down to QUEST",
+      "checkpoints": [
+        4325,
+        4356
+      ],
+      "events": [
+        {
+          "frame": 4286,
+          "type": "anim-onset",
+          "value": "stats.exit"
+        },
+        {
+          "frame": 4286,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 4328,
+          "type": "anim-onset",
+          "value": "root.idle.down"
+        },
+        {
+          "frame": 4328,
+          "type": "input",
+          "value": "down"
+        }
+      ]
+    },
+    {
+      "start": 4359,
+      "end": 4513,
+      "screenId": "quest",
+      "subStateId": "quest.requests",
+      "notes": "Quest Requests tab",
+      "checkpoints": [
+        4405
+      ],
+      "events": [
+        {
+          "frame": 4359,
+          "type": "anim-onset",
+          "value": "quest.enter"
+        },
+        {
+          "frame": 4359,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 4361,
+          "type": "cue",
+          "value": "cue.quest.enter"
+        }
+      ]
+    },
+    {
+      "start": 4513,
+      "end": 4846,
+      "screenId": "quest",
+      "subStateId": "quest.missingPersons",
+      "notes": "Quest Missing Persons tab browsing entries",
+      "checkpoints": [
+        4600,
+        4617,
+        4705,
+        4730,
+        4765,
+        4795,
+        4810
+      ],
+      "events": [
+        {
+          "frame": 4513,
+          "type": "anim-onset",
+          "value": "quest.missingPersons.enter"
+        },
+        {
+          "frame": 4513,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 4516,
+          "type": "cue",
+          "value": "cue.quest.missingPersons.enter"
+        },
+        {
+          "frame": 4607,
+          "type": "anim-onset",
+          "value": "quest.missingPersons.down"
+        },
+        {
+          "frame": 4607,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 4611,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 4620,
+          "type": "anim-onset",
+          "value": "quest.missingPersons.down"
+        },
+        {
+          "frame": 4620,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 4625,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 4633,
+          "type": "anim-onset",
+          "value": "quest.missingPersons.down"
+        },
+        {
+          "frame": 4633,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 4708,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 4710,
+          "type": "anim-onset",
+          "value": "quest.missingPersons.down"
+        },
+        {
+          "frame": 4710,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 4742,
+          "type": "anim-onset",
+          "value": "quest.missingPersons.down"
+        },
+        {
+          "frame": 4742,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 4746,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 4772,
+          "type": "anim-onset",
+          "value": "quest.missingPersons.down"
+        },
+        {
+          "frame": 4772,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 4776,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 4798,
+          "type": "anim-onset",
+          "value": "quest.missingPersons.down"
+        },
+        {
+          "frame": 4798,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 4802,
+          "type": "cue",
+          "value": "cue.down"
+        }
+      ]
+    },
+    {
+      "start": 4846,
+      "end": 4986,
+      "screenId": "quest",
+      "subStateId": "quest.requests",
+      "notes": "Return to Quest Requests tab",
+      "checkpoints": [
+        4975
+      ],
+      "events": [
+        {
+          "frame": 4846,
+          "type": "anim-onset",
+          "value": "quest.requests.enter"
+        },
+        {
+          "frame": 4846,
+          "type": "input",
+          "value": "prevTab"
+        }
+      ]
+    },
+    {
+      "start": 4986,
+      "end": 5080,
+      "screenId": "root",
+      "subStateId": "root.idle",
+      "notes": "Return to Root and move cursor down to SOCIAL LINK",
+      "checkpoints": [
+        5025,
+        5050
+      ],
+      "events": [
+        {
+          "frame": 4986,
+          "type": "anim-onset",
+          "value": "quest.exit"
+        },
+        {
+          "frame": 4986,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 5030,
+          "type": "anim-onset",
+          "value": "root.idle.down"
+        },
+        {
+          "frame": 5030,
+          "type": "input",
+          "value": "down"
+        }
+      ]
+    },
+    {
+      "start": 5080,
+      "end": 5190,
+      "screenId": "socialLink",
+      "subStateId": "socialLink.list",
+      "notes": "Social Link list on Fool",
+      "checkpoints": [
+        5185
+      ],
+      "events": [
+        {
+          "frame": 5080,
+          "type": "anim-onset",
+          "value": "socialLink.enter"
+        },
+        {
+          "frame": 5080,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 5082,
+          "type": "cue",
+          "value": "cue.socialLink.enter"
+        }
+      ]
+    },
+    {
+      "start": 5190,
+      "end": 6512,
+      "screenId": "socialLink",
+      "subStateId": "socialLink.detail",
+      "notes": "Social Link detail browsing SEES members and Arcana links via R",
+      "checkpoints": [
+        5310,
+        5379,
+        5440,
+        5515,
+        5553,
+        5645,
+        5655,
+        5712,
+        5755,
+        5825,
+        5900,
+        5970,
+        6010,
+        6075,
+        6143,
+        6172,
+        6180,
+        6240,
+        6290,
+        6345,
+        6390,
+        6445,
+        6495,
+        6505
+      ],
+      "events": [
+        {
+          "frame": 5190,
+          "type": "anim-onset",
+          "value": "socialLink.detail.enter"
+        },
+        {
+          "frame": 5190,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 5195,
+          "type": "cue",
+          "value": "cue.socialLink.detail.enter"
+        },
+        {
+          "frame": 5348,
+          "type": "anim-onset",
+          "value": "socialLink.detail.down"
+        },
+        {
+          "frame": 5348,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 5353,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 5384,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5384,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5448,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5448,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5450,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 5518,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5518,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 5518,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5590,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5590,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5651,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5651,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5656,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 5689,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5689,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5694,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 5716,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5716,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5793,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5793,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 5793,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5855,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5855,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5920,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5920,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 5977,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 5977,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 6036,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 6036,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 6040,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 6091,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 6091,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 6095,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 6146,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 6146,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 6200,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 6200,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 6253,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 6253,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 6302,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 6304,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 6304,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 6353,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 6353,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 6357,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 6406,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 6406,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 6460,
+          "type": "anim-onset",
+          "value": "socialLink.detail.nextTab"
+        },
+        {
+          "frame": 6460,
+          "type": "input",
+          "value": "nextTab"
+        }
+      ]
+    },
+    {
+      "start": 6512,
+      "end": 6565,
+      "screenId": "socialLink",
+      "subStateId": "socialLink.list",
+      "notes": "Return to Social Link list",
+      "checkpoints": [
+        6562
+      ],
+      "events": [
+        {
+          "frame": 6512,
+          "type": "anim-onset",
+          "value": "socialLink.detail.exit"
+        },
+        {
+          "frame": 6512,
+          "type": "input",
+          "value": "cancel"
+        }
+      ]
+    },
+    {
+      "start": 6565,
+      "end": 6661,
+      "screenId": "root",
+      "subStateId": "root.idle",
+      "notes": "Return to Root and move cursor down to CALENDAR",
+      "checkpoints": [
+        6620,
+        6654
+      ],
+      "events": [
+        {
+          "frame": 6565,
+          "type": "anim-onset",
+          "value": "socialLink.exit"
+        },
+        {
+          "frame": 6565,
+          "type": "cue",
+          "value": "cue.socialLink.exit"
+        },
+        {
+          "frame": 6565,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 6627,
+          "type": "anim-onset",
+          "value": "root.idle.down"
+        },
+        {
+          "frame": 6627,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 6632,
+          "type": "cue",
+          "value": "cue.down"
+        }
+      ]
+    },
+    {
+      "start": 6661,
+      "end": 7007,
+      "screenId": "calendar",
+      "subStateId": "calendar.monthGrid",
+      "notes": "Calendar month 9/2009 grid browsing dates",
+      "checkpoints": [
+        6730,
+        6771,
+        6785,
+        6800,
+        6815,
+        6830,
+        6845,
+        7004
+      ],
+      "events": [
+        {
+          "frame": 6661,
+          "type": "anim-onset",
+          "value": "calendar.enter"
+        },
+        {
+          "frame": 6661,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 6663,
+          "type": "cue",
+          "value": "cue.calendar.enter"
+        },
+        {
+          "frame": 6759,
+          "type": "anim-onset",
+          "value": "calendar.monthGrid.right"
+        },
+        {
+          "frame": 6759,
+          "type": "input",
+          "value": "right"
+        },
+        {
+          "frame": 6774,
+          "type": "anim-onset",
+          "value": "calendar.monthGrid.right"
+        },
+        {
+          "frame": 6774,
+          "type": "input",
+          "value": "right"
+        },
+        {
+          "frame": 6788,
+          "type": "anim-onset",
+          "value": "calendar.monthGrid.right"
+        },
+        {
+          "frame": 6788,
+          "type": "input",
+          "value": "right"
+        },
+        {
+          "frame": 6803,
+          "type": "anim-onset",
+          "value": "calendar.monthGrid.down"
+        },
+        {
+          "frame": 6803,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 6818,
+          "type": "anim-onset",
+          "value": "calendar.monthGrid.down"
+        },
+        {
+          "frame": 6818,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 6833,
+          "type": "anim-onset",
+          "value": "calendar.monthGrid.down"
+        },
+        {
+          "frame": 6833,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 6837,
+          "type": "cue",
+          "value": "cue.down"
+        }
+      ]
+    },
+    {
+      "start": 7007,
+      "end": 7063,
+      "screenId": "root",
+      "subStateId": "root.idle",
+      "notes": "Return to Root and move cursor down to SYSTEM",
+      "checkpoints": [
+        7030,
+        7060
+      ],
+      "events": [
+        {
+          "frame": 7007,
+          "type": "anim-onset",
+          "value": "calendar.exit"
+        },
+        {
+          "frame": 7007,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 7008,
+          "type": "cue",
+          "value": "cue.calendar.exit"
+        },
+        {
+          "frame": 7044,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 7046,
+          "type": "anim-onset",
+          "value": "root.idle.down"
+        },
+        {
+          "frame": 7046,
+          "type": "input",
+          "value": "down"
+        }
+      ]
+    },
+    {
+      "start": 7063,
+      "end": 7459,
+      "screenId": "system",
+      "subStateId": "system.top",
+      "notes": "System top menu on TUTORIAL",
+      "checkpoints": [
+        7100,
+        7195,
+        7335,
+        7350,
+        7399,
+        7415,
+        7435,
+        7444,
+        7456
+      ],
+      "events": [
+        {
+          "frame": 7063,
+          "type": "anim-onset",
+          "value": "system.enter"
+        },
+        {
+          "frame": 7063,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 7065,
+          "type": "cue",
+          "value": "cue.system.enter"
+        }
+      ]
+    },
+    {
+      "start": 7459,
+      "end": 7771,
+      "screenId": "system",
+      "subStateId": "system.tutorial",
+      "notes": "Tutorial screen browsing tabs and entries",
+      "checkpoints": [
+        7525,
+        7610,
+        7625,
+        7650,
+        7670,
+        7768
+      ],
+      "events": [
+        {
+          "frame": 7459,
+          "type": "anim-onset",
+          "value": "system.tutorial.enter"
+        },
+        {
+          "frame": 7459,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 7462,
+          "type": "cue",
+          "value": "cue.system.tutorial.enter"
+        },
+        {
+          "frame": 7573,
+          "type": "anim-onset",
+          "value": "system.tutorial.down"
+        },
+        {
+          "frame": 7573,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 7613,
+          "type": "anim-onset",
+          "value": "system.tutorial.down"
+        },
+        {
+          "frame": 7613,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 7634,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 7636,
+          "type": "anim-onset",
+          "value": "system.tutorial.down"
+        },
+        {
+          "frame": 7636,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 7656,
+          "type": "anim-onset",
+          "value": "system.tutorial.down"
+        },
+        {
+          "frame": 7656,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 7684,
+          "type": "anim-onset",
+          "value": "system.tutorial.nextTab"
+        },
+        {
+          "frame": 7684,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 7689,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 7700,
+          "type": "anim-onset",
+          "value": "system.tutorial.nextTab"
+        },
+        {
+          "frame": 7700,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 7703,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 7713,
+          "type": "anim-onset",
+          "value": "system.tutorial.nextTab"
+        },
+        {
+          "frame": 7713,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 7717,
+          "type": "cue",
+          "value": "cue.nextTab"
+        },
+        {
+          "frame": 7725,
+          "type": "anim-onset",
+          "value": "system.tutorial.nextTab"
+        },
+        {
+          "frame": 7725,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 7735,
+          "type": "anim-onset",
+          "value": "system.tutorial.down"
+        },
+        {
+          "frame": 7735,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 7744,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 7745,
+          "type": "anim-onset",
+          "value": "system.tutorial.down"
+        },
+        {
+          "frame": 7745,
+          "type": "input",
+          "value": "down"
+        }
+      ]
+    },
+    {
+      "start": 7771,
+      "end": 7848,
+      "screenId": "system",
+      "subStateId": "system.top",
+      "notes": "Return to System top and move down to CONFIG",
+      "checkpoints": [
+        7789,
+        7841
+      ],
+      "events": [
+        {
+          "frame": 7771,
+          "type": "anim-onset",
+          "value": "system.tutorial.exit"
+        },
+        {
+          "frame": 7771,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 7772,
+          "type": "cue",
+          "value": "cue.system.tutorial.exit"
+        },
+        {
+          "frame": 7803,
+          "type": "anim-onset",
+          "value": "system.top.down"
+        },
+        {
+          "frame": 7803,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 7808,
+          "type": "cue",
+          "value": "cue.down"
+        }
+      ]
+    },
+    {
+      "start": 7848,
+      "end": 8048,
+      "screenId": "system",
+      "subStateId": "system.config",
+      "notes": "System Config category list",
+      "checkpoints": [
+        8045
+      ],
+      "events": [
+        {
+          "frame": 7848,
+          "type": "anim-onset",
+          "value": "system.config.enter"
+        },
+        {
+          "frame": 7848,
+          "type": "input",
+          "value": "confirm"
+        }
+      ]
+    },
+    {
+      "start": 8048,
+      "end": 8117,
+      "screenId": "system",
+      "subStateId": "system.top",
+      "notes": "Return to System top and move down to DICTIONARY",
+      "checkpoints": [
+        8083,
+        8105
+      ],
+      "events": [
+        {
+          "frame": 8048,
+          "type": "anim-onset",
+          "value": "system.config.exit"
+        },
+        {
+          "frame": 8048,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 8049,
+          "type": "cue",
+          "value": "cue.system.config.exit"
+        },
+        {
+          "frame": 8088,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 8090,
+          "type": "anim-onset",
+          "value": "system.top.down"
+        },
+        {
+          "frame": 8090,
+          "type": "input",
+          "value": "down"
+        }
+      ]
+    },
+    {
+      "start": 8117,
+      "end": 8291,
+      "screenId": "system",
+      "subStateId": "system.dictionary",
+      "notes": "Dictionary term list browsing entries",
+      "checkpoints": [
+        8200,
+        8210,
+        8232,
+        8250,
+        8283
+      ],
+      "events": [
+        {
+          "frame": 8117,
+          "type": "anim-onset",
+          "value": "system.dictionary.enter"
+        },
+        {
+          "frame": 8117,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 8118,
+          "type": "cue",
+          "value": "cue.system.dictionary.enter"
+        },
+        {
+          "frame": 8203,
+          "type": "anim-onset",
+          "value": "system.dictionary.down"
+        },
+        {
+          "frame": 8203,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8217,
+          "type": "anim-onset",
+          "value": "system.dictionary.down"
+        },
+        {
+          "frame": 8217,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8223,
+          "type": "anim-onset",
+          "value": "system.dictionary.down"
+        },
+        {
+          "frame": 8223,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8225,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 8228,
+          "type": "anim-onset",
+          "value": "system.dictionary.down"
+        },
+        {
+          "frame": 8228,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8235,
+          "type": "anim-onset",
+          "value": "system.dictionary.down"
+        },
+        {
+          "frame": 8235,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8239,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 8240,
+          "type": "anim-onset",
+          "value": "system.dictionary.down"
+        },
+        {
+          "frame": 8240,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8246,
+          "type": "anim-onset",
+          "value": "system.dictionary.down"
+        },
+        {
+          "frame": 8246,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8253,
+          "type": "anim-onset",
+          "value": "system.dictionary.down"
+        },
+        {
+          "frame": 8253,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 8253,
+          "type": "input",
+          "value": "down"
+        }
+      ]
+    },
+    {
+      "start": 8291,
+      "end": 8439,
+      "screenId": "system",
+      "subStateId": "system.top",
+      "notes": "Return to System top and move down to REWIND",
+      "checkpoints": [
+        8325,
+        8361,
+        8410,
+        8430
+      ],
+      "events": [
+        {
+          "frame": 8291,
+          "type": "anim-onset",
+          "value": "system.dictionary.exit"
+        },
+        {
+          "frame": 8291,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 8295,
+          "type": "cue",
+          "value": "cue.system.dictionary.exit"
+        },
+        {
+          "frame": 8334,
+          "type": "anim-onset",
+          "value": "system.top.down"
+        },
+        {
+          "frame": 8334,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8335,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 8393,
+          "type": "anim-onset",
+          "value": "system.top.down"
+        },
+        {
+          "frame": 8393,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8397,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 8413,
+          "type": "anim-onset",
+          "value": "system.top.down"
+        },
+        {
+          "frame": 8413,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8418,
+          "type": "cue",
+          "value": "cue.down"
+        }
+      ]
+    },
+    {
+      "start": 8439,
+      "end": 8620,
+      "screenId": "system",
+      "subStateId": "system.rewind",
+      "notes": "Rewind autosave slot list browsing entries",
+      "checkpoints": [
+        8452,
+        8509,
+        8523,
+        8536,
+        8550,
+        8579,
+        8610
+      ],
+      "events": [
+        {
+          "frame": 8439,
+          "type": "anim-onset",
+          "value": "system.rewind.enter"
+        },
+        {
+          "frame": 8439,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 8512,
+          "type": "anim-onset",
+          "value": "system.rewind.down"
+        },
+        {
+          "frame": 8512,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8514,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 8526,
+          "type": "anim-onset",
+          "value": "system.rewind.down"
+        },
+        {
+          "frame": 8526,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8527,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 8539,
+          "type": "anim-onset",
+          "value": "system.rewind.down"
+        },
+        {
+          "frame": 8539,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8544,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 8553,
+          "type": "anim-onset",
+          "value": "system.rewind.down"
+        },
+        {
+          "frame": 8553,
+          "type": "input",
+          "value": "down"
+        },
+        {
+          "frame": 8555,
+          "type": "cue",
+          "value": "cue.down"
+        },
+        {
+          "frame": 8587,
+          "type": "anim-onset",
+          "value": "system.rewind.up"
+        },
+        {
+          "frame": 8587,
+          "type": "input",
+          "value": "up"
+        },
+        {
+          "frame": 8591,
+          "type": "cue",
+          "value": "cue.up"
+        }
+      ]
+    },
+    {
+      "start": 8620,
+      "end": 8698,
+      "screenId": "system",
+      "subStateId": "system.top",
+      "notes": "Return to System top",
+      "checkpoints": [
+        8633,
+        8651,
+        8662,
+        8679,
+        8695
+      ],
+      "events": [
+        {
+          "frame": 8620,
+          "type": "anim-onset",
+          "value": "system.rewind.exit"
+        },
+        {
+          "frame": 8620,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 8625,
+          "type": "cue",
+          "value": "cue.system.rewind.exit"
+        }
+      ]
+    },
+    {
+      "start": 8698,
+      "end": 8799,
+      "screenId": "root",
+      "subStateId": "root.idle",
+      "notes": "Return to Root and navigate up to EQUIP",
+      "checkpoints": [
+        8725,
+        8743,
+        8772,
+        8796
+      ],
+      "events": [
+        {
+          "frame": 8698,
+          "type": "anim-onset",
+          "value": "system.exit"
+        },
+        {
+          "frame": 8698,
+          "type": "input",
+          "value": "cancel"
+        },
+        {
+          "frame": 8732,
+          "type": "anim-onset",
+          "value": "root.idle.up"
+        },
+        {
+          "frame": 8732,
+          "type": "input",
+          "value": "up"
+        },
+        {
+          "frame": 8734,
+          "type": "cue",
+          "value": "cue.up"
+        },
+        {
+          "frame": 8746,
+          "type": "anim-onset",
+          "value": "root.idle.up"
+        },
+        {
+          "frame": 8746,
+          "type": "input",
+          "value": "up"
+        },
+        {
+          "frame": 8751,
+          "type": "anim-onset",
+          "value": "root.idle.up"
+        },
+        {
+          "frame": 8751,
+          "type": "input",
+          "value": "up"
+        },
+        {
+          "frame": 8758,
+          "type": "anim-onset",
+          "value": "root.idle.up"
+        },
+        {
+          "frame": 8758,
+          "type": "input",
+          "value": "up"
+        },
+        {
+          "frame": 8763,
+          "type": "anim-onset",
+          "value": "root.idle.up"
+        },
+        {
+          "frame": 8763,
+          "type": "input",
+          "value": "up"
+        },
+        {
+          "frame": 8784,
+          "type": "anim-onset",
+          "value": "root.idle.up"
+        },
+        {
+          "frame": 8784,
+          "type": "input",
+          "value": "up"
+        },
+        {
+          "frame": 8789,
+          "type": "cue",
+          "value": "cue.up"
+        }
+      ]
+    },
+    {
+      "start": 8799,
+      "end": 8937,
+      "screenId": "equip",
+      "subStateId": "equip.partyList",
+      "notes": "Re-enter Equip party list and move down to Shinjiro",
+      "checkpoints": [
+        8875,
+        8915,
+        8934
+      ],
+      "events": [
+        {
+          "frame": 8799,
+          "type": "anim-onset",
+          "value": "equip.enter"
+        },
+        {
+          "frame": 8799,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 8801,
+          "type": "cue",
+          "value": "cue.equip.enter"
+        },
+        {
+          "frame": 8893,
+          "type": "cue",
+          "value": "cue.up"
+        },
+        {
+          "frame": 8895,
+          "type": "anim-onset",
+          "value": "equip.partyList.up"
+        },
+        {
+          "frame": 8895,
+          "type": "input",
+          "value": "up"
+        },
+        {
+          "frame": 8918,
+          "type": "anim-onset",
+          "value": "equip.partyList.up"
+        },
+        {
+          "frame": 8918,
+          "type": "input",
+          "value": "up"
+        }
+      ]
+    },
+    {
+      "start": 8937,
+      "end": 9132,
+      "screenId": "equip",
+      "subStateId": "equip.slotSelect",
+      "notes": "Equip slot select on Shinjiro Weapon",
+      "checkpoints": [
+        9081
+      ],
+      "events": [
+        {
+          "frame": 8937,
+          "type": "anim-onset",
+          "value": "equip.slotSelect.enter"
+        },
+        {
+          "frame": 8937,
+          "type": "input",
+          "value": "confirm"
+        },
+        {
+          "frame": 8940,
+          "type": "cue",
+          "value": "cue.equip.slotSelect.enter"
+        }
+      ]
+    },
+    {
+      "start": 9132,
+      "end": 10034,
+      "screenId": "equip",
+      "subStateId": "equip.partyList",
+      "notes": "Return to Equip party list on Shinjiro through outro fade",
+      "checkpoints": [
+        9195,
+        9493,
+        9625,
+        9725
+      ],
+      "events": [
+        {
+          "frame": 9132,
+          "type": "anim-onset",
+          "value": "equip.slotSelect.exit"
+        },
+        {
+          "frame": 9132,
+          "type": "cue",
+          "value": "cue.equip.slotSelect.exit"
+        },
+        {
+          "frame": 9132,
+          "type": "input",
+          "value": "cancel"
+        }
+      ]
+    }
+  ]
+}
