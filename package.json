@@ -1,0 +1,26 @@
+{
+  "name": "p3r-reload-menu",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "test:gates": "vitest run tests/gates",
+    "gen": "uv run --project pipeline p3r gen",
+    "verify": "pnpm exec playwright test e2e/checkpoints.spec.ts && uv run --project pipeline p3r verify visual && uv run --project pipeline p3r verify timing && uv run --project pipeline p3r report gallery"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^22.10.0",
+    "@types/three": "^0.170.0",
+    "dotenv": "^16.4.7",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.0",
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,0 +1,3 @@
+# Clean-room isolation from prior web builds
+
+Prior attempts (the "Midnight Atelier" builds and their repositories, artifacts, frame picks and model conversions) were rejected by the owner because agents reused their approximations instead of verifying against the game. This repository is a fresh `git init` (not a worktree, so no shared history), and agents may only access the paths allowlisted in `docs/agents/ACCESS-POLICY.md`; everything else is denied by default, including broad filesystem searches that could surface old work. The cost is redoing some extraction; the benefit is that every value is traceable to the game rather than to a previous guess.

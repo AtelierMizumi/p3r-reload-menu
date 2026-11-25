@@ -1,0 +1,3 @@
+# Game assets stay outside git and the app runs locally only
+
+Atlus owns the assets, fonts, text, audio and models, so the replica is a private local build. Extracted Data, footage, frames and `src/generated/` live under `$P3R_EXTRACT_DIR` or are gitignored, and Vite serves them at dev/build time through the `/@p3r/` alias. Nothing is deployed publicly and no remote is configured. `tests/repo-hygiene.test.ts` fails if any tracked file is a binary asset or lives under an ignored data path; Fixture State stores DataTable row IDs, never display strings, so game text is resolved only from Extracted Data at generation time.

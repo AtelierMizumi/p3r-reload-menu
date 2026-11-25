@@ -1,0 +1,81 @@
+# P3R Reload Menu Replica
+
+A faithful web reconstruction of the Persona 3 Reload Camp Menu, built only from the
+game's own data and from reference footage of the game.
+
+## Menu
+
+**Camp Menu**:
+The in-game pause menu of Persona 3 Reload (engine name `Camp`, class family `Cmp*`).
+_Avoid_: main menu, pause screen, start menu
+
+**Root**:
+The first screen of the Camp Menu, listing the top-level entries over the 3D protagonist.
+_Avoid_: top menu, home, main
+
+**Screen**:
+One top-level destination reachable from Root (e.g. Skill, Equip, Social Link), with its own layout and background.
+_Avoid_: page, view, route
+
+**Sub-state**:
+A distinct visual state inside a Screen (a list, a detail panel, a target picker, a confirm dialog).
+_Avoid_: modal, sub-screen, popup
+
+**Transition**:
+The animated change between two Screens or Sub-states, including wipes, masks and character motion.
+_Avoid_: page change, route animation
+
+## Evidence
+
+**Ground Truth**:
+The combined authority of Extracted Data and Reference Footage, ranked by ADR 0002.
+_Avoid_: reference, source of truth (unqualified)
+
+**Extracted Data**:
+Files our own extractor produced from the installed game's paks (JSON, textures, meshes, animations, fonts, audio).
+_Avoid_: rip, dump (unqualified)
+
+**Reference Footage**:
+A registered video capture of the real game used for visual comparison and runtime measurement.
+_Avoid_: reference video, recording
+
+**Primary Footage**:
+The Reference Footage `4d6x1CIgLSc` ("Pause Menu - Persona 3 Reload"), the default comparison target.
+
+**Checkpoint**:
+A footage frame chosen as a still comparison target for one Screen or Sub-state.
+_Avoid_: snapshot, keyframe
+
+**Measurement**:
+A value read off Reference Footage frames (a timing, an easing sample, a position) with its frame citation.
+_Avoid_: estimate, guess
+
+**Lead**:
+A claim from the legacy RE documents that has not yet been re-verified against Ground Truth.
+_Avoid_: fact, finding
+
+**Provenance**:
+The record tying a rendered value or asset to the exact Extracted Data path or Reference Footage frames it came from.
+
+**Fixture State**:
+The game state shown in the menu (date, party, levels, items, Personas, links), transcribed from Reference Footage with citations.
+_Avoid_: mock data, sample data, save
+
+## Outcomes
+
+**Gate**:
+An automated pass/fail check that must hold before work is accepted.
+
+**Verified Screen**:
+A Screen or Sub-state that passes its visual and timing Gates against Reference Footage.
+
+**Unverified-Visual Screen**:
+A Screen or Sub-state built strictly from Extracted Data because no Reference Footage of it exists.
+
+**Deviation**:
+A documented, owner-visible difference from the game that the web platform forces (listed in the spec).
+_Avoid_: workaround, approximation
+
+**Blocker**:
+A required input that could not be sourced; the affected element is not rendered and the gap is logged.
+_Avoid_: placeholder, TODO

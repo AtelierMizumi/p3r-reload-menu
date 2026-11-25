@@ -1,0 +1,13 @@
+.env
+node_modules/
+src/generated/
+dist/
+test-results/
+playwright-report/
+**/bin/
+**/obj/
+.venv/
+pipeline/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
