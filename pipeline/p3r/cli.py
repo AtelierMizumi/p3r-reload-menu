@@ -6,7 +6,7 @@ from typing import Annotated
 
 import typer
 
-from p3r import extract, fixture, footage, gen, inventory, timeline
+from p3r import extract, fixture, footage, gen, inventory, shaders, timeline
 
 app = typer.Typer(
     name="p3r",
@@ -290,6 +290,34 @@ def gen_callback(
             f"{summary['inputBindings']} input bindings, "
             f"{summary['assets']} assets"
         )
+
+
+@shaders_app.command("decompile")
+def shaders_decompile(
+    target: Annotated[
+        str,
+        typer.Argument(help="Material name, assetPath, 'camp', or 'all'."),
+    ] = "camp",
+    extract_dir: Annotated[
+        Path | None,
+        typer.Option("--extract-dir", help="Override $P3R_EXTRACT_DIR root."),
+    ] = None,
+    include_compute: Annotated[
+        bool,
+        typer.Option("--include-compute", help="Also decompile SF_Compute shaders."),
+    ] = False,
+) -> None:
+    """Decompile DXIL shader bytecode into SPIR-V and GLSL under $P3R_EXTRACT_DIR/shaders/."""
+    summary = shaders.decompile(
+        target,
+        extract_dir=extract_dir,
+        include_compute=include_compute,
+    )
+    typer.echo(
+        f"Decompiled {summary['shadersDecompiled']} shaders across "
+        f"{summary['materialsDecompiled']}/{summary['materialsMatched']} materials "
+        f"(total={summary['totalManifestShaders']}, errors={summary['errors']}) -> {summary['manifestPath']}"
+    )
 
 
 app.add_typer(footage_app, name="footage")
