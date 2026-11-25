@@ -5,7 +5,7 @@ from typing import Annotated
 
 import typer
 
-from p3r import footage, inventory
+from p3r import extract, footage, inventory
 
 app = typer.Typer(
     name="p3r",
@@ -120,6 +120,54 @@ def inventory_check(
         f"({summary['verifiedPendingCount']} VERIFIED-PENDING, "
         f"{summary['unverifiedVisualCount']} UNVERIFIED-VISUAL), "
         f"{summary['uniqueAssetCount']} unique assets"
+    )
+
+
+@extract_app.command("run")
+def extract_run(
+    requirements: Annotated[
+        Path | None,
+        typer.Option("--requirements", help="Path to asset-requirements.json."),
+    ] = None,
+    extract_dir: Annotated[
+        Path | None,
+        typer.Option("--extract-dir", help="Override $P3R_EXTRACT_DIR output root."),
+    ] = None,
+    paks: Annotated[
+        Path | None,
+        typer.Option("--paks", help="Override $P3R_PAKS_DIR pak directory."),
+    ] = None,
+    mappings: Annotated[
+        Path | None,
+        typer.Option("--mappings", help="Optional JSON type mappings file."),
+    ] = None,
+    screen: Annotated[
+        str | None,
+        typer.Option("--screen", help="Extract assets for a single screenId only."),
+    ] = None,
+    mode: Annotated[
+        str | None,
+        typer.Option("--mode", help="Run only one extractor mode batch."),
+    ] = None,
+    append: Annotated[
+        bool,
+        typer.Option("--append", help="Append to existing manifest.jsonl instead of resetting."),
+    ] = False,
+) -> None:
+    """Batch-extract all required assets in data/asset-requirements.json into $P3R_EXTRACT_DIR/raw."""
+    summary = extract.run(
+        requirements_path=requirements,
+        extract_dir=extract_dir,
+        paks_dir=paks,
+        mappings_path=mappings,
+        screen_id=screen,
+        only_mode=mode,
+        clean_manifest=not append,
+    )
+    mode_summary = ", ".join(f"{k}={v}" for k, v in summary["modes"].items())
+    typer.echo(
+        f"Extraction complete: {summary['uniqueAssets']} unique assets "
+        f"({mode_summary}); manifest={summary['manifestLines']} lines at {summary['manifestPath']}"
     )
 
 
