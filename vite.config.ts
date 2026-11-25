@@ -66,6 +66,24 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: extractDir ? { '/@p3r': extractDir } : {},
     },
+    build: {
+      chunkSizeWarningLimit: 6000,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('/node_modules/three/')) return 'vendor-three';
+            if (id.endsWith('/src/generated/uim.ts')) return 'gen-uim';
+            if (id.endsWith('/src/generated/plg.ts')) return 'gen-plg';
+            if (id.endsWith('/src/generated/materials.ts')) return 'gen-materials';
+            if (id.endsWith('/src/generated/text.ts')) return 'gen-text';
+            if (id.endsWith('/src/generated/camera.ts')) return 'gen-camera';
+            if (id.endsWith('/src/generated/sprites.ts')) return 'gen-sprites';
+            if (id.includes('/src/generated/')) return 'gen-data';
+            return undefined;
+          },
+        },
+      },
+    },
     server: {
       fs: {
         allow: allowDirs,

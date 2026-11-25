@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "p3r-reload-menu",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-23",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/@p3r/*"]
+  },
+  "r2_buckets": [
+    {
+      "binding": "P3R_ASSETS",
+      "bucket_name": "p3r-reload-menu-assets"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "p3r-menu.minhthuan.dev",
+      "custom_domain": true
+    }
+  ]
+}

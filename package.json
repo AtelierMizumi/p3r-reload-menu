@@ -9,7 +9,9 @@
     "test": "vitest run",
     "test:gates": "vitest run tests/gates",
     "gen": "uv run --project pipeline p3r gen",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "deploy": "pnpm build && node scripts/upload-r2-assets.mjs && pnpm exec wrangler deploy",
+    "deploy:dry-run": "pnpm build && node scripts/upload-r2-assets.mjs --dry-run && pnpm exec wrangler deploy --dry-run"
   },
   "dependencies": {
     "three": "^0.170.0"
@@ -21,6 +23,7 @@
     "dotenv": "^16.4.7",
     "typescript": "^5.7.2",
     "vite": "^6.0.0",
-    "vitest": "^2.1.8"
+    "vitest": "^2.1.8",
+    "wrangler": "^4.168.0"
   }
 }

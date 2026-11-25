@@ -30,13 +30,13 @@ Do not run broad searches (`find`, `rg`, `fd`, `locate`, `ls -R`, `du`) over `~`
 | `$P3R_LEGACY_RE_DIR/sources/persona_3_reload_pause_menu/other/p3r-ui.mp4` | Extra Reference Footage | Only this one file from that folder |
 | `~/.claude/jobs/b55ae4aa/tmp/yt/menu/4d6x1CIgLSc.mp4` | Primary Footage (copy into `$P3R_EXTRACT_DIR/footage/`) | Only this file |
 | `~/.claude/jobs/b55ae4aa/tmp/yt/menu/4d6x1CIgLSc.en.vtt`, `…/4d6x1CIgLSc.en-orig.vtt` | Caption timing | Only these files |
-| `~/Projects/Experiments/atelier-hero-vrm/models/private/p3r-models/AllModelXPS/` | Cross-check only, when pak extraction of a character fails | Log every use as `xps-crosscheck` in provenance. Never the shipped source. |
 
 ## Quarantined (do not read)
 
 - `$P3R_LEGACY_RE_DIR/sources/p3r-pause-menu/` (entire folder)
 - `$P3R_LEGACY_RE_DIR/sources/persona_3_reload_pause_menu/` (everything except `other/p3r-ui.mp4`)
 - `$P3R_LEGACY_RE_DIR/research_notes/deltea-rea-evidence.json`
+- `/mnt/Baracuda/Archives/p3r-legacy-quarantine/` (archived legacy VRM & old web builds — permanent deny)
 
 ## Explicitly denied (non-exhaustive; deny-by-default still applies)
 
@@ -60,4 +60,7 @@ Allowed:
 
 Forbidden:
 - Any web remake, recreation, CodePen, template or tutorial of the P3R menu as a source of code or values.
-- Uploading any extracted asset anywhere.
+- Uploading any extracted asset outside the owner-authorized Cloudflare R2 deployment (`p3r-reload-menu-assets` / `p3r-menu.minhthuan.dev`, ADR 0006).
+
+Allowed deployment exception (ADR 0006):
+- `wrangler` deployment of built `dist/` static chunks and filtered runtime `/@p3r/` assets (excluding raw `.awb` archives) to `p3r-reload-menu-assets` and `https://p3r-menu.minhthuan.dev`.

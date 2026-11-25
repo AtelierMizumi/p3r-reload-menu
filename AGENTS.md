@@ -8,6 +8,7 @@ These rules bind every agent working in this repository. They override the globa
 Rebuild the Persona 3 Reload Camp Menu (pause menu) for the web, 1:1 with the game.
 Read in this order before doing anything:
 
+0. `docs/agents/MEMORY.md` — ultra-compact architecture, baseline metrics & AFK boot index.
 1. `docs/agents/ACCESS-POLICY.md` — what you may and may not read or write. **Authoritative.**
 2. `docs/specs/2026-11-25-p3r-menu-1to1-spec.md` — what "done" means.
 3. `GLOSSARY.md` — the words we use.
