@@ -37,10 +37,16 @@ def _object_path_to_texture_url(ctx: GenContext, obj_path: str) -> str:
     clean = obj_path.split(".", 1)[0].lstrip("/")
     if clean.startswith("Game/"):
         clean = clean[len("Game/") :]
+    # Prefer L10N/en/ over cross-locale paths (e.g. L10N/de, L10N/ko) embedded in shared SPR mTexArray
+    if clean.startswith("L10N/"):
+        parts = clean.split("/", 2)
+        if len(parts) == 3:
+            en_candidate = ctx.textures_dir / f"L10N/en/{parts[2]}.png"
+            if en_candidate.is_file():
+                return ctx.url_for(en_candidate)
     png_path = ctx.textures_dir / f"{clean}.png"
     if png_path.is_file():
         return ctx.url_for(png_path)
-    # Strip any L10N/<lang>/ prefix and resolve EN/base fallback if cross-locale path wasn't extracted
     rest = clean
     if clean.startswith("L10N/"):
         parts = clean.split("/", 2)

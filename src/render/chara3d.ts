@@ -483,15 +483,18 @@ void main() {
   vec3 baseColor;
   if (uIsSilhouette > 0.5) {
     float rimFactor = clamp(1.0 - max(ndotl, 0.0), 0.0, 1.0);
-    vec3 rimTone = mix(uSilhouetteBgColor, uShadowColor, rimFactor * uPaintIntensity);
-    baseColor = mix(rimTone, uShadow2Color, (1.0 - litBand) * uPaintIntensity * 0.5);
+    float rimCurve = rimFactor * rimFactor * rimFactor;
+    vec3 silDeep = vec3(uSilhouetteBgColor.r, uSilhouetteBgColor.g * 0.55, clamp(uSilhouetteBgColor.b * 1.45, 0.0, 1.0));
+    baseColor = mix(silDeep, uShadowColor, rimCurve * uPaintIntensity * 0.45);
   } else if (uIsFillOnly > 0.5) {
     baseColor = uFillColor * celTint;
   } else {
     baseColor = texSample.rgb * celTint;
   }
 
-  vec3 finalColor = mix(baseColor, baseColor * uEnvFillColor, uPaintIntensity * 0.25);
+  vec3 finalColor = uIsSilhouette > 0.5
+    ? baseColor
+    : mix(baseColor, baseColor * uEnvFillColor, uPaintIntensity * 0.25);
   gl_FragColor = vec4(finalColor, 1.0);
 }
 `;
@@ -633,12 +636,15 @@ export function createCharaStage(
   const postConfig = buildPostChainConfig(width, height);
 
   const scene = new THREE.Scene();
+  const stageAspect = width / height;
   const stageCamera = new THREE.PerspectiveCamera(
     camera.sceneCapture.fovAngle,
-    width / height,
+    stageAspect,
     NEAR_CLIP,
     FAR_CLIP,
   );
+  stageCamera.zoom = stageAspect;
+  stageCamera.updateProjectionMatrix();
   scene.add(stageCamera);
 
   const captureTarget = createRenderTarget(width, height, true);
@@ -858,6 +864,7 @@ export function createCharaStage(
         options.personaCaptureMode ?? (currentScreenId === 'persona' ? 'list' : 'status');
       const pCfg = getPersonaCameraConfig(desc.id as PersonaId, mode);
       stageCamera.fov = pCfg.fov;
+      stageCamera.zoom = 1;
       stageCamera.position.set(0, 0, 0);
       stageCamera.rotation.set(0, 0, 0);
       stageCamera.updateProjectionMatrix();
@@ -879,6 +886,7 @@ export function createCharaStage(
 
     const sCfg = getScreenCameraConfig(currentScreenId);
     stageCamera.fov = sCfg.fov;
+    stageCamera.zoom = stageAspect;
     stageCamera.position.set(
       sCfg.cameraPos.X / CM_PER_METER,
       sCfg.cameraPos.Z / CM_PER_METER,

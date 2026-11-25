@@ -70,29 +70,54 @@ export function createReplayApi(app: P3RApp, initialReady: Promise<void>): P3RRe
     app.clock.reset(0);
     app.input.reset();
     app.fsm.setState('root.idle', 0);
-
-    let activeSeg: TimelineSegment | undefined;
-    for (const seg of timeline.segments) {
-      if (seg.start > targetFrame) break;
-      if (seg.start > app.clock.frame) {
-        app.clock.step(seg.start - app.clock.frame);
-      }
-      if (seg.subStateId !== app.fsm.state().subStateId || seg.start !== app.fsm.state().enteredAt) {
-        app.fsm.setState(seg.subStateId, seg.start);
-      }
-      if (targetFrame >= seg.start && targetFrame < seg.end) {
-        activeSeg = seg;
-        break;
-      }
-      activeSeg = seg;
+    for (const mod of app.getAllScreens()) {
+      mod.reset?.();
     }
 
-    if (targetFrame > app.clock.frame) {
-      app.clock.step(targetFrame - app.clock.frame);
+    let activeSeg: TimelineSegment | undefined;
+    app.setSeekReplayMode(true);
+    try {
+      for (const seg of timeline.segments) {
+        if (seg.start > targetFrame) break;
+        if (seg.start > app.clock.frame) {
+          app.clock.step(seg.start - app.clock.frame);
+        }
+        const curState = app.fsm.state();
+        if (seg.subStateId !== curState.subStateId || seg.start !== curState.enteredAt) {
+          app.fsm.setState(seg.subStateId, seg.start);
+          if (seg.screenId === curState.screenId && seg.start !== curState.enteredAt) {
+            app.getScreen(seg.screenId)?.enter(curState, seg.start);
+          }
+        }
+        for (const ev of seg.events) {
+          if (ev.frame > targetFrame) break;
+          if (ev.frame > app.clock.frame) {
+            app.clock.step(ev.frame - app.clock.frame);
+          }
+          if (ev.type === 'input') {
+            app.input.inject(ev.value);
+          } else if (ev.type === 'cue') {
+            app.audio.play(ev.value, ev.frame);
+          }
+        }
+        activeSeg = seg;
+        if (targetFrame >= seg.start && targetFrame < seg.end) {
+          break;
+        }
+      }
+      if (targetFrame > app.clock.frame) {
+        app.clock.step(targetFrame - app.clock.frame);
+      }
+    } finally {
+      app.setSeekReplayMode(false);
     }
 
     if (activeSeg) {
-      await preloadState(activeSeg.subStateId);
+      const activeScreen = app.getScreen(activeSeg.screenId);
+      await Promise.all([
+        preloadState(activeSeg.subStateId),
+        activeScreen?.preload?.(activeSeg.subStateId) ?? Promise.resolve(),
+      ]);
     }
     app.renderFrame(app.clock.frame);
   }

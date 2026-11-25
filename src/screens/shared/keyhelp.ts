@@ -1,0 +1,124 @@
+import { measurements, meta, sprites } from '../../generated';
+import type { RgbaTuple } from '../../render/color';
+import { drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
+
+export type KeyHelpButtonId = 'B' | 'A' | 'X' | 'Y';
+export type KeyHelpLabelId = 'confirm' | 'close' | 'back';
+
+export interface KeyHelpEntry {
+  readonly button: KeyHelpButtonId;
+  readonly label: KeyHelpLabelId;
+}
+
+export interface KeyHelpMetrics {
+  readonly y: number;
+  readonly buttonScale: number;
+  readonly labelScale: number;
+  readonly gapButtonToLabel: number;
+  readonly gapBetweenEntries: number;
+  readonly rightMargin: number;
+  readonly confirmSpriteIndex: number;
+  readonly closeSpriteIndex: number;
+  readonly backSpriteIndex: number;
+  readonly buttonBIndex: number;
+  readonly buttonAIndex: number;
+  readonly buttonXIndex: number;
+  readonly buttonYIndex: number;
+}
+
+interface RootLayoutMeasurement {
+  readonly keyhelp: KeyHelpMetrics;
+  readonly colors: {
+    readonly white: RgbaTuple;
+  };
+}
+
+function getKeyHelpLayout(): RootLayoutMeasurement {
+  return measurements['root-layout'] as RootLayoutMeasurement;
+}
+
+function getButtonSprite(button: KeyHelpButtonId, metrics: KeyHelpMetrics): SpriteDef {
+  const frames = sprites.SPR_UI_Keyhelp_Camp_Button_XSX.frames['0'];
+  const idxMap: Record<KeyHelpButtonId, number> = {
+    B: metrics.buttonBIndex,
+    A: metrics.buttonAIndex,
+    X: metrics.buttonXIndex,
+    Y: metrics.buttonYIndex,
+  };
+  return frames[idxMap[button]];
+}
+
+function getLabelSprite(label: KeyHelpLabelId, metrics: KeyHelpMetrics): SpriteDef {
+  const frames = sprites.SPR_UI_Keyhelp_Camp.frames['0'];
+  const idxMap: Record<KeyHelpLabelId, number> = {
+    confirm: metrics.confirmSpriteIndex,
+    close: metrics.closeSpriteIndex,
+    back: metrics.backSpriteIndex,
+  };
+  return frames[idxMap[label]];
+}
+
+/** Draw a right-aligned row of controller button glyphs and KeyHelp labels into a SpriteBatch. */
+export function drawKeyHelpBar(
+  batch: SpriteBatch,
+  entries: readonly KeyHelpEntry[],
+  options: { rightX?: number; y?: number; alpha?: number } = {},
+): void {
+  if (entries.length === 0) return;
+
+  const layoutMeas = getKeyHelpLayout();
+  const m = layoutMeas.keyhelp;
+  const white = layoutMeas.colors.white;
+  const alpha = options.alpha ?? 1;
+  const tint: RgbaTuple = [white[0], white[1], white[2], white[3] * alpha];
+
+  const items = entries.map((e) => {
+    const btn = getButtonSprite(e.button, m);
+    const lbl = getLabelSprite(e.label, m);
+    const btnW = btn.width * m.buttonScale;
+    const lblW = lbl.width * m.labelScale;
+    return { btn, lbl, btnW, lblW, totalW: btnW + m.gapButtonToLabel + lblW };
+  });
+
+  let totalRowWidth = 0;
+  for (let i = 0; i < items.length; i++) {
+    totalRowWidth += items[i].totalW;
+    if (i > 0) totalRowWidth += m.gapBetweenEntries;
+  }
+
+  const rightX = options.rightX ?? meta.logicalWidth - m.rightMargin;
+  const baseY = options.y ?? m.y;
+  let cursorX = rightX - totalRowWidth;
+
+  for (const item of items) {
+    const btnH = item.btn.height * m.buttonScale;
+    const lblH = item.lbl.height * m.labelScale;
+    const yOffsetBtn = (lblH - btnH) / 2;
+
+    drawSprite(batch, item.btn, {
+      x: cursorX,
+      y: baseY + yOffsetBtn,
+      scaleX: m.buttonScale,
+      scaleY: m.buttonScale,
+      color: tint,
+    });
+    cursorX += item.btnW + m.gapButtonToLabel;
+
+    drawSprite(batch, item.lbl, {
+      x: cursorX,
+      y: baseY,
+      scaleX: m.labelScale,
+      scaleY: m.labelScale,
+      color: tint,
+    });
+    cursorX += item.lblW + m.gapBetweenEntries;
+  }
+}
+
+/** Return the texture URLs required by the shared KeyHelp sprite sheets. */
+export function getKeyHelpTextureUrls(): string[] {
+  return [
+    ...sprites.SPR_UI_Keyhelp_Camp.textures,
+    ...sprites.SPR_UI_Keyhelp_Camp_Button_XSX.textures,
+  ];
+}

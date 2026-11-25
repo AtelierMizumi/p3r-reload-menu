@@ -1,0 +1,136 @@
+{
+  "id": "root-layout",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [138, 8796],
+  "notes": "Footage-measured Root screen anchor coordinates, sprite indices, colors, and KeyHelp metrics in 1920x1080 logical space.",
+  "menuGroupOrigin": { "x": 900, "y": 397 },
+  "menuSelectedScale": 0.86,
+  "menuItemSprites": {
+    "SKILL": 15,
+    "ITEM": 16,
+    "EQUIP": 17,
+    "PERSONA": 18,
+    "STATS": 19,
+    "QUEST": 20,
+    "COMMU": 21,
+    "CALENDAR": 22,
+    "SYSTEM": 23
+  },
+  "menuHelpSprites": {
+    "SKILL": { "fg": 32, "bg": 33 },
+    "ITEM": { "fg": 34, "bg": 35 },
+    "EQUIP": { "fg": 36, "bg": 37 },
+    "PERSONA": { "fg": 38, "bg": 39 },
+    "STATS": { "fg": 40, "bg": 41 },
+    "QUEST": { "fg": 42, "bg": 43 },
+    "COMMU": { "fg": 44, "bg": 45 },
+    "CALENDAR": { "fg": 46, "bg": 47 },
+    "SYSTEM": { "fg": 48, "bg": 49 }
+  },
+  "colors": {
+    "white": [1.0, 1.0, 1.0, 1.0],
+    "black": [0.0, 0.0, 0.0, 1.0],
+    "unselectedCyan": [0.459, 0.902, 1.0, 1.0],
+    "selectedRed": [0.99, 0.0, 0.0, 1.0],
+    "cursorPink": [0.976, 0.176, 0.706, 1.0],
+    "topNumGrey": [0.455, 0.455, 0.455, 1.0],
+    "helpShadow": [0.0, 0.04, 0.16, 0.65]
+  },
+  "titleMain": {
+    "x": 267,
+    "y": 253,
+    "scale": 1.0
+  },
+  "topNum": {
+    "x0": 238,
+    "y0": -145,
+    "x1": 245,
+    "y1": 68,
+    "scale": 1.12
+  },
+  "leftWhiteStrip": {
+    "x": 0,
+    "y": 0,
+    "width": 225,
+    "height": 1080
+  },
+  "leftWhiteWedge": {
+    "vertices": [0, 0, 952, 0, 260, 1080, 0, 1080]
+  },
+  "wallet": {
+    "baseX": 168,
+    "baseY": 91,
+    "width": 254,
+    "height": 99,
+    "borderPx": 2,
+    "textX": 186,
+    "textY": 74,
+    "digitScale": 0.825,
+    "digitAdvance": 17,
+    "commaAdvance": 8,
+    "yenAdvance": 22,
+    "labelX": 185,
+    "labelY": 113,
+    "labelScale": 0.65,
+    "labelSpriteIndex": 12,
+    "commaSpriteIndex": 10,
+    "yenSpriteIndex": 11,
+    "solidSpriteIndex": 83
+  },
+  "commandHelp": {
+    "commandFgIndex": 28,
+    "commandBgIndex": 29,
+    "lineFgIndex": 26,
+    "lineBgIndex": 27,
+    "commandX": 1696,
+    "commandY": 983,
+    "commandScale": 0.78,
+    "lineX": 1770,
+    "lineY": 987,
+    "lineScaleX": 0.16,
+    "lineScaleY": 0.8,
+    "helpOffsetX": 0,
+    "helpOffsetY": 0,
+    "helpScale": 1.0
+  },
+  "keyhelp": {
+    "y": 1010,
+    "buttonScale": 0.72,
+    "labelScale": 0.72,
+    "gapButtonToLabel": 6,
+    "gapBetweenEntries": 18,
+    "rightMargin": 58,
+    "confirmSpriteIndex": 23,
+    "closeSpriteIndex": 28,
+    "backSpriteIndex": 38,
+    "buttonBIndex": 11,
+    "buttonAIndex": 10,
+    "buttonXIndex": 8,
+    "buttonYIndex": 9
+  },
+  "suiteki": {
+    "startSpriteIndex": 95,
+    "frameCount": 22,
+    "scaleX": 8.0,
+    "scaleY": 13.5
+  },
+  "backdrop": {
+    "campInStartFrame": 138,
+    "waterLightFrameCount": 30,
+    "defaultFovDeg": 37.35,
+    "hologramAlpha": 0.35,
+    "monochromeRampScale": 1.08,
+    "monochromeContrast": 0.55,
+    "waterLightOpacityScale": 0.25,
+    "gradAOpacityScale": 0.8,
+    "heroOffsetY": -55,
+    "heroClipTopX": 0.44,
+    "heroClipBotX": 0.34,
+    "heroClipFeather": 0.055,
+    "charaEnterFrames": 18,
+    "charaStartOffsetX": -600,
+    "siroItaStartOffsetX": -950,
+    "siroItaFrames": 18,
+    "charaStartAnimFrames": 200
+  }
+}

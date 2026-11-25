@@ -1,0 +1,465 @@
+import * as THREE from 'three';
+import { loadTextureImage } from '../../engine/assets';
+import {
+  assets,
+  curves,
+  lookAdjust,
+  measurements,
+  meta,
+  params,
+  uim,
+} from '../../generated';
+import {
+  create2DScene,
+  createFullscreenQuadGeometry,
+  createImageTexture,
+  createMesh2D,
+  type LayerDef,
+} from '../../render/compositor';
+import { createMaterial } from '../../render/materials';
+import { createUimPlayer, type UimDef, type UimPlayer } from '../../render/uim';
+
+interface BackdropMeasurements {
+  readonly backdrop: {
+    readonly campInStartFrame: number;
+    readonly waterLightFrameCount: number;
+    readonly hologramAlpha: number;
+    readonly monochromeRampScale: number;
+    readonly monochromeContrast: number;
+    readonly waterLightOpacityScale: number;
+    readonly gradAOpacityScale: number;
+  };
+}
+
+interface FieldBackdropMeasurement {
+  readonly url: string;
+}
+
+interface ParamColor {
+  readonly R: number;
+  readonly G: number;
+  readonly B: number;
+  readonly A: number;
+}
+
+interface ParamVec2 {
+  readonly X: number;
+  readonly Y: number;
+}
+
+export interface CampBackdropConfig {
+  readonly screenKey: string;
+  readonly waterLightPrefix: string;
+  readonly hologramRowKey: string;
+}
+
+export interface CampBackdrop {
+  preload(): Promise<void>;
+  buildLayers(camera: THREE.OrthographicCamera): LayerDef[];
+  update(frame: number, campEnterFrame: number): void;
+  dispose(): void;
+}
+
+const TEX_KEYS = {
+  waveWarp0: 'textures/Xrd777/UI/Facility/DAY_WAVE/Texture/Wave/T_UI_Field_Day_Wave_Warp_00.png',
+  waveWarp1: 'textures/Xrd777/UI/Facility/DAY_WAVE/Texture/Wave/T_UI_Field_Day_Wave_Warp_01.png',
+  caustics: 'textures/Xrd777/UI/Camp/Root/Texture/T_UI_Camp_Caustics_00.png',
+  commonAlp: 'textures/Xrd777/UI/Common/Material/T_UI_Common_Dummy_00_Alp.png',
+  holoA: 'textures/Xrd777/UI/Camp/Material/Textures/Hologram/T_UI_HologramMask_A_00_Alp.png',
+  holoB: 'textures/Xrd777/UI/Camp/Material/Textures/Hologram/T_UI_HologramMask_B_00_Alp.png',
+  holoC: 'textures/Xrd777/UI/Camp/Material/Textures/Hologram/T_UI_HologramMask_C_00_Alp.png',
+  holoD: 'textures/Xrd777/UI/Camp/Material/Textures/Hologram/T_UI_HologramMask_D_00_Alp.png',
+} as const;
+
+const PAD_WIDTH = 2;
+const HALF = 1 / 2;
+
+function createTopDownQuadGeometry(
+  width = meta.logicalWidth,
+  height = meta.logicalHeight,
+): THREE.BufferGeometry {
+  const geom = createFullscreenQuadGeometry(width, height);
+  const uv = geom.getAttribute('uv');
+  uv.setXY(0, 0, 0);
+  uv.setXY(1, 1, 0);
+  uv.setXY(2, 0, 1);
+  uv.setXY(3, 1, 1);
+  uv.needsUpdate = true;
+  return geom;
+}
+
+function toLinearRgb(c: ParamColor, byteMax: number): THREE.Color {
+  return new THREE.Color().setRGB(c.R / byteMax, c.G / byteMax, c.B / byteMax, THREE.SRGBColorSpace);
+}
+
+function createVerticalGradientGeometry(
+  topColor: ParamColor,
+  bottomColor: ParamColor,
+  byteMax: number,
+): THREE.BufferGeometry {
+  const geom = createTopDownQuadGeometry();
+  const ta = topColor.A / byteMax;
+  const ba = bottomColor.A / byteMax;
+  const topSrc = ta <= 0 && ba > 0 ? bottomColor : topColor;
+  const botSrc = ba <= 0 && ta > 0 ? topColor : bottomColor;
+  const topCol = toLinearRgb(topSrc, byteMax);
+  const botCol = toLinearRgb(botSrc, byteMax);
+  const colors = new Float32Array([
+    topCol.r, topCol.g, topCol.b, ta,
+    topCol.r, topCol.g, topCol.b, ta,
+    botCol.r, botCol.g, botCol.b, ba,
+    botCol.r, botCol.g, botCol.b, ba,
+  ]);
+  geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+  return geom;
+}
+
+function buildWaterLightPlayers(prefix: string, count: number): UimPlayer[] {
+  const uimMap = uim as Record<string, UimDef>;
+  const players: UimPlayer[] = [];
+  for (let i = 0; i < count; i++) {
+    const key = `${prefix}_${String(i).padStart(PAD_WIDTH, '0')}`;
+    const def = uimMap[key];
+    if (def) {
+      players.push(createUimPlayer(def));
+    }
+  }
+  return players;
+}
+
+/** Create the shared Camp backdrop pipeline: Monochrome field -> GradA/B -> Wave -> WaterLight_a/b -> Hologram. */
+export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
+  const rootMeas = measurements['root-layout'] as BackdropMeasurements;
+  const fieldMeas = measurements['field-backdrop'] as FieldBackdropMeasurement;
+  const common = params.DT_CampParamCommon.NewRow as Record<string, unknown>;
+  const holoRow = (params.DT_CampHologramTable[config.hologramRowKey] ??
+    params.DT_CampHologramTable.Top) as Record<string, number>;
+  const byteMax = lookAdjust.heroCapture.HeroCaptureBgColor.A;
+
+  const monoScene = create2DScene('backdrop-monochrome');
+  const gradAScene = create2DScene('backdrop-grad-a');
+  const gradBScene = create2DScene('backdrop-grad-b');
+  const waveScene = create2DScene('backdrop-wave');
+  const waterAScene = create2DScene('backdrop-water-a');
+  const waterBScene = create2DScene('backdrop-water-b');
+  const holoScene = create2DScene('backdrop-hologram');
+
+  const monoMat = createMaterial('MI_UI_P_Monochrome', {
+    depthTest: false,
+    depthWrite: false,
+  });
+  monoMat.uniforms.u_Resolution.value = new THREE.Vector2(meta.logicalWidth, meta.logicalHeight);
+  monoMat.uniforms.u_Contrast.value = Number(
+    common.Contrast ?? rootMeas.backdrop.monochromeContrast,
+  );
+
+  const monoQuad = createTopDownQuadGeometry();
+  monoScene.add(createMesh2D(monoQuad, monoMat, 0, 0, 0));
+
+  const gradAColorDown = common.GradADownColorHigh as ParamColor;
+  const gradADownScaled: ParamColor = {
+    ...gradAColorDown,
+    A: gradAColorDown.A * rootMeas.backdrop.gradAOpacityScale,
+  };
+  const gradAGeom = createVerticalGradientGeometry(
+    common.GradAUpColorHigh as ParamColor,
+    gradADownScaled,
+    byteMax,
+  );
+  const gradBGeom = createVerticalGradientGeometry(
+    common.GradBUpColorHigh as ParamColor,
+    common.GradBDownColorHigh as ParamColor,
+    byteMax,
+  );
+  const gradMat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  gradAScene.add(createMesh2D(gradAGeom, gradMat, 0, 0, 0));
+  gradBScene.add(createMesh2D(gradBGeom, gradMat, 0, 0, 0));
+
+  const wavePlayer = createUimPlayer(uim.UIM_UI_Camp_In);
+  const loopPlayer = createUimPlayer(uim.UIM_UI_Camp_Loop_L);
+  const waveGeom = wavePlayer.geometryAt(0);
+  const waveMat = createMaterial('MM_UI_Camp_Wave', {
+    blending: THREE.AdditiveBlending,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const waveMesh = createMesh2D(waveGeom, waveMat, meta.logicalWidth / 2, meta.logicalHeight / 2, 0);
+  waveMesh.scale.set(1, -1, 1);
+  waveScene.add(waveMesh);
+
+  const wlCount = rootMeas.backdrop.waterLightFrameCount;
+  const waterAPlayers = buildWaterLightPlayers(`${config.waterLightPrefix}_a`, wlCount);
+  const waterBPlayers = buildWaterLightPlayers(`${config.waterLightPrefix}_b`, wlCount);
+
+  const colA = common[`Nami${config.screenKey}AColor`] as ParamColor;
+  const ofsA = common[`Nami${config.screenKey}AOfsPos`] as ParamVec2;
+  const scaleA = common[`Nami${config.screenKey}AScale`] as ParamVec2;
+  const addA = Boolean(common[`Nami${config.screenKey}AAddBlend`]);
+
+  const colB = common[`Nami${config.screenKey}BColor`] as ParamColor;
+  const ofsB = common[`Nami${config.screenKey}BOfsPos`] as ParamVec2;
+  const scaleB = common[`Nami${config.screenKey}BScale`] as ParamVec2;
+  const addB = Boolean(common[`Nami${config.screenKey}BAddBlend`]);
+
+  const namiAlpha = Number(common.NamiAlpha ?? 1) * rootMeas.backdrop.waterLightOpacityScale;
+  const waterAMat = new THREE.MeshBasicMaterial({
+    color: toLinearRgb(colA, byteMax),
+    opacity: (colA.A / byteMax) * namiAlpha,
+    transparent: true,
+    blending: addA ? THREE.AdditiveBlending : THREE.NormalBlending,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const waterBMat = new THREE.MeshBasicMaterial({
+    color: toLinearRgb(colB, byteMax),
+    opacity: (colB.A / byteMax) * namiAlpha,
+    transparent: true,
+    blending: addB ? THREE.AdditiveBlending : THREE.NormalBlending,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const waterAGeom = waterAPlayers[0]?.geometryAt(0) ?? new THREE.BufferGeometry();
+  const waterBGeom = waterBPlayers[0]?.geometryAt(0) ?? new THREE.BufferGeometry();
+  const waterAMesh = createMesh2D(
+    waterAGeom,
+    waterAMat,
+    meta.logicalWidth / 2 + ofsA.X,
+    meta.logicalHeight / 2 + ofsA.Y,
+    0,
+  );
+  waterAMesh.scale.set(scaleA.X, scaleA.Y, 1);
+  waterAScene.add(waterAMesh);
+
+  const waterBMesh = createMesh2D(
+    waterBGeom,
+    waterBMat,
+    meta.logicalWidth / 2 + ofsB.X,
+    meta.logicalHeight / 2 + ofsB.Y,
+    0,
+  );
+  waterBMesh.scale.set(scaleB.X, scaleB.Y, 1);
+  waterBScene.add(waterBMesh);
+
+  const holoMat = createMaterial('MI_UI_P_CampHologram', {
+    scalars: {
+      ScaleGradient_Holo: holoRow.ScaleGradient_Holo ?? 1,
+      TexA_StartU: holoRow.TexA_StartU ?? 0,
+      TexA_StartV: holoRow.TexA_StartV ?? 0,
+      TexA_EndU: holoRow.TexA_EndU ?? 0,
+      TexA_EndV: holoRow.TexA_EndV ?? 0,
+      TexA_StartRot: holoRow.TexA_StartRot ?? 0,
+      TexA_EndRot: holoRow.TexA_EndRot ?? 0,
+      TexA_Scale: holoRow.TexA_Scale ?? 1,
+      TexB_StartU: holoRow.TexB_StartU ?? 0,
+      TexB_StartV: holoRow.TexB_StartV ?? 0,
+      TexB_EndU: holoRow.TexB_EndU ?? 0,
+      TexB_EndV: holoRow.TexB_EndV ?? 0,
+      TexB_StartRot: holoRow.TexB_StartRot ?? 0,
+      TexB_EndRot: holoRow.TexB_EndRot ?? 0,
+      TexB_Scale: holoRow.TexB_Scale ?? 1,
+      TexC_StartU: holoRow.TexC_StartU ?? 0,
+      TexC_StartV: holoRow.TexC_StartV ?? 0,
+      TexC_EndU: holoRow.TexC_EndU ?? 0,
+      TexC_EndV: holoRow.TexC_EndV ?? 0,
+      TexC_StartRot: holoRow.TexC_StartRot ?? 0,
+      TexC_EndRot: holoRow.TexC_EndRot ?? 0,
+      TexC_Scale: holoRow.TexC_Scale ?? 1,
+      TexD_StartU: holoRow.TexD_StartU ?? 0,
+      TexD_StartV: holoRow.TexD_StartV ?? 0,
+      TexD_EndU: holoRow.TexD_EndU ?? 0,
+      TexD_EndV: holoRow.TexD_EndV ?? 0,
+      TexD_StartRot: holoRow.TexD_StartRot ?? 0,
+      TexD_EndRot: holoRow.TexD_EndRot ?? 0,
+      TexD_Scale: holoRow.TexD_Scale ?? 1,
+    },
+    depthTest: false,
+    depthWrite: false,
+  });
+  const holoQuad = createFullscreenQuadGeometry();
+  holoScene.add(createMesh2D(holoQuad, holoMat, 0, 0, 0));
+
+  const ownedTextures: THREE.Texture[] = [];
+  let preloadPromise: Promise<void> | null = null;
+
+  async function loadTex(
+    url: string,
+    wrap: THREE.Wrapping = THREE.ClampToEdgeWrapping,
+  ): Promise<THREE.Texture | null> {
+    const img = await loadTextureImage(url);
+    if (!img) return null;
+    const tex = createImageTexture(img, false);
+    tex.wrapS = wrap;
+    tex.wrapT = wrap;
+    ownedTextures.push(tex);
+    return tex;
+  }
+
+  async function preload(): Promise<void> {
+    if (preloadPromise) return preloadPromise;
+    preloadPromise = (async () => {
+      const curveUrl = curves.CA_UI_CampColorCurve.url ?? '';
+      const [
+        fieldTex,
+        curveTex,
+        warp0Tex,
+        warp1Tex,
+        causticsTex,
+        commonAlpTex,
+        holoATex,
+        holoBTex,
+        holoCTex,
+        holoDTex,
+      ] = await Promise.all([
+        loadTex(fieldMeas.url),
+        curveUrl ? loadTex(curveUrl) : Promise.resolve(null),
+        loadTex(assets[TEX_KEYS.waveWarp0], THREE.RepeatWrapping),
+        loadTex(assets[TEX_KEYS.waveWarp1], THREE.RepeatWrapping),
+        loadTex(assets[TEX_KEYS.caustics], THREE.RepeatWrapping),
+        loadTex(assets[TEX_KEYS.commonAlp], THREE.RepeatWrapping),
+        loadTex(assets[TEX_KEYS.holoA], THREE.RepeatWrapping),
+        loadTex(assets[TEX_KEYS.holoB], THREE.RepeatWrapping),
+        loadTex(assets[TEX_KEYS.holoC], THREE.RepeatWrapping),
+        loadTex(assets[TEX_KEYS.holoD], THREE.RepeatWrapping),
+      ]);
+
+      monoMat.uniforms.u_RT_Temp1.value = fieldTex;
+      monoMat.uniforms.u_CA_UI_CampColorCurve.value = curveTex;
+
+      waveMat.uniforms.u_T_UI_Field_Day_Wave_Warp_00.value = warp0Tex;
+      waveMat.uniforms.u_T_UI_Field_Day_Wave_Warp_01.value = warp1Tex;
+      waveMat.uniforms.u_T_UI_Camp_Caustics_00.value = causticsTex;
+      waveMat.uniforms.u_T_UI_Common_Dummy_00_Alp.value = commonAlpTex;
+
+      holoMat.uniforms.u_MaskTexA_Holo.value = holoATex;
+      holoMat.uniforms.u_MaskTexB_Holo.value = holoBTex;
+      holoMat.uniforms.u_MaskTexC_Holo.value = holoCTex;
+      holoMat.uniforms.u_MaskTexD_Holo.value = holoDTex;
+      holoMat.uniforms.u_CA_UI_CampColorCurve.value = curveTex;
+      if (curveTex && curveTex.image && curveTex.image.height > 0) {
+        const rowId = Number(holoMat.uniforms.u_ColorID_Holo.value ?? 0);
+        holoMat.uniforms.u_ColorID_Holo.value = (rowId + HALF) / curveTex.image.height;
+      }
+    })();
+    return preloadPromise;
+  }
+
+  function update(frame: number, campEnterFrame: number): void {
+    const elapsedCamp = Math.max(0, frame - campEnterFrame);
+    const timeSec = elapsedCamp / meta.fps;
+
+    waveMat.uniforms.u_Time.value = timeSec;
+    if (elapsedCamp < wavePlayer.frameCount) {
+      wavePlayer.updateGeometryAt(elapsedCamp, waveGeom);
+    } else {
+      const loopFrame = (elapsedCamp - wavePlayer.frameCount) % Math.max(1, loopPlayer.frameCount);
+      loopPlayer.updateGeometryAt(loopFrame, waveGeom);
+    }
+
+    const namiOneFrame = Math.max(1, Number(common.NamiOneFrame ?? 1));
+    const wlIndex = Math.floor(elapsedCamp / namiOneFrame) % Math.max(1, wlCount);
+    if (waterAPlayers[wlIndex]) {
+      waterAPlayers[wlIndex].updateGeometryAt(0, waterAGeom);
+    }
+    if (waterBPlayers[wlIndex]) {
+      waterBPlayers[wlIndex].updateGeometryAt(0, waterBGeom);
+    }
+
+    const holoCycle = Math.max(1, holoRow.Holog_Frame ?? 1);
+    holoMat.uniforms.u_TransitionRate_Holo.value = (elapsedCamp % holoCycle) / holoCycle;
+  }
+
+  function buildLayers(camera: THREE.OrthographicCamera): LayerDef[] {
+    return [
+      {
+        id: 'backdrop-monochrome',
+        target: 'RT_UI_Camp_Temp1',
+        clear: true,
+        blendMode: 'opaque',
+        scene: monoScene,
+        camera,
+      },
+      {
+        id: 'backdrop-grad-a',
+        target: 'RT_UI_Camp_Temp1',
+        blendMode: 'normal',
+        scene: gradAScene,
+        camera,
+      },
+      {
+        id: 'backdrop-grad-b',
+        target: 'RT_UI_Camp_Temp1',
+        blendMode: 'AddBlend',
+        scene: gradBScene,
+        camera,
+      },
+      {
+        id: 'backdrop-water-b',
+        target: 'RT_UI_Camp_Temp1',
+        blendMode: addB ? 'AddBlend' : 'normal',
+        scene: waterBScene,
+        camera,
+      },
+      {
+        id: 'backdrop-water-a',
+        target: 'RT_UI_Camp_Temp1',
+        blendMode: addA ? 'AddBlend' : 'normal',
+        scene: waterAScene,
+        camera,
+      },
+      {
+        id: 'backdrop-wave',
+        target: 'RT_UI_Camp_Temp1',
+        blendMode: 'AddBlend',
+        scene: waveScene,
+        camera,
+      },
+      {
+        id: 'backdrop-hologram-blit',
+        target: null,
+        clear: true,
+        blendMode: 'opaque',
+        render: (ctx) => {
+          holoMat.uniforms.u_BlendFunc_DefBase.value = ctx.getTargetTexture('RT_UI_Camp_Temp1');
+        },
+        scene: holoScene,
+        camera,
+      },
+    ];
+  }
+
+  function dispose(): void {
+    monoQuad.dispose();
+    gradAGeom.dispose();
+    gradBGeom.dispose();
+    waveGeom.dispose();
+    waterAGeom.dispose();
+    waterBGeom.dispose();
+    holoQuad.dispose();
+    monoMat.dispose();
+    gradMat.dispose();
+    waveMat.dispose();
+    waterAMat.dispose();
+    waterBMat.dispose();
+    holoMat.dispose();
+    for (const tex of ownedTextures) {
+      tex.dispose();
+    }
+    ownedTextures.length = 0;
+  }
+
+  return {
+    preload,
+    buildLayers,
+    update,
+    dispose,
+  };
+}
