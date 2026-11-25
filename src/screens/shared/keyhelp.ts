@@ -3,7 +3,7 @@ import type { RgbaTuple } from '../../render/color';
 import { drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 
 export type KeyHelpButtonId = 'B' | 'A' | 'X' | 'Y';
-export type KeyHelpLabelId = 'confirm' | 'close' | 'back';
+export type KeyHelpLabelId = 'confirm' | 'close' | 'back' | 'party' | 'stats';
 
 export interface KeyHelpEntry {
   readonly button: KeyHelpButtonId;
@@ -20,6 +20,8 @@ export interface KeyHelpMetrics {
   readonly confirmSpriteIndex: number;
   readonly closeSpriteIndex: number;
   readonly backSpriteIndex: number;
+  readonly partySpriteIndex: number;
+  readonly statsSpriteIndex: number;
   readonly buttonBIndex: number;
   readonly buttonAIndex: number;
   readonly buttonXIndex: number;
@@ -54,6 +56,8 @@ function getLabelSprite(label: KeyHelpLabelId, metrics: KeyHelpMetrics): SpriteD
     confirm: metrics.confirmSpriteIndex,
     close: metrics.closeSpriteIndex,
     back: metrics.backSpriteIndex,
+    party: metrics.partySpriteIndex,
+    stats: metrics.statsSpriteIndex,
   };
   return frames[idxMap[label]];
 }

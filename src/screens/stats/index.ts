@@ -205,6 +205,7 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
       readonly texY: number;
       readonly texW: number;
       readonly texH: number;
+      readonly tint?: RgbaTuple;
     };
     readonly rightBottomWedge: readonly number[];
     readonly guide: {
@@ -1133,7 +1134,9 @@ export function createStatsScreen(): StatsScreenModule {
     glassMaskScene.add(createMesh2D(createPolygonGeometry(gc.polygon), whiteMat, 0, 0, 0));
     if (glassTex) {
       const gGeom = createTopDownQuad(gc.texW, gc.texH);
-      const gMat = createBasicMaterial2D({ map: glassTex, opacity: 1 });
+      const tint = gc.tint ?? STATS_MEAS.colors.white;
+      const gMat = createBasicMaterial2D({ map: glassTex, opacity: tint[3] });
+      setBasicColor(gMat, tint);
       glassSprScene.add(createMesh2D(gGeom, gMat, gc.texX, gc.texY, 0));
     }
 
@@ -1284,7 +1287,7 @@ export function createStatsScreen(): StatsScreenModule {
       guideBatch,
       isOrderMode
         ? [{ button: 'B', label: 'confirm' }, { button: 'A', label: 'back' }]
-        : [{ button: 'Y', label: 'confirm' }, { button: 'B', label: 'confirm' }, { button: 'A', label: 'back' }],
+        : [{ button: 'Y', label: 'party' }, { button: 'B', label: 'stats' }, { button: 'A', label: 'back' }],
       {
         y: gd.keyhelpY,
         rightX: meta.logicalWidth - gd.keyhelpRightMargin,

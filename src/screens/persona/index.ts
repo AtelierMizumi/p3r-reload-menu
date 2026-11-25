@@ -320,7 +320,7 @@ export function createPersonaScreen(): PersonaScreenApi {
     if (!compositor) {
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
-        { id: 'persona-bg-scrim', target: null, blendMode: 'normal', scene: bgScrimScene, camera: cam },
+        { id: 'persona-bg-scrim', target: null, blendMode: 'multiply', scene: bgScrimScene, camera: cam },
         { id: 'persona-arcana-word', target: null, blendMode: 'normal', scene: arcanaWordScene, camera: cam },
         { id: 'persona-bg-poly', target: null, blendMode: 'normal', scene: bgPolyScene, camera: cam },
         { id: 'persona-watermark', target: null, blendMode: 'normal', scene: watermarkScene, camera: cam },

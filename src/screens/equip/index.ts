@@ -178,6 +178,9 @@ interface EquipLayoutMeasurement {
     readonly labelOffsetY: number;
     readonly labelScaleX: number;
     readonly labelScaleY: number;
+    readonly iconX: number;
+    readonly iconYOffset: number;
+    readonly iconScale: number;
     readonly itemNameX: number;
     readonly itemNameYOffset: number;
     readonly itemNameFontSize: number;
@@ -239,6 +242,9 @@ interface EquipLayoutMeasurement {
     readonly rowY0: number;
     readonly rowPitch: number;
     readonly rowHeight: number;
+    readonly iconX: number;
+    readonly iconYOffset: number;
+    readonly iconScale: number;
     readonly badgeEX: number;
     readonly badgeEYOffset: number;
     readonly badgeEScale: number;
@@ -300,6 +306,7 @@ interface EquipLayoutMeasurement {
     readonly roleBadges: Record<string, number>;
     readonly slotSummaryPills: Record<string, number>;
     readonly slotSelectPills: Record<string, number>;
+    readonly equipCategoryIcons: Record<string, number>;
     readonly statLabels: Record<string, number>;
     readonly crosshair: number;
     readonly chevronRight: number;
@@ -604,6 +611,7 @@ function wrapTextLines(str: string, maxChars: number): string[] {
 export function createEquipScreen(): EquipScreenModule {
   const equipParams = params.DT_CampParamEquip.NewRow as Record<string, unknown>;
   const campFrames = sprites.SPR_UI_Camp.frames['0'];
+  const itemIconFrames = sprites.SPR_UI_ItemIcon_00_XSX?.frames['0'] ?? [];
   const keyhelpLabelFrames = sprites.SPR_UI_Keyhelp_Camp.frames['0'];
   const keyhelpButtonFrames = sprites.SPR_UI_Keyhelp_Camp_Button_XSX.frames['0'];
   const partyMembers = fixture.party as readonly PartyFixtureMember[];
@@ -791,6 +799,7 @@ export function createEquipScreen(): EquipScreenModule {
     if (uiTexturesPromise) return uiTexturesPromise;
     const urls = new Set<string>([
       ...sprites.SPR_UI_Camp.textures,
+      ...(sprites.SPR_UI_ItemIcon_00_XSX?.textures ?? []),
       ...sprites.SPR_UI_Camp_PartyPanel.textures,
       ...getKeyHelpTextureUrls(),
     ]);
@@ -1439,6 +1448,18 @@ export function createEquipScreen(): EquipScreenModule {
         });
       }
 
+      const catIconIdx = EQUIP_MEAS.sprites.equipCategoryIcons[slotKey];
+      const catIconSpr = catIconIdx !== undefined ? itemIconFrames[catIconIdx] : undefined;
+      if (catIconSpr) {
+        drawSprite(sprBatch, catIconSpr, {
+          x: sl.iconX,
+          y: ry + sl.iconYOffset,
+          scaleX: sl.iconScale,
+          scaleY: sl.iconScale,
+          color: LINEAR_WHITE,
+        });
+      }
+
       const eqId = getEquippedId(member.characterId, slotKey);
       const itemName = eqId ? (itemLookup.get(eqId)?.name ?? eqId) : EMPTY_ITEM_DISPLAY;
       addTextMesh(
@@ -1575,6 +1596,8 @@ export function createEquipScreen(): EquipScreenModule {
     }
 
     const eSpr = campFrames[EQUIP_MEAS.sprites.equippedE];
+    const catIconIdx = EQUIP_MEAS.sprites.equipCategoryIcons[slot];
+    const catIconSpr = catIconIdx !== undefined ? itemIconFrames[catIconIdx] : undefined;
     const arrowSpr = campFrames[EQUIP_MEAS.sprites.compareArrowDown];
     const dotSpr = campFrames[EQUIP_MEAS.sprites.statDot];
     const qtyPillSpr = campFrames[EQUIP_MEAS.sprites.qtyPill];
@@ -1586,6 +1609,16 @@ export function createEquipScreen(): EquipScreenModule {
       const ry = il.rowY0 + i * il.rowPitch;
       const rowTint = isSelected ? LINEAR_BLACK : LINEAR_CYAN;
       const zeroTint = isSelected ? LINEAR_DIM_ZERO_BLACK : LINEAR_DIM_ZERO;
+
+      if (catIconSpr) {
+        drawSprite(sprBatch, catIconSpr, {
+          x: il.iconX,
+          y: ry + il.iconYOffset,
+          scaleX: il.iconScale,
+          scaleY: il.iconScale,
+          color: LINEAR_WHITE,
+        });
+      }
 
       if (cand.equipped && eSpr) {
         drawSprite(sprBatch, eSpr, {

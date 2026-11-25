@@ -148,6 +148,9 @@
     "labelOffsetY": -20,
     "labelScaleX": 0.94,
     "labelScaleY": 0.78,
+    "iconX": 176,
+    "iconYOffset": 20,
+    "iconScale": 0.68,
     "itemNameX": 308,
     "itemNameYOffset": 28,
     "itemNameFontSize": 32,
@@ -209,6 +212,9 @@
     "rowY0": 344,
     "rowPitch": 52,
     "rowHeight": 50,
+    "iconX": 146,
+    "iconYOffset": 9,
+    "iconScale": 0.56,
     "badgeEX": 248,
     "badgeEYOffset": -2,
     "badgeEScale": 0.45,
@@ -326,6 +332,13 @@
     "promptPartyList": 1103,
     "promptSlotSelect": 1105,
     "promptItemList": 1107,
-    "keyhelpCompare": 56
+    "keyhelpCompare": 56,
+    "equipCategoryIcons": {
+      "weapon": 22,
+      "armor": 33,
+      "footwear": 36,
+      "accessory": 41,
+      "outfit": 42
+    }
   }
 }

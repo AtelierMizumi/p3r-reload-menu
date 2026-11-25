@@ -103,6 +103,8 @@
     "confirmSpriteIndex": 23,
     "closeSpriteIndex": 28,
     "backSpriteIndex": 38,
+    "partySpriteIndex": 83,
+    "statsSpriteIndex": 80,
     "buttonBIndex": 11,
     "buttonAIndex": 10,
     "buttonXIndex": 8,

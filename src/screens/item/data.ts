@@ -158,6 +158,7 @@ export interface ItemLayoutMeasurement {
     readonly iconYOffset: number;
     readonly iconScale: number;
     readonly skillCardSpriteIndex: number;
+    readonly itemIconSprites: Record<ItemIconKind, number>;
     readonly nameX: number;
     readonly nameYOffset: number;
     readonly nameFontId: string;
@@ -243,6 +244,8 @@ export interface ItemCategoryTabDef {
   readonly textId: string;
 }
 
+export type ItemIconKind = 'hpSp' | 'hp' | 'sp' | 'consumable' | 'skillCard' | 'material' | 'event';
+
 export interface ResolvedItemEntry {
   readonly itemId: string;
   readonly quantity: number;
@@ -251,6 +254,7 @@ export interface ResolvedItemEntry {
   readonly helpTextId: string;
   readonly usableInCamp: boolean;
   readonly isSkillCard: boolean;
+  readonly iconKind: ItemIconKind;
   readonly targetsAllAllies: boolean;
 }
 
@@ -309,6 +313,20 @@ const HEX_RADIX = 4 * 4;
 const HEX_PAD_WIDTH = 3;
 const CAMP_USE_PLACE_MASK = 2;
 const ALL_ALLIES_RE = /\ball allies\b/i;
+const RESTORE_HP_RE = /\bHP\b/i;
+const RESTORE_SP_RE = /\bSP\b/i;
+
+function resolveItemIconKind(itemId: string, helpStr: string): ItemIconKind {
+  if (itemId.startsWith('IT_SKC_')) return 'skillCard';
+  if (itemId.startsWith('IT_MAT_')) return 'material';
+  if (itemId.startsWith('IT_EVI_') || itemId.startsWith('IT_COM_WEBBOOK')) return 'event';
+  const hasHp = RESTORE_HP_RE.test(helpStr);
+  const hasSp = RESTORE_SP_RE.test(helpStr);
+  if (hasHp && hasSp) return 'hpSp';
+  if (hasHp) return 'hp';
+  if (hasSp) return 'sp';
+  return 'consumable';
+}
 
 export const ITEM_MEAS = measurements['item-layout'] as ItemLayoutMeasurement;
 
@@ -357,6 +375,7 @@ function resolveItemEntry(raw: RawInventoryItem): ResolvedItemEntry {
     helpTextId,
     usableInCamp,
     isSkillCard,
+    iconKind: resolveItemIconKind(raw.itemId, helpStr),
     targetsAllAllies: ALL_ALLIES_RE.test(helpStr),
   };
 }

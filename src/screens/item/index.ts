@@ -75,7 +75,9 @@ uniform float uSilAlpha;
 varying vec2 vUv;
 void main() {
   vec4 chara = texture2D(uCharaTex, vUv);
-  gl_FragColor = vec4(chara.rgb, chara.a);
+  float luma = clamp(dot(chara.rgb, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+  vec3 sil = mix(uSilDark, uSilLight, luma);
+  gl_FragColor = vec4(sil, chara.a * uSilAlpha);
   #include <colorspace_fragment>
 }
 `;
@@ -201,6 +203,7 @@ export function createItemScreen(): ItemScreenModule {
   const itemParams = params.DT_CampParamItem.NewRow as Record<string, unknown>;
   const commonParams = params.DT_CampParamCommon.NewRow as Record<string, unknown>;
   const campFrames = sprites.SPR_UI_Camp.frames['0'];
+  const itemIconFrames = sprites.SPR_UI_ItemIcon_00_XSX?.frames['0'] ?? [];
   const partyFrames = sprites.SPR_UI_Camp_PartyPanel.frames['0'];
   const xsxButtonFrames = sprites.SPR_UI_Keyhelp_Camp_Button_XSX.frames['0'];
 
@@ -320,6 +323,7 @@ export function createItemScreen(): ItemScreenModule {
     if (uiTexturesPromise) return uiTexturesPromise;
     const urls = new Set<string>([
       ...sprites.SPR_UI_Camp.textures,
+      ...(sprites.SPR_UI_ItemIcon_00_XSX?.textures ?? []),
       ...sprites.SPR_UI_Camp_PartyPanel.textures,
       ...sprites.SPR_UI_Keyhelp_Camp_Button_XSX.textures,
       ...getKeyHelpTextureUrls(),
@@ -901,8 +905,10 @@ export function createItemScreen(): ItemScreenModule {
         });
       }
 
-      if (item.isSkillCard && campFrames[l.skillCardSpriteIndex]) {
-        drawSprite(listSpriteBatch, campFrames[l.skillCardSpriteIndex], {
+      const itemIconIdx = l.itemIconSprites[item.iconKind] ?? l.skillCardSpriteIndex;
+      const itemIconSpr = itemIconFrames[itemIconIdx];
+      if (itemIconSpr) {
+        drawSprite(listSpriteBatch, itemIconSpr, {
           x: l.iconX + slantX,
           y: rowY + l.iconYOffset,
           scaleX: l.iconScale,
