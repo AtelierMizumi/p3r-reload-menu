@@ -61,6 +61,16 @@ export type MaterialResolver = (
 
 export type CharaRenderMode = 'default' | 'itemSilhouette';
 
+export type RgbTuple = readonly [number, number, number];
+
+export interface CharaThemeOverride {
+  readonly rimColor?: RgbTuple;
+  readonly gradColorA?: RgbTuple;
+  readonly gradColorB?: RgbTuple;
+  readonly envFillColor?: RgbTuple;
+  readonly outlineColor?: RgbTuple;
+}
+
 export interface CharaStageOptions {
   readonly resolveMaterial?: MaterialResolver;
   readonly personaCaptureMode?: 'list' | 'status';
@@ -82,6 +92,7 @@ export interface CharaStage {
   setCharacter(id: CharacterId): Promise<void>;
   setScreen(screenId: ScreenId): void;
   setLookAdjustKey(key: CampCharaKey | null): void;
+  setThemeOverride(theme: CharaThemeOverride | null): void;
   setBackdropTexture(tex: THREE.Texture | null, isLinear?: boolean): void;
   setBackdropOffsetPx(offsetX: number, offsetY: number): void;
   setHeroBlurStrength(strength: number): void;
@@ -478,6 +489,8 @@ void main() {
 const TOON_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uColorMap;
 uniform float uHasColorMap;
+uniform sampler2D uShadowMap;
+uniform float uHasShadowMap;
 uniform sampler2D uBackdropTex;
 uniform float uHasBackdrop;
 uniform float uBackdropIsLinear;
@@ -577,9 +590,13 @@ void main() {
     backdropLit += uRimColor * fresnel * 0.12;
     finalColor = clamp(backdropLit, 0.0, 1.0);
   } else {
+    vec3 litSample = texSample.rgb * uLightColor;
+    vec3 shadowSample = uHasShadowMap > 0.5
+      ? texture2D(uShadowMap, vTexUv).rgb * uShadowColor
+      : texSample.rgb * mix(uShadow2Color, uShadowColor, midBand);
     vec3 baseColor = uIsFillOnly > 0.5
       ? uFillColor * celTint
-      : texSample.rgb * celTint;
+      : mix(shadowSample, litSample, litBand);
     vec3 tinted = mix(baseColor, baseColor * uEnvFillColor, uPaintIntensity * 0.18);
     finalColor = clamp(tinted + uRimColor * fresnel * 0.04, 0.0, 1.0);
   }
@@ -805,6 +822,7 @@ export function createCharaStage(
 
   let currentScreenId: ScreenId = initialScreenId;
   let overrideLookAdjustKey: CampCharaKey | null = options.lookAdjustKey ?? null;
+  let themeOverride: CharaThemeOverride | null = null;
   let currentCharacterId: CharacterId | null = null;
   let currentDescriptor: CharacterDescriptor | null = null;
   let currentAnimId: AnimId | null = null;
@@ -887,9 +905,14 @@ export function createCharaStage(
     const textures = record?.parameters?.textures;
 
     if (matName.includes('OlOpCamp') || matName.includes('OlMk')) {
-      const lineCol = getColorFromParams(colors, 'FillColor', darkLineColor);
-      const nearWidth = getScalarFromParams(scalars, 'LineWidthNear', 1) / CM_PER_METER;
-      const farWidth = getScalarFromParams(scalars, 'LineWidthFar', 1) / CM_PER_METER;
+      const outlineRecord = record ?? (materials.MI_PC0051_OlOpCamp as MaterialRecord | undefined);
+      const oColors = colors ?? outlineRecord?.parameters?.colors;
+      const oScalars = scalars ?? outlineRecord?.parameters?.scalars;
+      const lineCol = themeOverride?.outlineColor
+        ? new THREE.Color(...themeOverride.outlineColor)
+        : getColorFromParams(oColors, 'FillColor', darkLineColor);
+      const nearWidth = getScalarFromParams(oScalars, 'LineWidthNear', 1) / CM_PER_METER;
+      const farWidth = getScalarFromParams(oScalars, 'LineWidthFar', 1) / CM_PER_METER;
       const isInvertedHull = matName.includes('OlOpCamp');
       const outlineMat = new THREE.ShaderMaterial({
         uniforms: {
@@ -897,6 +920,7 @@ export function createCharaStage(
           uLineWidthFar: { value: farWidth },
           uOutlineSign: { value: isInvertedHull ? -1 : 1 },
           uLineColor: { value: lineCol },
+          uBaseLineColor: { value: getColorFromParams(oColors, 'FillColor', darkLineColor) },
           uItemSilMode: { value: renderMode === 'itemSilhouette' ? 1 : 0 },
         },
         vertexShader: OUTLINE_VERTEX_SHADER,
@@ -937,6 +961,8 @@ export function createCharaStage(
       uniforms: {
         uColorMap: { value: solidWhiteTex },
         uHasColorMap: { value: 0 },
+        uShadowMap: { value: solidWhiteTex },
+        uHasShadowMap: { value: 0 },
         uBackdropTex: { value: backdropTexture ?? solidWhiteTex },
         uHasBackdrop: { value: backdropTexture ? 1 : 0 },
         uBackdropIsLinear: { value: backdropIsLinear ? 1 : 0 },
@@ -1011,6 +1037,19 @@ export function createCharaStage(
       pendingTextures?.push(texPromise);
     }
 
+    const useShadowTex = !colors?.ShadowColor && typeof textures?.ShadowColorTex === 'string';
+    const shKey = useShadowTex ? ueContentPathToAssetKey(textures.ShadowColorTex) : null;
+    if (shKey && shKey in assets) {
+      const shPromise = loadTextureCached(assets[shKey]).then((tex) => {
+        if (!disposed) {
+          mat.uniforms.uShadowMap.value = tex;
+          mat.uniforms.uHasShadowMap.value = 1;
+          mat.needsUpdate = true;
+        }
+      });
+      pendingTextures?.push(shPromise);
+    }
+
     return mat;
   }
 
@@ -1080,7 +1119,11 @@ export function createCharaStage(
       if (mat.uniforms.uLightDir) {
         (mat.uniforms.uLightDir.value as THREE.Vector3).copy(lightDir);
         if (mat.uniforms.uEnvFillColor) {
-          (mat.uniforms.uEnvFillColor.value as THREE.Color).setRGB(fill.R, fill.G, fill.B);
+          if (themeOverride?.envFillColor) {
+            (mat.uniforms.uEnvFillColor.value as THREE.Color).setRGB(...themeOverride.envFillColor);
+          } else {
+            (mat.uniforms.uEnvFillColor.value as THREE.Color).setRGB(fill.R, fill.G, fill.B);
+          }
         }
         if (mat.uniforms.uBackdropTex) {
           mat.uniforms.uBackdropTex.value = backdropTexture ?? solidWhiteTex;
@@ -1088,22 +1131,34 @@ export function createCharaStage(
           mat.uniforms.uBackdropIsLinear.value = backdropIsLinear ? 1 : 0;
         }
         if (mat.uniforms.uGradColorA) {
-          (mat.uniforms.uGradColorA.value as THREE.Color).setRGB(
-            campChara.GradationColorA.R,
-            campChara.GradationColorA.G,
-            campChara.GradationColorA.B,
-          );
-          (mat.uniforms.uGradColorB.value as THREE.Color).setRGB(
-            campChara.GradationColorB.R,
-            campChara.GradationColorB.G,
-            campChara.GradationColorB.B,
-          );
+          if (themeOverride?.gradColorA) {
+            (mat.uniforms.uGradColorA.value as THREE.Color).setRGB(...themeOverride.gradColorA);
+          } else {
+            (mat.uniforms.uGradColorA.value as THREE.Color).setRGB(
+              campChara.GradationColorA.R,
+              campChara.GradationColorA.G,
+              campChara.GradationColorA.B,
+            );
+          }
+          if (themeOverride?.gradColorB) {
+            (mat.uniforms.uGradColorB.value as THREE.Color).setRGB(...themeOverride.gradColorB);
+          } else {
+            (mat.uniforms.uGradColorB.value as THREE.Color).setRGB(
+              campChara.GradationColorB.R,
+              campChara.GradationColorB.G,
+              campChara.GradationColorB.B,
+            );
+          }
           mat.uniforms.uGradOff.value = campChara.GradationOFF;
-          (mat.uniforms.uRimColor.value as THREE.Color).setRGB(
-            campChara.RimLightColor.R,
-            campChara.RimLightColor.G,
-            campChara.RimLightColor.B,
-          );
+          if (themeOverride?.rimColor) {
+            (mat.uniforms.uRimColor.value as THREE.Color).setRGB(...themeOverride.rimColor);
+          } else {
+            (mat.uniforms.uRimColor.value as THREE.Color).setRGB(
+              campChara.RimLightColor.R,
+              campChara.RimLightColor.G,
+              campChara.RimLightColor.B,
+            );
+          }
           (mat.uniforms.uSphereColor.value as THREE.Vector4).set(
             campChara.SphereColor.R,
             campChara.SphereColor.G,
@@ -1117,6 +1172,15 @@ export function createCharaStage(
           mat.uniforms.uSphereRadius.value = campChara.SphereRadius;
           mat.uniforms.uSphereHardness.value = campChara.ShpereHardness;
           mat.uniforms.uRtShadowBlend.value = campChara.RTShadowColor_Blend;
+        }
+      }
+      if (mat.uniforms.uLineColor && mat.uniforms.uBaseLineColor) {
+        if (themeOverride?.outlineColor) {
+          (mat.uniforms.uLineColor.value as THREE.Color).setRGB(...themeOverride.outlineColor);
+        } else {
+          (mat.uniforms.uLineColor.value as THREE.Color).copy(
+            mat.uniforms.uBaseLineColor.value as THREE.Color,
+          );
         }
       }
     }
@@ -1171,7 +1235,7 @@ export function createCharaStage(
           buildMaterialForPrimitive(m.name, m, personaEnv, pendingTextures),
         );
       } else if (node.material) {
-        if (node.material.name === 'MI_CH_Hide') {
+        if (node.material.name === 'MI_CH_Hide' || node.material.name === 'MI_CH_00_MsTr') {
           node.visible = false;
           return;
         }
@@ -1272,6 +1336,11 @@ export function createCharaStage(
 
   function setLookAdjustKey(key: CampCharaKey | null): void {
     overrideLookAdjustKey = key;
+    applyStageTransformAndCamera();
+  }
+
+  function setThemeOverride(theme: CharaThemeOverride | null): void {
+    themeOverride = theme;
     applyStageTransformAndCamera();
   }
 
@@ -1424,6 +1493,7 @@ export function createCharaStage(
     setCharacter,
     setScreen,
     setLookAdjustKey,
+    setThemeOverride,
     setBackdropTexture,
     setBackdropOffsetPx,
     setHeroBlurStrength,

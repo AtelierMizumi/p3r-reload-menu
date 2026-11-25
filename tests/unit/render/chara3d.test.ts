@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import dotenv from 'dotenv';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { camera, characters, lookAdjust, meta } from '../../../src/generated';
+import { camera, characters, lookAdjust, materials, meta, assets } from '../../../src/generated';
 import type { ScreenId } from '../../../src/engine/fsm';
 import {
   buildPostChainConfig,
@@ -199,6 +199,33 @@ describe('chara3d', () => {
     expect(stage.screenId).toBe('skill');
     const skillTex = stage.render(2);
     expect(skillTex).toBeInstanceOf(THREE.Texture);
+    stage.setThemeOverride({ rimColor: [1, 0, 0], outlineColor: [0, 0, 0] });
+    stage.setThemeOverride(null);
     stage.dispose();
+  });
+
+  it('supports PC0005 Kirijo Mitsuru meshes, E000/C351 textures & materials, and PC0051 camp anim fallback', () => {
+    const pc0005Desc = getCharacterDescriptor('PC0005');
+    expect(pc0005Desc.kind).toBe('player');
+    expect(pc0005Desc.masterMeshName).toBe('SK_PC0005_BaseSkelton');
+    expect(pc0005Desc.partMeshNames).toEqual([
+      'SK_PC0005_C002',
+      'SK_PC0005_F000',
+      'SK_PC0005_H000',
+    ]);
+    expect(assets['textures/Xrd777/Characters/Player/PC0005/Models/T_PC0005_E000_00_Col.png']).toBeDefined();
+    expect(assets['textures/Xrd777/Characters/Player/PC0005/Models/T_PC0005_C351_00_Col.png']).toBeDefined();
+    expect(materials.MI_PC0005_E000_00_EyBaMk).toBeDefined();
+    expect(materials.MI_PC0005_C351_00_FuBaMk).toBeDefined();
+    expect(materials.MI_PC0005_C002_00_FuBaMk).toBeDefined();
+    expect(materials.MI_PC0005_H000_00_FuHaMk).toBeDefined();
+    // PC0051 default descriptor remains untouched
+    const pc0051Desc = getCharacterDescriptor('PC0051');
+    expect(pc0051Desc.masterMeshName).toBe('SK_PC0051_BaseSkelton');
+    expect(pc0051Desc.partMeshNames).toEqual([
+      'SK_PC0051_C002',
+      'SK_PC0051_F000',
+      'SK_PC0051_H000',
+    ]);
   });
 });
