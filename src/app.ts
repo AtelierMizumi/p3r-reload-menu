@@ -14,6 +14,7 @@ import { audio as generatedAudio, fixture, input as generatedInput, menuGraph, m
 import { createEquipScreen } from './screens/equip';
 import { createItemScreen } from './screens/item';
 import { createPersonaScreen } from './screens/persona';
+import { createQuestScreen } from './screens/quest';
 import { createRootScreen } from './screens/root';
 import { createSkillScreen } from './screens/skill';
 
@@ -233,6 +234,7 @@ export function createApp(config: AppConfig): P3RApp {
   registerScreen(createItemScreen());
   registerScreen(createEquipScreen());
   registerScreen(createPersonaScreen());
+  registerScreen(createQuestScreen());
   applyRendererSizing();
   updateViewport();
   window.addEventListener('resize', updateViewport);
