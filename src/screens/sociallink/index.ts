@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SkeletonUtils } from 'three/examples/jsm/Addons.js';
 import type { P3RApp, ScreenModule } from '../../app';
-import { loadTextureImage } from '../../engine/assets';
+import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
 import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
@@ -24,6 +24,7 @@ import {
   type Compositor,
   type LayerDef,
 } from '../../render/compositor';
+import { cssFontFamily } from '../../render/fontCss';
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
@@ -40,6 +41,7 @@ import {
   normalizeColor,
   resolveAssetUrl,
   resolveSocialLinkEntries,
+  resolveSocialLinkFontFamily,
   SL_MEAS,
   type RgbaTuple,
   type SocialLinkEntry,
@@ -180,6 +182,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
 
   let charaShadowMat: THREE.ShaderMaterial | null = null;
   let charaHeroMat: THREE.MeshBasicMaterial | null = null;
+  let charaHeroMesh: THREE.Mesh | null = null;
 
   const spriteBatch: SpriteBatch = createSpriteBatch();
   const textures = new Map<string, THREE.Texture>();
@@ -189,8 +192,11 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
   const tarotFrontTexCache = new Map<string, THREE.Texture>();
   let listWedgeTexture: THREE.Texture | null = null;
   const fontFaces = fonts.faces as Record<string, { family?: string } | undefined>;
-  const fontFamily = `"${fontFaces['FOT-SkipPro-E']?.family ?? fontFaces['Font_FOT-SkipStd-E']?.family ?? 'sans-serif'}", sans-serif`;
-  const bumperFontFamily = `"${fontFaces['Amrys-Medium']?.family ?? fontFaces['FOT-SkipPro-E']?.family ?? 'sans-serif'}", sans-serif`;
+  const baseFontFamilyName = resolveSocialLinkFontFamily();
+  const fontFamily = cssFontFamily(baseFontFamilyName);
+  const bumperFontFamily = cssFontFamily(
+    fontFaces[SL_MEAS.fonts?.bumper ?? 'Amrys-Medium']?.family ?? baseFontFamilyName,
+  );
 
   // 3D Tarot Card (Pp2001) attached inside charaStage.scene
   const polyPool = createFramePolyPool();
@@ -657,7 +663,8 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    charaHeroScene.add(new THREE.Mesh(heroGeom, charaHeroMat));
+    charaHeroMesh = new THREE.Mesh(heroGeom, charaHeroMat);
+    charaHeroScene.add(charaHeroMesh);
 
     const layers: LayerDef[] = [
       ...backdropBaseLayers,
@@ -671,8 +678,25 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
         blendMode: 'normal',
         render: (ctx) => {
           if (!charaStage) return;
+          const sCfg = getScreenCameraConfig('socialLink');
+          const cm = SL_MEAS.screen.cmPerMeter;
+          const d = SL_MEAS.detail;
+          const isDetail = currentSubState === 'socialLink.detail';
+          const camOffsetY = isDetail ? d.heroCameraOffsetY : ZERO;
+          const camOffsetZ = isDetail ? d.heroCameraOffsetZ : ZERO;
+          const heroOffX = isDetail ? d.heroOffsetX : ZERO;
+          const heroOffY = isDetail ? d.heroOffsetY : ZERO;
+          charaStage.camera.position.set(
+            sCfg.cameraPos.X / cm,
+            sCfg.cameraPos.Z / cm + camOffsetY,
+            -sCfg.cameraPos.Y / cm + camOffsetZ,
+          );
+          charaStage.camera.updateProjectionMatrix();
+          if (charaHeroMesh) {
+            charaHeroMesh.position.set(heroOffX, heroOffY, ZERO);
+          }
           charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
-          charaStage.setBackdropOffsetPx(0, 0);
+          charaStage.setBackdropOffsetPx(heroOffX, heroOffY);
           const charaTex = charaStage.render(ctx.frame);
           if (charaShadowMat) {
             charaShadowMat.uniforms.uTex.value = charaTex;
@@ -934,6 +958,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
         x: rx + l.communityNameOffsetX,
         y: ry + l.communityNameOffsetY - l.communityNameFontSize * SL_MEAS.screen.half,
         fontSize: l.communityNameFontSize,
+        maxWidth: l.communityNameMaxWidth,
         color: isSelected ? c.white : c.rowSelectedText,
         align: 'center',
         bold: true,
@@ -1250,6 +1275,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       x: d.communityNameX,
       y: d.communityNameY - d.communityNameFontSize * SL_MEAS.screen.half,
       fontSize: d.communityNameFontSize,
+      maxWidth: d.communityNameMaxWidth,
       color: c.white,
       align: 'center',
       bold: true,
@@ -1562,12 +1588,26 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
 
     const profNameSpr = getCampSprite(member.listSprite);
     if (profNameSpr) {
+      const effScale = Math.min(
+        d.profileNameScale,
+        d.profileNameMaxWidth / Math.max(ONE, profNameSpr.width),
+      );
       drawSprite(spriteBatch, profNameSpr, {
         x: d.profileNameX,
         y: d.profileNameY,
-        scaleX: d.profileNameScale,
-        scaleY: d.profileNameScale,
+        scaleX: effScale,
+        scaleY: effScale,
         color: normalizeColor(c.profileNameCyan),
+      });
+    } else if (member.name) {
+      addTextQuad(textScene, {
+        text: member.name,
+        x: d.profileNameX,
+        y: d.profileNameY,
+        fontSize: d.profileNameFontSize,
+        maxWidth: d.profileNameMaxWidth,
+        color: c.profileNameCyan,
+        bold: true,
       });
     }
 
@@ -1645,11 +1685,12 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
 
     if (isDetail) {
       const d = SL_MEAS.detail;
+      const bumperHitTopY = d.bumperY - d.bumperFontSize * SL_MEAS.screen.half;
       hitRegions.addRect(
         'sl-detail-prev',
-        d.chevronLeftX,
-        d.bumperY,
-        d.bumperLeftX - d.chevronLeftX + d.bumperFontSize,
+        d.chevronLeftX - d.chevronOscAmpPx,
+        bumperHitTopY,
+        d.bumperLeftX - d.chevronLeftX + d.bumperFontSize + d.chevronOscAmpPx,
         d.bumperFontSize,
         {
           onClick: () => {
@@ -1660,9 +1701,9 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       );
       hitRegions.addRect(
         'sl-detail-next',
-        d.bumperRightX,
-        d.bumperY,
-        d.chevronRightX - d.bumperRightX + d.bumperFontSize,
+        d.bumperRightX - d.bumperFontSize * SL_MEAS.screen.half,
+        bumperHitTopY,
+        d.chevronRightX - d.bumperRightX + d.bumperFontSize + d.chevronOscAmpPx,
         d.bumperFontSize,
         {
           onClick: () => {
@@ -1761,15 +1802,16 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
         }
       }
 
-      await Promise.all(
-        [...urls].map(async (url) => {
+      await Promise.all([
+        loadBootFonts(),
+        ...[...urls].map(async (url) => {
           const img = await loadImage(url);
           if (img) {
             imagesByUrl.set(url, img);
             textures.set(url, createImageTexture(img));
           }
         }),
-      );
+      ]);
 
       charaStage = createCharaStage(appRef.renderer, 'socialLink');
       await charaStage.setCharacter('PC0051');

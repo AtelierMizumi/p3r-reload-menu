@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
-import { loadTextureImage } from '../../engine/assets';
+import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import { fonts, layout, meta, plg, sprites } from '../../generated';
+import { layout, meta, plg, sprites } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
 import { rgbTupleToStyle, type RgbaTuple } from '../../render/color';
+import { cssFontFamily } from '../../render/fontCss';
 import {
   create2DCamera,
   create2DScene,
@@ -34,7 +35,9 @@ import {
 import {
   buildMissingPersonEntries,
   buildRequestEntries,
+  formatQuestDetailContent,
   getQuestLayout,
+  resolveQuestFontFamily,
   sortQuestEntries,
   type QuestListItem,
   type QuestSortMode,
@@ -189,16 +192,25 @@ class CanvasTextDrawer {
       lineHeight: number;
       maxWidth: number;
       color: RgbaTuple;
+      bold?: boolean;
       italic?: boolean;
       alpha?: number;
     },
   ): void {
     const trimmed = opts.text.trim();
     if (!trimmed || typeof document === 'undefined') return;
-    const key = `${trimmed}|${opts.fontSize}|${opts.maxWidth}|${opts.lineHeight}|${opts.color.join(',')}|${opts.italic ? 1 : 0}`;
+    const key = `${trimmed}|${opts.fontSize}|${opts.maxWidth}|${opts.lineHeight}|${opts.color.join(',')}|${opts.bold ? 1 : 0}|${opts.italic ? 1 : 0}`;
     let entry = this.cache.get(key);
     if (!entry) {
-      entry = this.renderEntry(trimmed, opts.fontSize, opts.lineHeight, opts.maxWidth, opts.color, Boolean(opts.italic));
+      entry = this.renderEntry(
+        trimmed,
+        opts.fontSize,
+        opts.lineHeight,
+        opts.maxWidth,
+        opts.color,
+        Boolean(opts.bold),
+        Boolean(opts.italic),
+      );
       this.cache.set(key, entry);
     }
     if (!entry) return;
@@ -214,13 +226,14 @@ class CanvasTextDrawer {
     lineHeight: number,
     maxWidth: number,
     color: RgbaTuple,
+    bold: boolean,
     italic: boolean,
   ): QuestSpriteTextEntry & { releaseMat: () => void } {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
-    const faces = fonts.faces as Record<string, { family?: string } | undefined>;
-    const family = faces['FOT-SkipPro-E']?.family ?? faces['Font_FOT-SkipStd-E']?.family ?? 'sans-serif';
-    const fontSpec = `${italic ? 'italic ' : ''}${fontSize}px "${family}", sans-serif`;
+    const family = resolveQuestFontFamily();
+    const stylePrefix = `${italic ? 'italic ' : ''}${bold ? 'bold ' : ''}`;
+    const fontSpec = `${stylePrefix}${fontSize}px ${cssFontFamily(family)}`;
     if (!ctx) {
       const fallbackTex = new THREE.CanvasTexture(canvas);
       const fallbackMat = createBasicMaterial2D({ map: fallbackTex, opacity: FULL_OPACITY });
@@ -234,7 +247,7 @@ class CanvasTextDrawer {
     }
     ctx.font = fontSpec;
     const lines = wrapTextLines(ctx, textStr, maxWidth);
-    const pad = 4;
+    const pad = getQuestLayout().detail.padPx;
     let measuredW = 1;
     for (const ln of lines) {
       measuredW = Math.max(measuredW, Math.ceil(ctx.measureText(ln).width));
@@ -667,11 +680,21 @@ export function createQuestScreen(): QuestScreenModule {
     const sub = appRef?.fsm.state().subStateId;
     if (sub === 'quest.requests') {
       activeTab = 'requests';
+      detailSourceTab = 'requests';
       detailOpen = false;
     } else if (sub === 'quest.missingPersons') {
       activeTab = 'missingPersons';
+      detailSourceTab = 'missingPersons';
       detailOpen = false;
     } else if (sub === 'quest.detail') {
+      if (!detailOpen) {
+        detailSourceTab = activeTab;
+        const curItem = getActiveList()[getActiveCursor()];
+        if (curItem && curItem.kind === 'missingPersons') {
+          curItem.isNew = false;
+        }
+      }
+      activeTab = detailSourceTab;
       detailOpen = true;
     }
   }
@@ -937,35 +960,62 @@ export function createQuestScreen(): QuestScreenModule {
     if (headingSpr) {
       drawSprite(batch, headingSpr, {
         x: d.cardX + d.padding,
-        y: d.cardY + d.padding,
+        y: d.cardY + d.headingOffsetY,
         scaleX: 1,
         scaleY: 1,
         color: c.headingCyan,
       });
     }
 
-    const bodyText =
-      item.kind === 'requests'
-        ? `${item.detailText}\n\n${item.taskText}`
-        : [
-            item.ageText ? `Age: ${item.ageText}` : '',
-            item.sexText ? `Sex: ${item.sexText}` : '',
-            item.jobText ? `Occupation: ${item.jobText}` : '',
-            item.lastSightedText ? `Last Sighted: ${item.lastSightedText}` : '',
-          ]
-            .filter(Boolean)
-            .join('\n');
+    const detailCopy = formatQuestDetailContent(item);
+    const contentMaxW = d.cardW - d.padding * 2;
 
     textDrawer.draw(detailScene, {
-      text: bodyText,
+      text: detailCopy.title,
       x: d.cardX + d.padding,
-      y: d.cardY + d.padding * 3,
+      y: d.cardY + d.titleOffsetY,
+      fontSize: d.titleFontSize,
+      lineHeight: d.titleFontSize,
+      maxWidth: contentMaxW,
+      color: c.white,
+      bold: true,
+      alpha,
+    });
+
+    textDrawer.draw(detailScene, {
+      text: detailCopy.metaLine,
+      x: d.cardX + d.padding,
+      y: d.cardY + d.metaOffsetY,
+      fontSize: d.metaFontSize,
+      lineHeight: d.metaFontSize,
+      maxWidth: contentMaxW,
+      color: c.detailAccentCyan,
+      alpha,
+    });
+
+    textDrawer.draw(detailScene, {
+      text: detailCopy.body,
+      x: d.cardX + d.padding,
+      y: d.cardY + d.bodyOffsetY,
       fontSize: d.bodyFontSize,
       lineHeight: m.lowerPanel.lineHeight,
-      maxWidth: d.cardW - d.padding * 2,
+      maxWidth: contentMaxW,
       color: c.white,
       alpha,
     });
+
+    if (detailCopy.reward) {
+      textDrawer.draw(detailScene, {
+        text: detailCopy.reward,
+        x: d.cardX + d.padding,
+        y: d.cardY + d.rewardOffsetY,
+        fontSize: d.bodyFontSize,
+        lineHeight: m.lowerPanel.lineHeight,
+        maxWidth: contentMaxW,
+        color: c.detailAccentCyan,
+        alpha,
+      });
+    }
 
     if (item.kind === 'requests') {
       const diffSpr = getCampSprite(s.difficultyLabel);
@@ -976,19 +1026,6 @@ export function createQuestScreen(): QuestScreenModule {
           scaleX: 1,
           scaleY: 1,
           color: c.headingCyan,
-        });
-      }
-      const rewardText = item.rewardText ? `Reward: ${item.rewardText}` : '';
-      if (rewardText) {
-        textDrawer.draw(detailScene, {
-          text: rewardText,
-          x: d.cardX + d.padding,
-          y: d.starY + d.padding * 2,
-          fontSize: d.bodyFontSize,
-          lineHeight: m.lowerPanel.lineHeight,
-          maxWidth: d.cardW - d.padding * 2,
-          color: c.detailAccentCyan,
-          alpha,
         });
       }
     } else {
@@ -1050,6 +1087,20 @@ export function createQuestScreen(): QuestScreenModule {
       },
     );
 
+    hitRegions.addRect(
+      'quest-sort',
+      q.list.headerStatusX,
+      q.list.sortTriY - q.detail.padPx * 2,
+      q.list.rowRightX - q.list.headerStatusX,
+      q.list.firstRowY - q.list.sortTriY,
+      {
+        onClick: () => {
+          triggerScreenAction(appRef, selfApi.onAction, 'option', frame);
+          return true;
+        },
+      },
+    );
+
     const list = getActiveList();
     const scroll = activeTab === 'requests' ? requestsScroll : missingScroll;
     const visCount = Math.min(q.list.visibleRows, Math.max(0, list.length - scroll));
@@ -1097,8 +1148,9 @@ export function createQuestScreen(): QuestScreenModule {
       }
 
       const urls = collectQuestTextureUrls();
-      await Promise.all(
-        urls.map(async (url) => {
+      await Promise.all([
+        loadBootFonts(),
+        ...urls.map(async (url) => {
           if (textures.has(url)) return;
           try {
             const img = await loadTextureImage(url);
@@ -1107,7 +1159,7 @@ export function createQuestScreen(): QuestScreenModule {
             // Optional sheet not available in test environment
           }
         }),
-      );
+      ]);
 
       charaStage = createCharaStage(appRef.renderer, 'quest');
       await charaStage.setCharacter('PC0051');
@@ -1129,7 +1181,15 @@ export function createQuestScreen(): QuestScreenModule {
         requestsScroll = 0;
         missingScroll = 0;
         detailOpen = false;
+        activeTab = 'requests';
+        detailSourceTab = 'requests';
         rebuildSortedLists();
+      } else if (from.subStateId === 'quest.missingPersons') {
+        activeTab = 'missingPersons';
+        detailSourceTab = 'missingPersons';
+      } else if (from.subStateId === 'quest.requests') {
+        activeTab = 'requests';
+        detailSourceTab = 'requests';
       }
       syncFromFsm();
       if (charaStage) {
@@ -1154,6 +1214,8 @@ export function createQuestScreen(): QuestScreenModule {
       missingScroll = 0;
       detailOpen = false;
       activeTab = 'requests';
+      detailSourceTab = 'requests';
+      lastSteadyUiKey = '';
       rebuildSortedLists();
     },
 
@@ -1174,7 +1236,14 @@ export function createQuestScreen(): QuestScreenModule {
         return true;
       }
 
-      if (action === 'sort' || action === 'subAction' || action === 'pageDown') {
+      if (
+        action === 'sort' ||
+        action === 'subAction' ||
+        action === 'pageDown' ||
+        action === 'prevSubTab' ||
+        action === 'nextSubTab' ||
+        action === 'option'
+      ) {
         if (detailOpen) return true;
         sortMode = sortMode === 'no' ? 'status' : 'no';
         rebuildSortedLists();
@@ -1185,6 +1254,7 @@ export function createQuestScreen(): QuestScreenModule {
       if (action === 'nextTab' || action === 'prevTab') {
         if (detailOpen) return true;
         activeTab = action === 'nextTab' ? 'missingPersons' : 'requests';
+        detailSourceTab = activeTab;
         tabChangeFrame = frame;
         return false;
       }
@@ -1192,6 +1262,10 @@ export function createQuestScreen(): QuestScreenModule {
       if (action === 'detail' || action === 'confirm') {
         if (detailOpen) return true;
         detailSourceTab = activeTab;
+        const curItem = list[getActiveCursor()];
+        if (curItem && curItem.kind === 'missingPersons') {
+          curItem.isNew = false;
+        }
         detailOpen = true;
         tabChangeFrame = frame;
         if (action === 'confirm' && appRef?.fsm) {
@@ -1203,10 +1277,16 @@ export function createQuestScreen(): QuestScreenModule {
 
       if (action === 'cancel') {
         if (detailOpen) {
+          const restoreMissing =
+            activeTab === 'missingPersons' || detailSourceTab === 'missingPersons';
           detailOpen = false;
           tabChangeFrame = frame;
-          if (detailSourceTab === 'missingPersons' && appRef?.fsm) {
-            appRef.fsm.setState('quest.missingPersons', frame);
+          if (restoreMissing) {
+            activeTab = 'missingPersons';
+            detailSourceTab = 'missingPersons';
+            if (appRef?.fsm) {
+              appRef.fsm.setState('quest.missingPersons', frame);
+            }
             return true;
           }
           return !appRef;
@@ -1254,7 +1334,7 @@ export function createQuestScreen(): QuestScreenModule {
         frame - enterFrame > settleFrames &&
         frame - tabChangeFrame > settleFrames &&
         frame - cursorAnimFrame > settleFrames;
-      const uiKey = `${activeTab}|${sortMode}|${cursorIdx}|${scrollIdx}|${detailOpen ? 1 : 0}|${getKeyHelpGlyphPlatform()}`;
+      const uiKey = `${activeTab}|${sortMode}|${cursorIdx}|${scrollIdx}|${detailOpen ? 1 : 0}|${selectedItem?.isNew ? 1 : 0}|${getKeyHelpGlyphPlatform()}`;
       if (isSettled && uiKey === lastSteadyUiKey) {
         backdrop?.update(frame, enterFrame);
         if (detailLayer) detailLayer.visible = detailOpen;
@@ -1536,8 +1616,9 @@ export function createQuestScreen(): QuestScreenModule {
             y: rowY + m.list.titleYOffset,
             fontSize: m.list.titleFontSize,
             lineHeight: m.list.titleFontSize,
-            maxWidth: m.list.deadlineCenterX - m.list.titleX,
+            maxWidth: m.list.deadlineCenterX - m.list.titleX - m.detail.titleRightMargin,
             color: textColor,
+            bold: selected,
           });
         }
 
@@ -1672,6 +1753,7 @@ export function createQuestScreen(): QuestScreenModule {
     },
 
     getDebugState(): QuestDebugState {
+      syncFromFsm();
       const list = getActiveList();
       const idx = getActiveCursor();
       return {

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
+import type { AudioSettings } from '../../audio/engine';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
 import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
-import { assets, layout, meta, plg, sprites } from '../../generated';
+import { assets, fixture, meta, plg, sprites } from '../../generated';
 import type { PlgShapeDef } from '../../generated/plg';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
 import { createCharaBlitMaterial, setCharaBlitShadow } from '../../render/charaBlit';
@@ -41,15 +42,19 @@ import {
   buildRewindSlots,
   buildSaveLoadSlots,
   buildTutorialTabs,
+  computeSystemTopItemRects,
+  formatPlayTime,
   getActionConfirmCopy,
   getCampParamSystem,
   getCampSystemLayoutRows,
   getCampSystemTriangles,
   getReturnToTitleText,
+  resolveLocationName,
   type ConfigCategory,
   type ConfigDetailEntry,
   type DictionaryEntry,
   type SaveSlotEntry,
+  type SoundSettingField,
   type TutorialTab,
 } from './data';
 import {
@@ -135,17 +140,27 @@ const TEX_EQ_TEX2_KEY = 'textures/Xrd777/UI/Configuration/Textures/T_UI_Camp_Con
 const TEX_EQ_TEX3_KEY = 'textures/Xrd777/UI/Configuration/Textures/T_UI_Camp_Config_Equalizer03.png';
 
 export interface SystemDebugState {
+  readonly currentSubState: SubStateId;
   readonly topIndex: number;
   readonly tutorialTabIndex: number;
   readonly tutorialCursor: number;
+  readonly tutorialDetailOpen: boolean;
+  readonly activeTutorialTitle: string;
+  readonly activeTutorialBody: string;
   readonly configCategoryIndex: number;
   readonly configDetailSelectedValue: string;
   readonly dictionaryCursor: number;
   readonly dictionaryScroll: number;
+  readonly dictionaryDetailOpen: boolean;
+  readonly activeDictionaryTitle: string;
+  readonly activeDictionaryBody: string;
   readonly rewindCursor: number;
+  readonly rewindConfirmOpen: boolean;
   readonly saveLoadCursor: number;
   readonly saveLoadConfirmOpen: boolean;
   readonly confirmChoice: boolean;
+  readonly selectedSaveSlot: SaveSlotEntry | null;
+  readonly soundSettings: AudioSettings;
 }
 
 export interface SystemScreenModule extends ScreenModule {
@@ -302,16 +317,93 @@ export function createSystemScreen(): SystemScreenModule {
   let tutorialTabIndex = 0;
   let tutorialCursor = 0;
   let tutorialScroll = 0;
+  let tutorialDetailOpen = false;
   let configCategoryIndex = 0;
   let configDetailCursor = 0;
   let configDetailScroll = 0;
   let dictionaryCursor = 0;
   let dictionaryScroll = 0;
+  let dictionaryDetailOpen = false;
   let rewindCursor = 0;
+  let rewindConfirmOpen = false;
   let saveLoadCursor = 0;
   let saveLoadScroll = 0;
   let saveLoadConfirmOpen = false;
   let confirmChoice = false;
+  let saveMutationCount = 0;
+  let lastPointerX = 0;
+
+  function createDefaultAudioSettings(): AudioSettings {
+    const c = getSystemLayout().constants;
+    return {
+      masterVolume: c.defaultMasterVolume,
+      bgmVolume: c.defaultBgmVolume,
+      seVolume: c.defaultSeVolume,
+      bgmMuted: false,
+      unfocusedDucking: c.defaultUnfocusedDucking,
+    };
+  }
+
+  let localAudioSettings: AudioSettings = createDefaultAudioSettings();
+
+  function readAudioSettings(): AudioSettings {
+    if (appRef?.audio) {
+      localAudioSettings = appRef.audio.getSettings();
+    }
+    return localAudioSettings;
+  }
+
+  function formatSoundRowValue(field: SoundSettingField, audio: AudioSettings): string {
+    if (field === 'bgmMuted') {
+      return audio.bgmMuted ? 'ON' : 'OFF';
+    }
+    const pct = Math.round(audio[field] * getSystemLayout().constants.hundred);
+    return `${pct}%`;
+  }
+
+  function stepSoundSetting(field: SoundSettingField, direction: number): void {
+    const cur = readAudioSettings();
+    if (field === 'bgmMuted') {
+      const nextMuted = !cur.bgmMuted;
+      if (appRef?.audio) {
+        appRef.audio.setMuted(nextMuted);
+        localAudioSettings = appRef.audio.updateSettings({ bgmMuted: nextMuted });
+      } else {
+        localAudioSettings = { ...cur, bgmMuted: nextMuted };
+      }
+      return;
+    }
+    const step = getSystemLayout().constants.soundStepUnit;
+    const rawNext = Math.min(1, Math.max(0, Math.round((cur[field] + direction * step) / step) * step));
+    const patch: Partial<AudioSettings> = { [field]: rawNext };
+    if (appRef?.audio) {
+      localAudioSettings = appRef.audio.updateSettings(patch);
+    } else {
+      localAudioSettings = { ...cur, ...patch };
+    }
+  }
+
+  function setSoundSettingRatio(field: SoundSettingField, ratio: number): void {
+    const cur = readAudioSettings();
+    if (field === 'bgmMuted') {
+      const nextMuted = !cur.bgmMuted;
+      if (appRef?.audio) {
+        appRef.audio.setMuted(nextMuted);
+        localAudioSettings = appRef.audio.updateSettings({ bgmMuted: nextMuted });
+      } else {
+        localAudioSettings = { ...cur, bgmMuted: nextMuted };
+      }
+      return;
+    }
+    const step = getSystemLayout().constants.soundStepUnit;
+    const clamped = Math.min(1, Math.max(0, Math.round(ratio / step) * step));
+    const patch: Partial<AudioSettings> = { [field]: clamped };
+    if (appRef?.audio) {
+      localAudioSettings = appRef.audio.updateSettings(patch);
+    } else {
+      localAudioSettings = { ...cur, ...patch };
+    }
+  }
 
   function resolveTexture(url: string): THREE.Texture | null {
     return uiTextures.get(url) ?? null;
@@ -610,38 +702,33 @@ export function createSystemScreen(): SystemScreenModule {
     const whiteLin = srgbToLinearTuple(c.white);
     const shadowLin = srgbToLinearTuple(c.helpShadow);
 
-    const originX = m.systemTop.menuGroupOrigin.x;
-    const originY = m.systemTop.menuGroupOrigin.y;
     const half = m.constants.half;
+    const itemRects = computeSystemTopItemRects(topIndex);
 
     for (let i = 0; i < SYSTEM_TOP_ITEMS.length; i++) {
       const item = SYSTEM_TOP_ITEMS[i];
+      const rect = itemRects[i];
       const spr = getCampSprite(item.menuSpriteIndex);
-      if (!spr) continue;
+      if (!spr || !rect) continue;
       const isSelected = i === topIndex;
-      const row = layoutRows[isSelected ? item.layoutOnKey : item.layoutOffKey];
-      const itemX = originX + (row?.X ?? 0);
-      const itemY = originY + (row?.Y ?? 0);
-      const angleDeg = -(row?.Angle ?? 0);
+      const itemX = rect.cx;
+      const itemY = rect.cy;
+      const angleDeg = rect.angleDeg;
 
       if (!isSelected) {
-        const sc = row?.Scale ?? 1;
         drawSprite(baseBatch, spr, {
           x: itemX,
           y: itemY,
-          scaleX: sc,
-          scaleY: sc,
+          scaleX: rect.scaleX,
+          scaleY: rect.scaleY,
           angleDeg,
           originX: half,
           originY: half,
           color: item.brightTint ? brightIceCyan : unselectedCyan,
         });
       } else {
-        const textScaleVec = sysParams[`Edit_CursorOn_${item.cursorParamKey}_Text_Scale`] as
-          | { readonly X?: number; readonly Y?: number }
-          | undefined;
-        const tsx = textScaleVec?.X ?? m.systemTop.menuSelectedScale;
-        const tsy = textScaleVec?.Y ?? m.systemTop.menuSelectedScale;
+        const tsx = rect.scaleX;
+        const tsy = rect.scaleY;
 
         drawSprite(baseBatch, spr, {
           x: itemX,
@@ -1148,8 +1235,19 @@ export function createSystemScreen(): SystemScreenModule {
       s.tutorialPromptFg,
       s.tutorialPromptBg,
       t.guide,
-      [{ button: 'A', label: 'back' }],
+      tutorialDetailOpen
+        ? [{ button: 'A', label: 'back' }]
+        : [
+            { button: 'B', label: 'confirm' },
+            { button: 'A', label: 'back' },
+          ],
     );
+    if (tutorialDetailOpen) {
+      const selectedEntry = activeTab.entries[tutorialCursor];
+      if (selectedEntry) {
+        drawReadingDetailModal(selectedEntry.title, selectedEntry.body);
+      }
+    }
   }
 
   function renderConfigScreen(frame: number, isDetail: boolean): void {
@@ -1415,8 +1513,11 @@ export function createSystemScreen(): SystemScreenModule {
             ),
           );
         }
+        const curAudio = readAudioSettings();
         const optIdx = configOptionValues.get(row.id) ?? row.defaultOptionIndex;
-        const valText = row.options[optIdx] ?? row.options[0] ?? '';
+        const valText = row.audioField
+          ? formatSoundRowValue(row.audioField, curAudio)
+          : (row.options[optIdx] ?? row.options[0] ?? '');
         textCache.draw(subTextScene, {
           fontId: FONT_CAMP_ID,
           textId: row.label,
@@ -1426,14 +1527,68 @@ export function createSystemScreen(): SystemScreenModule {
           color: selected ? c.black : c.unselectedCyan,
           maxWidth: cfg.list.maxWidth,
         });
-        textCache.draw(subTextScene, {
-          fontId: FONT_CAMP_ID,
-          textId: selected ? `< ${valText} >` : valText,
-          x: cfg.list.valueX,
-          y: rowY + cfg.list.textYOffset,
-          fontSize: cfg.list.fontSize,
-          color: selected ? c.black : c.brightIceCyan,
-        });
+        if (row.audioField && row.audioField !== 'bgmMuted') {
+          const ratio = Math.min(1, Math.max(0, curAudio[row.audioField]));
+          const trackGeom = createTopDownRectGeometry(
+            cfg.list.sliderWidth,
+            cfg.list.sliderHeight,
+            srgbToLinearTuple(selected ? c.rewindSlotNavy : c.scrollbarTrack),
+          );
+          subListScene.add(
+            createMesh2D(
+              trackGeom,
+              new THREE.MeshBasicMaterial({
+                vertexColors: true,
+                transparent: true,
+                depthTest: false,
+                depthWrite: false,
+                side: THREE.DoubleSide,
+              }),
+              cfg.list.sliderX,
+              rowY + cfg.list.sliderYOffset,
+              0,
+            ),
+          );
+          if (ratio > 0) {
+            const fillGeom = createTopDownRectGeometry(
+              Math.max(1, cfg.list.sliderWidth * ratio),
+              cfg.list.sliderHeight,
+              srgbToLinearTuple(selected ? c.cursorPink : c.mp3GlowCyan),
+            );
+            subListScene.add(
+              createMesh2D(
+                fillGeom,
+                new THREE.MeshBasicMaterial({
+                  vertexColors: true,
+                  transparent: true,
+                  depthTest: false,
+                  depthWrite: false,
+                  side: THREE.DoubleSide,
+                }),
+                cfg.list.sliderX,
+                rowY + cfg.list.sliderYOffset,
+                0,
+              ),
+            );
+          }
+          textCache.draw(subTextScene, {
+            fontId: FONT_CAMP_ID,
+            textId: selected ? `< ${valText} >` : valText,
+            x: cfg.list.sliderValueX,
+            y: rowY + cfg.list.textYOffset,
+            fontSize: cfg.list.fontSize,
+            color: selected ? c.black : c.brightIceCyan,
+          });
+        } else {
+          textCache.draw(subTextScene, {
+            fontId: FONT_CAMP_ID,
+            textId: selected ? `< ${valText} >` : valText,
+            x: cfg.list.valueX,
+            y: rowY + cfg.list.textYOffset,
+            fontSize: cfg.list.fontSize,
+            color: selected ? c.black : c.brightIceCyan,
+          });
+        }
       }
     }
 
@@ -1558,8 +1713,135 @@ export function createSystemScreen(): SystemScreenModule {
       s.dictionaryPromptFg,
       s.dictionaryPromptBg,
       d.guide,
-      [{ button: 'A', label: 'back' }],
+      dictionaryDetailOpen
+        ? [{ button: 'A', label: 'back' }]
+        : [
+            { button: 'B', label: 'confirm' },
+            { button: 'A', label: 'back' },
+          ],
     );
+    if (dictionaryDetailOpen) {
+      const selectedEntry = dictionaryEntries[dictionaryCursor];
+      if (selectedEntry) {
+        drawReadingDetailModal(selectedEntry.title, selectedEntry.body);
+      }
+    }
+  }
+
+  function drawReadingDetailModal(title: string, body: string): void {
+    const m = getSystemLayout();
+    const c = m.colors;
+    const rm = m.readingModal;
+
+    const dimGeom = createTopDownRectGeometry(
+      meta.logicalWidth,
+      meta.logicalHeight,
+      srgbToLinearTuple(c.dialogBackdrop),
+    );
+    modalScene.add(
+      createMesh2D(
+        dimGeom,
+        new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+        0,
+        0,
+        0,
+      ),
+    );
+
+    const cardGeom = createSlantedQuadGeometry(
+      rm.cardX,
+      rm.cardX + rm.cardW,
+      rm.cardH,
+      m.tutorial.list.pillSlant,
+      srgbToLinearTuple(c.dialogCardBg),
+    );
+    modalScene.add(
+      createMesh2D(
+        cardGeom,
+        new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+        0,
+        rm.cardY,
+        0,
+      ),
+    );
+
+    const stripeGeom = createSlantedQuadGeometry(
+      rm.cardX,
+      rm.cardX + rm.cardW,
+      rm.stripeHeight,
+      m.tutorial.list.pillSlant,
+      srgbToLinearTuple(c.rowStripePink),
+    );
+    modalScene.add(
+      createMesh2D(
+        stripeGeom,
+        new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+        0,
+        rm.cardY,
+        0,
+      ),
+    );
+
+    const contentW = rm.cardW - rm.padding * 2;
+    textCache.draw(modalScene, {
+      fontId: FONT_CAMP_ID,
+      textId: title,
+      x: rm.cardX + rm.padding,
+      y: rm.cardY + rm.padding,
+      fontSize: rm.titleFontSize,
+      color: c.dialogTitleCyan,
+      maxWidth: contentW,
+    });
+
+    const divGeom = createTopDownRectGeometry(
+      contentW,
+      rm.dividerHeight,
+      srgbToLinearTuple(c.unselectedCyan),
+    );
+    modalScene.add(
+      createMesh2D(
+        divGeom,
+        new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+        rm.cardX + rm.padding,
+        rm.cardY + rm.padding + rm.dividerOffsetY,
+        0,
+      ),
+    );
+
+    textCache.draw(modalScene, {
+      fontId: FONT_CAMP_ID,
+      textId: body,
+      x: rm.cardX + rm.padding,
+      y: rm.cardY + rm.padding + rm.bodyOffsetY,
+      fontSize: rm.bodyFontSize,
+      color: c.white,
+      maxWidth: contentW,
+      lineHeight: rm.lineHeight,
+    });
   }
 
   function drawSaveDigits(
@@ -2021,7 +2303,8 @@ export function createSystemScreen(): SystemScreenModule {
       true,
     );
 
-    if (saveLoadConfirmOpen) {
+    const modalOpen = mode === 'rewind' ? rewindConfirmOpen : saveLoadConfirmOpen;
+    if (modalOpen) {
       const targetSlot = slotsList[cursor];
       const confirmMode =
         mode === 'rewind'
@@ -2044,7 +2327,21 @@ export function createSystemScreen(): SystemScreenModule {
   function syncFromFsm(): void {
     const state = appRef?.fsm.state().subStateId;
     if (state && (SYSTEM_SUBSTATES as readonly string[]).includes(state)) {
-      currentSubState = state;
+      if (state !== currentSubState) {
+        currentSubState = state;
+        tutorialDetailOpen = false;
+        dictionaryDetailOpen = false;
+        rewindConfirmOpen = false;
+        saveLoadConfirmOpen = false;
+        confirmChoice = false;
+        if (state === 'system.loadData' || state === 'system.saveData') {
+          saveLoadScroll = adjustListScroll(
+            saveLoadCursor,
+            saveLoadScroll,
+            getSystemLayout().constants.visibleSaveLoadSlots,
+          );
+        }
+      }
     }
   }
 
@@ -2059,16 +2356,22 @@ export function createSystemScreen(): SystemScreenModule {
     tutorialTabIndex = 0;
     tutorialCursor = 0;
     tutorialScroll = 0;
+    tutorialDetailOpen = false;
     configCategoryIndex = 0;
     configDetailCursor = 0;
     configDetailScroll = 0;
     dictionaryCursor = 0;
     dictionaryScroll = 0;
+    dictionaryDetailOpen = false;
     rewindCursor = 0;
+    rewindConfirmOpen = false;
     saveLoadCursor = 0;
     saveLoadScroll = 0;
     saveLoadConfirmOpen = false;
     confirmChoice = false;
+    saveMutationCount = 0;
+    lastSteadyUiKey = '';
+    localAudioSettings = createDefaultAudioSettings();
     saveSlots = buildSaveLoadSlots();
     seedConfigValues();
   }
@@ -2081,45 +2384,52 @@ export function createSystemScreen(): SystemScreenModule {
     const m = getSystemLayout();
 
     if (currentSubState === 'system.top') {
-      const campFramesDef = sprites.SPR_UI_Camp?.frames;
-      const sysLayout = layout.DT_UILayout_CampSystem as Record<
-        string,
-        { readonly X: number; readonly Y: number } | undefined
-      >;
-      const fallbackPitch = m.config.list.rowPitchY;
+      const itemRects = computeSystemTopItemRects(topIndex);
       for (let i = 0; i < SYSTEM_TOP_ITEMS.length; i += 1) {
         const item = SYSTEM_TOP_ITEMS[i];
-        const pt = sysLayout[item.layoutOnKey];
-        if (!pt) continue;
-        const fr = campFramesDef?.[String(item.menuSpriteIndex)]?.[0];
-        const w = (fr?.width ?? fallbackPitch * 4) * m.systemTop.menuSelectedScale;
-        const h = (fr?.height ?? fallbackPitch) * m.systemTop.menuSelectedScale;
-        const cx = m.systemTop.menuGroupOrigin.x + pt.X;
-        const cy = m.systemTop.menuGroupOrigin.y + pt.Y;
-        hitRegions.addRect(`sys-top-${item.key}`, cx - w * m.constants.half, cy - h * m.constants.half, w, h, {
-          onHover: () => {
-            if (topIndex !== i) {
+        const rect = itemRects[i];
+        if (!rect) continue;
+        hitRegions.addRect(
+          `sys-top-${item.key}`,
+          rect.cx - rect.hitWidth * m.constants.half,
+          rect.cy - rect.hitHeight * m.constants.half,
+          rect.hitWidth,
+          rect.hitHeight,
+          {
+            onHover: () => {
+              if (topIndex !== i) {
+                topIndex = i;
+                cursorAnimFrame = frame;
+              }
+              return true;
+            },
+            onClick: () => {
               topIndex = i;
               cursorAnimFrame = frame;
-            }
-            return true;
+              if (appRef) {
+                appRef.fsm.dispatch(item.openAction as Action);
+                syncFromFsm();
+              } else {
+                triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
+              }
+              return true;
+            },
           },
-          onClick: () => {
-            topIndex = i;
-            cursorAnimFrame = frame;
-            if (appRef) {
-              appRef.fsm.dispatch(item.openAction);
-            } else {
-              triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
-            }
-            return true;
-          },
-        });
+        );
       }
       return;
     }
 
     if (currentSubState === 'system.tutorial') {
+      if (tutorialDetailOpen) {
+        hitRegions.addRect('sys-tut-modal-close', 0, 0, meta.logicalWidth, meta.logicalHeight, {
+          onClick: () => {
+            triggerScreenAction(appRef, selfApi.onAction, 'cancel', frame);
+            return true;
+          },
+        });
+        return;
+      }
       const t = m.tutorial.tabs;
       const tl = m.tutorial.list;
       hitRegions.addRect(
@@ -2160,6 +2470,7 @@ export function createSystemScreen(): SystemScreenModule {
           },
           onClick: () => {
             tutorialCursor = idx;
+            triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
             return true;
           },
         });
@@ -2189,10 +2500,11 @@ export function createSystemScreen(): SystemScreenModule {
     if (currentSubState === 'system.configDetail') {
       const cl = m.config.list;
       const activeCat = configCategories[configCategoryIndex] ?? configCategories[0];
-      const rows = buildConfigDetailEntries(activeCat.id);
+      const rows = configDetailCache.get(activeCat.id) ?? buildConfigDetailEntries(activeCat.id);
       const visCount = Math.min(m.constants.visibleTutorialRows, Math.max(0, rows.length - configDetailScroll));
       for (let r = 0; r < visCount; r += 1) {
         const idx = configDetailScroll + r;
+        const row = rows[idx];
         const ry = cl.startY + r * cl.rowPitchY;
         hitRegions.addRect(`sys-cfg-detail-${r}`, cl.pillLeftX, ry, cl.detailPillRightX - cl.pillLeftX, cl.pillHeight, {
           onHover: () => {
@@ -2205,11 +2517,35 @@ export function createSystemScreen(): SystemScreenModule {
             return true;
           },
         });
+        if (row?.audioField && row.audioField !== 'bgmMuted') {
+          const field = row.audioField;
+          hitRegions.addRect(`sys-cfg-slider-${r}`, cl.sliderX, ry, cl.sliderWidth, cl.pillHeight, {
+            onHover: () => {
+              configDetailCursor = idx;
+              return true;
+            },
+            onClick: () => {
+              configDetailCursor = idx;
+              const ratio = (lastPointerX - cl.sliderX) / Math.max(1, cl.sliderWidth);
+              setSoundSettingRatio(field, ratio);
+              return true;
+            },
+          });
+        }
       }
       return;
     }
 
     if (currentSubState === 'system.dictionary') {
+      if (dictionaryDetailOpen) {
+        hitRegions.addRect('sys-dict-modal-close', 0, 0, meta.logicalWidth, meta.logicalHeight, {
+          onClick: () => {
+            triggerScreenAction(appRef, selfApi.onAction, 'cancel', frame);
+            return true;
+          },
+        });
+        return;
+      }
       const dl = m.dictionary.list;
       const visCount = Math.min(m.constants.visibleDictionaryRows, Math.max(0, dictionaryEntries.length - dictionaryScroll));
       for (let r = 0; r < visCount; r += 1) {
@@ -2222,6 +2558,7 @@ export function createSystemScreen(): SystemScreenModule {
           },
           onClick: () => {
             dictionaryCursor = idx;
+            triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
             return true;
           },
         });
@@ -2257,7 +2594,8 @@ export function createSystemScreen(): SystemScreenModule {
     }
 
     if (currentSubState === 'system.rewind' || currentSubState === 'system.loadData' || currentSubState === 'system.saveData') {
-      if (saveLoadConfirmOpen) {
+      const modalOpen = currentSubState === 'system.rewind' ? rewindConfirmOpen : saveLoadConfirmOpen;
+      if (modalOpen) {
         const rt = m.returnToTitle;
         hitRegions.addRect('sys-slot-yes', rt.buttonYesX, rt.buttonY, rt.buttonW, rt.buttonH, {
           onHover: () => {
@@ -2316,9 +2654,13 @@ export function createSystemScreen(): SystemScreenModule {
 
     setContext(app: P3RApp): void {
       appRef = app;
+      if (app.audio) {
+        localAudioSettings = app.audio.getSettings();
+      }
     },
 
     onPointer(ev: PointerInput, frame: number): boolean {
+      lastPointerX = ev.x;
       syncHitRegions(frame);
       return hitRegions.handlePointer(ev, frame);
     },
@@ -2369,11 +2711,14 @@ export function createSystemScreen(): SystemScreenModule {
       }
       enterFrame = frame;
       cursorAnimFrame = frame;
+      tutorialDetailOpen = false;
+      dictionaryDetailOpen = false;
+      rewindConfirmOpen = false;
       saveLoadConfirmOpen = false;
       confirmChoice = false;
       syncFromFsm();
 
-      if (from.screenId === 'root') {
+      if (from.screenId === 'root' && !appRef?.fsm) {
         currentSubState = 'system.top';
       } else if (appRef === null) {
         if (from.subStateId === 'system.config') {
@@ -2381,7 +2726,7 @@ export function createSystemScreen(): SystemScreenModule {
         }
       }
 
-      if (currentSubState === 'system.loadData') {
+      if (currentSubState === 'system.loadData' || currentSubState === 'system.saveData') {
         const defIdx = saveSlots.findIndex((s) => !s.empty);
         if (defIdx >= 0 && saveLoadCursor === 0) {
           saveLoadCursor = 0;
@@ -2403,6 +2748,9 @@ export function createSystemScreen(): SystemScreenModule {
     },
 
     exit(_to: MenuState, _frame: number): void {
+      tutorialDetailOpen = false;
+      dictionaryDetailOpen = false;
+      rewindConfirmOpen = false;
       saveLoadConfirmOpen = false;
       confirmChoice = false;
     },
@@ -2426,6 +2774,7 @@ export function createSystemScreen(): SystemScreenModule {
           const item = SYSTEM_TOP_ITEMS[topIndex];
           if (item) {
             appRef.fsm.dispatch(item.openAction as Action);
+            syncFromFsm();
           }
           return true;
         }
@@ -2436,6 +2785,12 @@ export function createSystemScreen(): SystemScreenModule {
       }
 
       if (currentSubState === 'system.tutorial') {
+        if (tutorialDetailOpen) {
+          if (action === 'cancel') {
+            tutorialDetailOpen = false;
+          }
+          return true;
+        }
         const activeTab = tutorialTabs[tutorialTabIndex] ?? tutorialTabs[0];
         const count = activeTab.entries.length;
         if (action === 'nextTab') {
@@ -2458,6 +2813,10 @@ export function createSystemScreen(): SystemScreenModule {
         if (action === 'up' && count > 0) {
           tutorialCursor = (tutorialCursor - 1 + count) % count;
           tutorialScroll = adjustListScroll(tutorialCursor, tutorialScroll, m.constants.visibleTutorialRows);
+          return true;
+        }
+        if (action === 'confirm' && count > 0) {
+          tutorialDetailOpen = true;
           return true;
         }
         if (action === 'cancel') {
@@ -2506,7 +2865,10 @@ export function createSystemScreen(): SystemScreenModule {
         }
         if (action === 'right' || action === 'left' || action === 'confirm') {
           const row = rows[configDetailCursor];
-          if (row && row.options.length > 0) {
+          if (row?.audioField) {
+            const delta = action === 'left' ? -1 : 1;
+            stepSoundSetting(row.audioField, delta);
+          } else if (row && row.options.length > 0) {
             const delta = action === 'left' ? -1 : 1;
             const cur = configOptionValues.get(row.id) ?? row.defaultOptionIndex;
             configOptionValues.set(row.id, (cur + delta + row.options.length) % row.options.length);
@@ -2523,6 +2885,12 @@ export function createSystemScreen(): SystemScreenModule {
       }
 
       if (currentSubState === 'system.dictionary') {
+        if (dictionaryDetailOpen) {
+          if (action === 'cancel') {
+            dictionaryDetailOpen = false;
+          }
+          return true;
+        }
         const count = dictionaryEntries.length;
         if (action === 'down' && count > 0) {
           dictionaryCursor = (dictionaryCursor + 1) % count;
@@ -2534,6 +2902,10 @@ export function createSystemScreen(): SystemScreenModule {
           dictionaryScroll = adjustListScroll(dictionaryCursor, dictionaryScroll, m.constants.visibleDictionaryRows);
           return true;
         }
+        if (action === 'confirm' && count > 0) {
+          dictionaryDetailOpen = true;
+          return true;
+        }
         if (action === 'cancel') {
           return false;
         }
@@ -2542,16 +2914,17 @@ export function createSystemScreen(): SystemScreenModule {
 
       if (currentSubState === 'system.rewind') {
         const count = rewindSlots.length;
-        if (saveLoadConfirmOpen) {
+        if (rewindConfirmOpen) {
           if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
             confirmChoice = !confirmChoice;
             return true;
           }
           if (action === 'confirm' || action === 'cancel') {
-            saveLoadConfirmOpen = false;
+            rewindConfirmOpen = false;
             confirmChoice = false;
             return true;
           }
+          return true;
         }
         if (action === 'down' && count > 0) {
           rewindCursor = (rewindCursor + 1) % count;
@@ -2562,7 +2935,7 @@ export function createSystemScreen(): SystemScreenModule {
           return true;
         }
         if (action === 'confirm') {
-          saveLoadConfirmOpen = true;
+          rewindConfirmOpen = true;
           confirmChoice = false;
           return true;
         }
@@ -2581,13 +2954,27 @@ export function createSystemScreen(): SystemScreenModule {
           }
           if (action === 'confirm') {
             if (confirmChoice && currentSubState === 'system.saveData') {
-              const source = rewindSlots[0];
+              const saveDefault = fixture.unverifiedVisualDefaults['system.saveData'];
+              const source = rewindSlots[rewindSlots.length - 1] ?? rewindSlots[0];
               const existing = saveSlots[saveLoadCursor];
               if (existing && source) {
+                saveMutationCount += 1;
+                const nextPlayTime =
+                  Math.max(source.playTimeSeconds, existing.playTimeSeconds) +
+                  m.constants.saveIncrementSeconds * saveMutationCount;
+                const locId = saveDefault.locationId || source.locationId;
+                const todId = saveDefault.timeOfDayId || source.timeOfDayId;
                 saveSlots[saveLoadCursor] = {
                   ...source,
                   slot: existing.slot,
                   empty: false,
+                  month: m.constants.rewindMonth,
+                  locationId: locId,
+                  locationName: resolveLocationName(locId),
+                  timeOfDayId: todId,
+                  timeOfDayIndex: m.constants.timeOfDayIndexMap[todId] ?? source.timeOfDayIndex,
+                  playTimeSeconds: nextPlayTime,
+                  playTimeText: formatPlayTime(nextPlayTime),
                 };
               }
             }
@@ -2613,6 +3000,9 @@ export function createSystemScreen(): SystemScreenModule {
           return true;
         }
         if (action === 'confirm') {
+          if (currentSubState === 'system.loadData' && saveSlots[saveLoadCursor]?.empty) {
+            return true;
+          }
           saveLoadConfirmOpen = true;
           confirmChoice = false;
           return true;
@@ -2676,7 +3066,9 @@ export function createSystemScreen(): SystemScreenModule {
       const optSnapshot = Array.from(configOptionValues.entries())
         .map(([k, v]) => `${k}:${v}`)
         .join(',');
-      const uiKey = `${currentSubState}|${topIndex}|${topNum9Vis}|${tutorialTabIndex}|${tutorialCursor}|${tutorialScroll}|${configCategoryIndex}|${configDetailCursor}|${dictionaryCursor}|${dictionaryScroll}|${rewindCursor}|${saveLoadCursor}|${saveLoadScroll}|${saveLoadConfirmOpen ? 1 : 0}|${confirmChoice ? 1 : 0}|${optSnapshot}|${getKeyHelpGlyphPlatform()}`;
+      const curAudio = readAudioSettings();
+      const audioSnapshot = `${curAudio.masterVolume}|${curAudio.bgmVolume}|${curAudio.seVolume}|${curAudio.bgmMuted ? 1 : 0}|${curAudio.unfocusedDucking}`;
+      const uiKey = `${currentSubState}|${topIndex}|${topNum9Vis}|${tutorialTabIndex}|${tutorialCursor}|${tutorialScroll}|${tutorialDetailOpen ? 1 : 0}|${configCategoryIndex}|${configDetailCursor}|${configDetailScroll}|${dictionaryCursor}|${dictionaryScroll}|${dictionaryDetailOpen ? 1 : 0}|${rewindCursor}|${rewindConfirmOpen ? 1 : 0}|${saveLoadCursor}|${saveLoadScroll}|${saveLoadConfirmOpen ? 1 : 0}|${confirmChoice ? 1 : 0}|${saveMutationCount}|${optSnapshot}|${audioSnapshot}|${getKeyHelpGlyphPlatform()}`;
       if (isSettled && uiKey === lastSteadyUiKey) {
         if (
           (currentSubState === 'system.top' || currentSubState === 'system.returnToTitle') &&
@@ -2773,25 +3165,42 @@ export function createSystemScreen(): SystemScreenModule {
     },
 
     getDebugState(): SystemDebugState {
+      syncFromFsm();
+      const curAudio = readAudioSettings();
       const cat = configCategories[configCategoryIndex] ?? configCategories[0];
       const rows = configDetailCache.get(cat.id) ?? [];
       const activeDetail = rows[configDetailCursor];
       const optIdx = activeDetail
         ? (configOptionValues.get(activeDetail.id) ?? activeDetail.defaultOptionIndex)
         : 0;
-      const selectedVal = activeDetail?.options[optIdx] ?? '';
+      const selectedVal = activeDetail?.audioField
+        ? formatSoundRowValue(activeDetail.audioField, curAudio)
+        : (activeDetail?.options[optIdx] ?? '');
+      const activeTutorialTab = tutorialTabs[tutorialTabIndex] ?? tutorialTabs[0];
+      const activeTutorial = activeTutorialTab?.entries[tutorialCursor];
+      const activeDict = dictionaryEntries[dictionaryCursor];
       return {
+        currentSubState,
         topIndex,
         tutorialTabIndex,
         tutorialCursor,
+        tutorialDetailOpen,
+        activeTutorialTitle: activeTutorial?.title ?? '',
+        activeTutorialBody: activeTutorial?.body ?? '',
         configCategoryIndex,
         configDetailSelectedValue: selectedVal,
         dictionaryCursor,
         dictionaryScroll,
+        dictionaryDetailOpen,
+        activeDictionaryTitle: activeDict?.title ?? '',
+        activeDictionaryBody: activeDict?.body ?? '',
         rewindCursor,
+        rewindConfirmOpen,
         saveLoadCursor,
         saveLoadConfirmOpen,
         confirmChoice,
+        selectedSaveSlot: saveSlots[saveLoadCursor] ?? null,
+        soundSettings: { ...curAudio },
       };
     },
   };

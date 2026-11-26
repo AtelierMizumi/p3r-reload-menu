@@ -1,4 +1,11 @@
-import { fixture, layout, measurements, params, text } from '../../generated';
+import { fixture, layout, measurements, params, sprites, text } from '../../generated';
+
+export type SoundSettingField =
+  | 'masterVolume'
+  | 'bgmVolume'
+  | 'seVolume'
+  | 'bgmMuted'
+  | 'unfocusedDucking';
 
 export type SystemTopKey =
   | 'TUTORIAL'
@@ -52,6 +59,20 @@ export interface ConfigDetailEntry {
   readonly description: string;
   readonly options: readonly string[];
   readonly defaultOptionIndex: number;
+  readonly audioField?: SoundSettingField;
+}
+
+export interface SystemTopItemRect {
+  readonly key: SystemTopKey;
+  readonly cx: number;
+  readonly cy: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly angleDeg: number;
+  readonly spriteWidth: number;
+  readonly spriteHeight: number;
+  readonly hitWidth: number;
+  readonly hitHeight: number;
 }
 
 export interface DictionaryEntry {
@@ -92,11 +113,20 @@ export interface ReturnToTitleText {
 
 interface SystemLayoutConstants {
   readonly constants: {
+    readonly half: number;
+    readonly hundred: number;
     readonly padWidth2: number;
     readonly padWidth3: number;
     readonly secondsPerHour: number;
     readonly secondsPerMinute: number;
     readonly totalSaveSlots: number;
+    readonly rewindYear: number;
+    readonly rewindMonth: number;
+    readonly soundStepUnit: number;
+    readonly defaultMasterVolume: number;
+    readonly defaultBgmVolume: number;
+    readonly defaultSeVolume: number;
+    readonly defaultUnfocusedDucking: number;
     readonly difficultyIndexMap: Record<string, number>;
     readonly weekdayIndexMap: Record<string, number>;
     readonly timeOfDayIndexMap: Record<string, number>;
@@ -106,6 +136,17 @@ interface SystemLayoutConstants {
     readonly menuItems: Record<SystemTopKey, number>;
     readonly menuHelp: Record<SystemTopKey, { readonly fg: number; readonly bg: number }>;
     readonly tabLabels: Record<string, number>;
+  };
+  readonly systemTop: {
+    readonly menuGroupOrigin: { readonly x: number; readonly y: number };
+    readonly menuSelectedScale: number;
+    readonly hitMaxHeight: number;
+    readonly itemOffsetY: Record<SystemTopKey, number>;
+  };
+  readonly config: {
+    readonly list: {
+      readonly rowPitchY: number;
+    };
   };
 }
 
@@ -220,6 +261,53 @@ function buildSystemTopItems(): readonly SystemTopItem[] {
 
 /** Ordered list of all 7 System Top menu items backed by DT_UILayout_CampSystem and SPR_UI_Camp. */
 export const SYSTEM_TOP_ITEMS: readonly SystemTopItem[] = buildSystemTopItems();
+
+/** Compute non-overlapping sprite and hit-region bounds for all 7 System Top menu items. */
+export function computeSystemTopItemRects(selectedIndex: number): SystemTopItemRect[] {
+  const ld = getLayoutData();
+  const st = ld.systemTop;
+  const layoutRows = getCampSystemLayoutRows();
+  const sysParams = getCampParamSystem();
+  const campFrames = sprites.SPR_UI_Camp.frames['0'];
+  const fallbackPitch = ld.config.list.rowPitchY;
+
+  return SYSTEM_TOP_ITEMS.map((item, i) => {
+    const isSelected = i === selectedIndex;
+    const row = layoutRows[isSelected ? item.layoutOnKey : item.layoutOffKey];
+    const spr = campFrames?.[item.menuSpriteIndex];
+    let scaleX = row?.Scale ?? 1;
+    let scaleY = row?.Scale ?? 1;
+    if (isSelected) {
+      const textScaleVec = sysParams[`Edit_CursorOn_${item.cursorParamKey}_Text_Scale`] as
+        | { readonly X?: number; readonly Y?: number }
+        | undefined;
+      scaleX = textScaleVec?.X ?? st.menuSelectedScale;
+      scaleY = textScaleVec?.Y ?? st.menuSelectedScale;
+    }
+    const offsetY = st.itemOffsetY[item.key] ?? 0;
+    const cx = st.menuGroupOrigin.x + (row?.X ?? 0);
+    const cy = st.menuGroupOrigin.y + (row?.Y ?? 0) + offsetY;
+    const angleDeg = -(row?.Angle ?? 0);
+    const rawW = spr?.width ?? fallbackPitch * 4;
+    const rawH = spr?.height ?? fallbackPitch;
+    const spriteWidth = rawW * scaleX;
+    const spriteHeight = rawH * scaleY;
+    const hitWidth = spriteWidth;
+    const hitHeight = Math.min(spriteHeight, st.hitMaxHeight);
+    return {
+      key: item.key,
+      cx,
+      cy,
+      scaleX,
+      scaleY,
+      angleDeg,
+      spriteWidth,
+      spriteHeight,
+      hitWidth,
+      hitHeight,
+    };
+  });
+}
 
 function cleanBmdText(raw: string): string {
   return raw.replace(/\n+$/g, '').trim();
@@ -385,8 +473,81 @@ function resolveOptionsForConfigId(cfgId: string): {
   };
 }
 
+function buildPercentageOptions(): readonly string[] {
+  const { soundStepUnit, hundred } = getLayoutData().constants;
+  const steps = Math.round(1 / soundStepUnit);
+  const opts: string[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    opts.push(`${Math.round(i * soundStepUnit * hundred)}%`);
+  }
+  return opts;
+}
+
 /** Build detailed config rows for a selected Config category. */
 export function buildConfigDetailEntries(categoryId: string): ConfigDetailEntry[] {
+  if (categoryId === 'CFG_24') {
+    const c = getLayoutData().constants;
+    const pctOptions = buildPercentageOptions();
+    const masterRow = getConfigRow('CFG_31');
+    const bgmRow = getConfigRow('CFG_01');
+    const seRow = getConfigRow('CFG_02');
+    const soundEntries: ConfigDetailEntry[] = [
+      {
+        id: 'CFG_31',
+        label: masterRow?.Name1?.LocalizedString ?? 'Master Volume',
+        description: masterRow?.Name2?.LocalizedString ?? 'Adjust overall audio output volume.',
+        options: pctOptions,
+        defaultOptionIndex: Math.round(c.defaultMasterVolume / c.soundStepUnit),
+        audioField: 'masterVolume',
+      },
+      {
+        id: 'CFG_01',
+        label: bgmRow?.Name1?.LocalizedString ?? 'BGM Volume',
+        description: bgmRow?.Name2?.LocalizedString ?? 'Adjust background music volume.',
+        options: pctOptions,
+        defaultOptionIndex: Math.round(c.defaultBgmVolume / c.soundStepUnit),
+        audioField: 'bgmVolume',
+      },
+      {
+        id: 'CFG_02',
+        label: seRow?.Name1?.LocalizedString ?? 'SE Volume',
+        description: seRow?.Name2?.LocalizedString ?? 'Adjust sound effects volume.',
+        options: pctOptions,
+        defaultOptionIndex: Math.round(c.defaultSeVolume / c.soundStepUnit),
+        audioField: 'seVolume',
+      },
+      {
+        id: 'AUDIO_BGM_MUTE',
+        label: 'BGM Mute',
+        description: 'Mute or unmute background music playback.',
+        options: ['OFF', 'ON'],
+        defaultOptionIndex: 0,
+        audioField: 'bgmMuted',
+      },
+      {
+        id: 'AUDIO_UNFOCUSED_DUCKING',
+        label: 'Unfocused Ducking',
+        description: 'Adjust background music volume while the window is unfocused.',
+        options: pctOptions,
+        defaultOptionIndex: Math.round(c.defaultUnfocusedDucking / c.soundStepUnit),
+        audioField: 'unfocusedDucking',
+      },
+    ];
+    const extraIds = ['CFG_03', 'CFG_04', 'CFG_32', 'CFG_33', 'CFG_08'];
+    for (const id of extraIds) {
+      const row = getConfigRow(id);
+      const { options, defaultOptionIndex } = resolveOptionsForConfigId(id);
+      soundEntries.push({
+        id,
+        label: row?.Name1?.LocalizedString ?? id,
+        description: row?.Name2?.LocalizedString ?? '',
+        options,
+        defaultOptionIndex,
+      });
+    }
+    return soundEntries;
+  }
+
   const ids = CONFIG_CATEGORY_ITEMS[categoryId] ?? CONFIG_CATEGORY_ITEMS.CFG_23;
   return ids.map((id) => {
     const row = getConfigRow(id);
@@ -458,29 +619,52 @@ function findMoonAge(day: number): number {
   return found?.moonAge ?? 0;
 }
 
-/** Build Rewind slots from fixture.system.rewind.slots. */
+const WEEKDAY_ORDER = [
+  'WEEKDAY_SUN',
+  'WEEKDAY_MON',
+  'WEEKDAY_TUE',
+  'WEEKDAY_WED',
+  'WEEKDAY_THU',
+  'WEEKDAY_FRI',
+  'WEEKDAY_SAT',
+] as const;
+
+function resolveWeekdayForDate(year: number, month: number, day: number): {
+  readonly weekdayId: string;
+  readonly weekdayIndex: number;
+} {
+  const utcDay = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  const weekdayId = WEEKDAY_ORDER[utcDay] ?? 'WEEKDAY_THU';
+  const weekdayIndex = getLayoutData().constants.weekdayIndexMap[weekdayId] ?? utcDay;
+  return { weekdayId, weekdayIndex };
+}
+
+/** Build Rewind slots from fixture.system.rewind.slots aligned to January 2010. */
 export function buildRewindSlots(): SaveSlotEntry[] {
   const c = getLayoutData().constants;
-  return fixture.system.rewind.slots.map((s) => ({
-    slot: s.slot,
-    empty: false,
-    characterId: s.characterId,
-    playerName: resolvePlayerName(s.characterId),
-    level: s.level,
-    month: s.month,
-    day: s.day,
-    weekdayId: s.weekdayId,
-    weekdayIndex: c.weekdayIndexMap[s.weekdayId] ?? 0,
-    timeOfDayId: s.timeOfDayId,
-    timeOfDayIndex: c.timeOfDayIndexMap[s.timeOfDayId] ?? 0,
-    moonAge: findMoonAge(s.day),
-    locationId: s.locationId,
-    locationName: resolveLocationName(s.locationId),
-    playTimeSeconds: s.playTimeSeconds,
-    playTimeText: formatPlayTime(s.playTimeSeconds),
-    difficultyId: s.difficultyId,
-    difficultyIndex: c.difficultyIndexMap[s.difficultyId] ?? 2,
-  }));
+  return fixture.system.rewind.slots.map((s) => {
+    const wk = resolveWeekdayForDate(c.rewindYear, c.rewindMonth, s.day);
+    return {
+      slot: s.slot,
+      empty: false,
+      characterId: s.characterId,
+      playerName: resolvePlayerName(s.characterId),
+      level: s.level,
+      month: c.rewindMonth,
+      day: s.day,
+      weekdayId: wk.weekdayId,
+      weekdayIndex: wk.weekdayIndex,
+      timeOfDayId: s.timeOfDayId,
+      timeOfDayIndex: c.timeOfDayIndexMap[s.timeOfDayId] ?? 0,
+      moonAge: findMoonAge(s.day),
+      locationId: s.locationId,
+      locationName: resolveLocationName(s.locationId),
+      playTimeSeconds: s.playTimeSeconds,
+      playTimeText: formatPlayTime(s.playTimeSeconds),
+      difficultyId: s.difficultyId,
+      difficultyIndex: c.difficultyIndexMap[s.difficultyId] ?? 2,
+    };
+  });
 }
 
 /** Build the 16 Save/Load slots seeded in memory from fixture rewind/defaults. */
@@ -496,16 +680,17 @@ export function buildSaveLoadSlots(): SaveSlotEntry[] {
   const loadDefault = fixture.unverifiedVisualDefaults['system.loadData'];
   const saveDefault = fixture.unverifiedVisualDefaults['system.saveData'];
   if (!bySlot.has(loadDefault.slot)) {
+    const wk = resolveWeekdayForDate(c.rewindYear, c.rewindMonth, loadDefault.day);
     bySlot.set(loadDefault.slot, {
       slot: loadDefault.slot,
       empty: false,
       characterId: loadDefault.characterId,
       playerName: resolvePlayerName(loadDefault.characterId),
       level: loadDefault.level,
-      month: loadDefault.month,
+      month: c.rewindMonth,
       day: loadDefault.day,
-      weekdayId: 'WEEKDAY_WED',
-      weekdayIndex: c.weekdayIndexMap.WEEKDAY_WED ?? 3,
+      weekdayId: wk.weekdayId,
+      weekdayIndex: wk.weekdayIndex,
       timeOfDayId: saveDefault.timeOfDayId,
       timeOfDayIndex: c.timeOfDayIndexMap[saveDefault.timeOfDayId] ?? 4,
       moonAge: findMoonAge(loadDefault.day),
