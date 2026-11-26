@@ -577,14 +577,14 @@ void main() {
 
   if (uItemSilMode > 0.5) {
     if (uIsSilhouette > 0.5) {
-      vec3 itemBg = mix(bgLin, bgLin * vec3(0.03, 0.11, 0.52), 0.68);
-      vec3 shaded = itemBg * mix(0.45, 0.85, litBand);
-      gl_FragColor = vec4(clamp(shaded + uRimColor * fresnel * 0.04, 0.0, 1.0), 1.0);
+      vec3 itemBg = mix(bgLin, bgLin * vec3(0.012, 0.052, 0.25), 0.80);
+      vec3 shaded = itemBg * mix(0.28, 0.54, litBand);
+      gl_FragColor = vec4(clamp(shaded + uRimColor * fresnel * 0.03, 0.0, 1.0), 1.0);
       return;
     }
     float lum = dot(texSample.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 itemDeep = mix(vec3(0.002, 0.008, 0.09), vec3(0.015, 0.11, 0.44), smoothstep(0.08, 0.90, lum) * 0.55 + litBand * 0.45);
-    vec3 outItem = mix(bgLin * 0.15, itemDeep, 0.88) + uRimColor * fresnel * 0.05;
+    vec3 itemDeep = mix(vec3(0.001, 0.005, 0.055), vec3(0.009, 0.052, 0.24), smoothstep(0.08, 0.90, lum) * 0.50 + litBand * 0.50);
+    vec3 outItem = mix(bgLin * 0.08, itemDeep, 0.92) + uRimColor * fresnel * 0.03;
     gl_FragColor = vec4(clamp(outItem, 0.0, 1.0), 1.0);
     return;
   }

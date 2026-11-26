@@ -15,6 +15,8 @@ export interface ItemLayoutMeasurement {
     readonly hpCyan: RgbaTuple;
     readonly spYellow: RgbaTuple;
     readonly helpShadow: RgbaTuple;
+    readonly shardPink?: RgbaTuple;
+    readonly shardOrange?: RgbaTuple;
     readonly targetOverlayDim: RgbaTuple;
     readonly dialogBg: RgbaTuple;
     readonly dialogBorder: RgbaTuple;
@@ -39,6 +41,10 @@ export interface ItemLayoutMeasurement {
     readonly silDark: RgbaTuple;
     readonly silLight: RgbaTuple;
     readonly silAlpha: number;
+    readonly shards?: ReadonlyArray<{
+      readonly points: readonly number[];
+      readonly tint: 'pink' | 'orange';
+    }>;
   };
   readonly wipe: {
     readonly totalFrames: number;
@@ -49,6 +55,8 @@ export interface ItemLayoutMeasurement {
     readonly rowPitchY: number;
     readonly rowHeight: number;
     readonly barX: number;
+    readonly barRightTopX?: number;
+    readonly barRightBotX?: number;
     readonly barYOffset: number;
     readonly barScaleX: number;
     readonly barScaleY: number;
@@ -64,6 +72,7 @@ export interface ItemLayoutMeasurement {
     readonly portraitYOffset: number;
     readonly portraitScale: number;
     readonly portraitStartSpriteIndex: number;
+    readonly campPortraitSprites?: Record<string, number>;
     readonly nameX: number;
     readonly nameYOffset: number;
     readonly nameFontId: string;
@@ -168,6 +177,9 @@ export interface ItemLayoutMeasurement {
     readonly qtyPillScaleX: number;
     readonly qtyPillScaleY: number;
     readonly qtyPillSpriteIndex: number;
+    readonly qtyBoxWidth?: number;
+    readonly qtyBoxHeight?: number;
+    readonly qtyBoxCornerRadius?: number;
     readonly qtyCrossX: number;
     readonly qtyCrossYOffset: number;
     readonly qtyCrossScale: number;
@@ -215,6 +227,8 @@ export interface ItemLayoutMeasurement {
     readonly lineY: number;
     readonly lineScaleX: number;
     readonly lineScaleY: number;
+    readonly shadowOffsetX?: number;
+    readonly shadowOffsetY?: number;
   };
   readonly confirmDialog: {
     readonly boxX: number;

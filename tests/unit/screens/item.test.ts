@@ -147,6 +147,17 @@ describe('screen/item (item.list, item.targetSelect, item.confirmDialog)', () =>
     itemScreen.reset?.();
     expect(itemScreen.getActiveTabIndex()).toBe(1);
     expect(itemScreen.getVisibleItems()[0].quantity).toBe(qtyBefore);
+
+    const itemMeas = measurements['item-layout'] as {
+      hero: { silDark: readonly number[]; shards?: readonly unknown[] };
+      partyPanel: { barRightTopX?: number; campPortraitSprites?: Record<string, number> };
+      list: { qtyBoxCornerRadius?: number };
+    };
+    expect(itemMeas.hero.silDark[2]).toBeLessThan(0.3);
+    expect((itemMeas.hero.shards ?? []).length).toBeGreaterThan(0);
+    expect(itemMeas.partyPanel.barRightTopX).toBeGreaterThan(800);
+    expect(itemMeas.partyPanel.campPortraitSprites?.PC0001).toBe(200);
+    expect(itemMeas.list.qtyBoxCornerRadius).toBeGreaterThan(0);
     clock.dispose();
   });
 });

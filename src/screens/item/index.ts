@@ -22,7 +22,7 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
-import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
+import { drawKeyHelpBar, drawSpriteWithShadow, getKeyHelpTextureUrls } from '../shared/keyhelp';
 import {
   buildInitialItemTabs,
   buildPartyMembers,
@@ -131,7 +131,11 @@ function createPolygonQuadGeometry(verts: readonly number[]): THREE.BufferGeomet
     positions[dst + 2] = 0;
   }
   geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geom.setIndex([0, 1, 2, 0, 2, 3]);
+  const indices: number[] = [];
+  for (let i = 1; i + 1 < vertCount; i += 1) {
+    indices.push(0, i, i + 1);
+  }
+  geom.setIndex(indices);
   return geom;
 }
 
@@ -148,6 +152,30 @@ function createSlantedRectGeometry(
     x + width + skewBottomX, y + height,
     x + skewBottomX, y + height,
   ]);
+}
+
+function createRoundedCapsuleGeometry(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): THREE.BufferGeometry {
+  const r = Math.max(0, Math.min(radius, width * HALF, height * HALF));
+  if (r <= 0) {
+    return createSlantedRectGeometry(x, y, width, height, 0);
+  }
+  const shape = new THREE.Shape();
+  shape.moveTo(x + r, y);
+  shape.lineTo(x + width - r, y);
+  shape.quadraticCurveTo(x + width, y, x + width, y + r);
+  shape.lineTo(x + width, y + height - r);
+  shape.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  shape.lineTo(x + r, y + height);
+  shape.quadraticCurveTo(x, y + height, x, y + height - r);
+  shape.lineTo(x, y + r);
+  shape.quadraticCurveTo(x, y, x + r, y);
+  return new THREE.ShapeGeometry(shape, 4);
 }
 
 function disposeSceneMeshes(scene: THREE.Scene): void {
@@ -298,6 +326,7 @@ export function createItemScreen(): ItemScreenModule {
 
   const partyBarBatch = createSpriteBatch();
   const partyPortraitBatch = createSpriteBatch();
+  const partyRoleBatch = createSpriteBatch();
   const listSpriteBatch = createSpriteBatch();
   const overlayBatch = createSpriteBatch();
 
@@ -686,14 +715,34 @@ export function createItemScreen(): ItemScreenModule {
         );
       }
 
-      const barSpr = campFrames[pp.barSpriteIndex];
-      if (barSpr) {
-        drawSprite(partyBarBatch, barSpr, {
-          x: pp.barX,
-          y: y + pp.barYOffset,
-          scaleX: pp.barScaleX,
-          scaleY: pp.barScaleY,
-          color: LINEAR_BLACK,
+      const barMat = createBasicMaterial2D({ opacity: 1 });
+      setBasicColor(barMat, ITEM_MEAS.colors.black);
+      const rightTopX = pp.barRightTopX ?? pp.targetCursorWidth;
+      const rightBotX = pp.barRightBotX ?? pp.targetCursorWidth;
+      partyBarScene.add(
+        createMesh2D(
+          createPolygonQuadGeometry([
+            0, y,
+            rightTopX, y,
+            rightBotX, y + pp.rowHeight,
+            0, y + pp.rowHeight,
+          ]),
+          barMat,
+          0,
+          0,
+          0,
+        ),
+      );
+
+      const campPortraitIdx = pp.campPortraitSprites?.[m.characterId];
+      const campPortSpr = campPortraitIdx !== undefined ? campFrames[campPortraitIdx] : undefined;
+      if (campPortSpr) {
+        drawSprite(partyBarBatch, campPortSpr, {
+          x: pp.portraitX,
+          y: y + pp.portraitYOffset,
+          scaleX: pp.portraitScale,
+          scaleY: pp.portraitScale,
+          color: LINEAR_WHITE,
         });
       }
 
@@ -706,7 +755,7 @@ export function createItemScreen(): ItemScreenModule {
               ? pp.naviSpriteIndex
               : -1;
       if (roleIdx >= 0 && campFrames[roleIdx]) {
-        drawSprite(partyBarBatch, campFrames[roleIdx], {
+        drawSprite(partyRoleBatch, campFrames[roleIdx], {
           x: pp.roleX,
           y: y + pp.roleYOffset,
           scaleX: pp.roleScale,
@@ -716,16 +765,18 @@ export function createItemScreen(): ItemScreenModule {
         });
       }
 
-      const portSpr = partyFrames[m.portraitIndex];
-      if (portSpr && portSpr.width > 0 && portSpr.height > 0) {
-        const pCol = ITEM_MEAS.partyColors[m.characterId] ?? ITEM_MEAS.colors.white;
-        drawSprite(partyPortraitBatch, portSpr, {
-          x: pp.portraitX,
-          y: y + pp.portraitYOffset,
-          scaleX: pp.portraitScale,
-          scaleY: pp.portraitScale,
-          color: srgbToLinearTuple(pCol),
-        });
+      if (!campPortSpr) {
+        const portSpr = partyFrames[m.portraitIndex];
+        if (portSpr && portSpr.width > 0 && portSpr.height > 0) {
+          const pCol = ITEM_MEAS.partyColors[m.characterId] ?? ITEM_MEAS.colors.white;
+          drawSprite(partyPortraitBatch, portSpr, {
+            x: pp.portraitX,
+            y: y + pp.portraitYOffset,
+            scaleX: pp.portraitScale,
+            scaleY: pp.portraitScale,
+            color: srgbToLinearTuple(pCol),
+          });
+        }
       }
 
       textCache.draw(partyTextScene, {
@@ -1032,15 +1083,35 @@ export function createItemScreen(): ItemScreenModule {
         color: nameColor,
       });
 
-      const pillSpr = campFrames[l.qtyPillSpriteIndex];
-      if (pillSpr) {
-        drawSprite(listSpriteBatch, pillSpr, {
-          x: l.qtyPillX + slantX,
-          y: rowY + l.qtyPillYOffset,
-          scaleX: l.qtyPillScaleX,
-          scaleY: l.qtyPillScaleY,
-          color: LINEAR_BLACK,
-        });
+      if (l.qtyBoxWidth !== undefined && l.qtyBoxHeight !== undefined) {
+        const pillMat = createBasicMaterial2D({ opacity: 1 });
+        setBasicColor(pillMat, ITEM_MEAS.colors.black);
+        listCursorScene.add(
+          createMesh2D(
+            createRoundedCapsuleGeometry(
+              l.qtyPillX + slantX,
+              rowY + l.qtyPillYOffset,
+              l.qtyBoxWidth,
+              l.qtyBoxHeight,
+              l.qtyBoxCornerRadius ?? 0,
+            ),
+            pillMat,
+            0,
+            0,
+            0,
+          ),
+        );
+      } else {
+        const pillSpr = campFrames[l.qtyPillSpriteIndex];
+        if (pillSpr) {
+          drawSprite(listSpriteBatch, pillSpr, {
+            x: l.qtyPillX + slantX,
+            y: rowY + l.qtyPillYOffset,
+            scaleX: l.qtyPillScaleX,
+            scaleY: l.qtyPillScaleY,
+            color: LINEAR_BLACK,
+          });
+        }
       }
       const crossSpr = campFrames[l.qtyCrossSpriteIndex];
       if (crossSpr) {
@@ -1067,7 +1138,7 @@ export function createItemScreen(): ItemScreenModule {
       );
     }
 
-    if (list.length > l.visibleRows) {
+    if (list.length > 0) {
       const sbTrackMat = createBasicMaterial2D({ opacity: 1 });
       setBasicColor(sbTrackMat, ITEM_MEAS.colors.black);
       listCursorScene.add(
@@ -1087,9 +1158,10 @@ export function createItemScreen(): ItemScreenModule {
       );
 
       const innerH = l.scrollbarHeight - l.scrollbarBorderPx * 2;
-      const thumbH = Math.max(TEN, innerH * (l.visibleRows / list.length));
+      const visFrac = Math.min(1, l.visibleRows / list.length);
+      const thumbH = Math.max(TEN, innerH * visFrac);
       const maxScroll = Math.max(1, list.length - l.visibleRows);
-      const frac = scrollOffset / maxScroll;
+      const frac = list.length > l.visibleRows ? scrollOffset / maxScroll : 0;
       const thumbOffsetY = l.scrollbarBorderPx + (innerH - thumbH) * frac;
       const skewFracTop = thumbOffsetY / l.scrollbarHeight;
       const skewFracSpan = thumbH / l.scrollbarHeight;
@@ -1145,62 +1217,62 @@ export function createItemScreen(): ItemScreenModule {
       });
     }
 
+    const guideShadow = {
+      color: ITEM_MEAS.colors.helpShadow,
+      offsetX: hb.shadowOffsetX ?? 2,
+      offsetY: hb.shadowOffsetY ?? 2,
+    };
+
     const promptIdx =
       subState === 'item.targetSelect' || subState === 'item.confirmDialog'
         ? hb.promptTargetSpriteIndex
         : hb.promptListSpriteIndex;
     const promptSpr = campFrames[promptIdx];
     if (promptSpr) {
-      drawSprite(overlayBatch, promptSpr, {
-        x: hb.promptX + 1,
-        y: hb.promptY + 1,
-        scaleX: hb.promptScale,
-        scaleY: hb.promptScale,
-        color: LINEAR_HELP_SHADOW,
-      });
-      drawSprite(overlayBatch, promptSpr, {
-        x: hb.promptX,
-        y: hb.promptY,
-        scaleX: hb.promptScale,
-        scaleY: hb.promptScale,
-        color: LINEAR_WHITE,
-      });
+      drawSpriteWithShadow(
+        overlayBatch,
+        promptSpr,
+        {
+          x: hb.promptX,
+          y: hb.promptY,
+          scaleX: hb.promptScale,
+          scaleY: hb.promptScale,
+          color: LINEAR_WHITE,
+        },
+        guideShadow,
+      );
     }
 
     const guideSpr = campFrames[hb.guideSpriteIndex];
     if (guideSpr) {
-      drawSprite(overlayBatch, guideSpr, {
-        x: hb.guideX + 1,
-        y: hb.guideY + 1,
-        scaleX: hb.guideScale,
-        scaleY: hb.guideScale,
-        color: LINEAR_HELP_SHADOW,
-      });
-      drawSprite(overlayBatch, guideSpr, {
-        x: hb.guideX,
-        y: hb.guideY,
-        scaleX: hb.guideScale,
-        scaleY: hb.guideScale,
-        color: LINEAR_WHITE,
-      });
+      drawSpriteWithShadow(
+        overlayBatch,
+        guideSpr,
+        {
+          x: hb.guideX,
+          y: hb.guideY,
+          scaleX: hb.guideScale,
+          scaleY: hb.guideScale,
+          color: LINEAR_WHITE,
+        },
+        guideShadow,
+      );
     }
 
     const lineSpr = campFrames[hb.lineSpriteIndex];
     if (lineSpr) {
-      drawSprite(overlayBatch, lineSpr, {
-        x: hb.lineX + 1,
-        y: hb.lineY + 1,
-        scaleX: hb.lineScaleX,
-        scaleY: hb.lineScaleY,
-        color: LINEAR_HELP_SHADOW,
-      });
-      drawSprite(overlayBatch, lineSpr, {
-        x: hb.lineX,
-        y: hb.lineY,
-        scaleX: hb.lineScaleX,
-        scaleY: hb.lineScaleY,
-        color: LINEAR_WHITE,
-      });
+      drawSpriteWithShadow(
+        overlayBatch,
+        lineSpr,
+        {
+          x: hb.lineX,
+          y: hb.lineY,
+          scaleX: hb.lineScaleX,
+          scaleY: hb.lineScaleY,
+          color: LINEAR_WHITE,
+        },
+        guideShadow,
+      );
     }
 
     drawKeyHelpBar(overlayBatch, [
@@ -1374,6 +1446,8 @@ export function createItemScreen(): ItemScreenModule {
 
     partyBarBatch.clear();
     partyPortraitBatch.clear();
+    partyRoleBatch.clear();
+    partyRoleBatch.clear();
     listSpriteBatch.clear();
     overlayBatch.clear();
 
@@ -1387,6 +1461,17 @@ export function createItemScreen(): ItemScreenModule {
     disposeSceneMeshes(dialogScene);
 
     const selectedItem = renderItemList(frame, listOffsetX);
+    if (ITEM_MEAS.hero.shards) {
+      for (const shard of ITEM_MEAS.hero.shards) {
+        const sc =
+          shard.tint === 'pink'
+            ? (ITEM_MEAS.colors.shardPink ?? ITEM_MEAS.colors.white)
+            : (ITEM_MEAS.colors.shardOrange ?? ITEM_MEAS.colors.white);
+        const sMat = createBasicMaterial2D({ opacity: sc[3] });
+        setBasicColor(sMat, sc);
+        listCursorScene.add(createMesh2D(createPolygonQuadGeometry(shard.points), sMat, 0, 0, 0));
+      }
+    }
     renderPartyPanel(subState, selectedItem);
     renderTabsHeader(tabOffsetX);
     renderInfoAndHelp(subState, selectedItem);
@@ -1397,6 +1482,7 @@ export function createItemScreen(): ItemScreenModule {
 
     partyBarScene.add(partyBarBatch.buildMeshes(resolveUiTexture));
     partyPortraitScene.add(partyPortraitBatch.buildMeshes(resolveUiTexture, createPortraitMaterial));
+    partyTextScene.add(partyRoleBatch.buildMeshes(resolveUiTexture));
     listSpriteScene.add(listSpriteBatch.buildMeshes(resolveUiTexture));
     overlayScene.add(overlayBatch.buildMeshes(resolveUiTexture));
 
@@ -1418,6 +1504,7 @@ export function createItemScreen(): ItemScreenModule {
     disposeSceneMeshes(dialogScene);
     partyBarBatch.clear();
     partyPortraitBatch.clear();
+    partyRoleBatch.clear();
     listSpriteBatch.clear();
     overlayBatch.clear();
     topWhiteGeom.dispose();
