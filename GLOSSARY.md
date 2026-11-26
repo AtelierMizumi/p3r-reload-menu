@@ -80,13 +80,47 @@ _Avoid_: workaround, approximation
 A required input that could not be sourced; the affected element is not rendered and the gap is logged.
 _Avoid_: placeholder, TODO
 
+## Modes & Input
+
+**Deterministic Replay**:
+Frame-exact playback mode (`?replay=`) driven by integer 60 fps steps from a recorded timeline for automated visual and timing verification.
+_Avoid_: test mode, headless mode
+
+**Realtime Mode**:
+Interactive live session driven by continuous wall-clock time, blended character transitions, live audio, and active user input.
+_Avoid_: normal mode, live mode
+
+**Extracted Binding**:
+Controller and keyboard action mapping read directly from the game's extracted input configuration tables.
+_Avoid_: raw keymap, default bindings
+
+**Web PC Binding**:
+Documented web Deviation providing ergonomic desktop keyboard and pointer controls (`Q`/`E` tab switching, `Space`/`Enter` confirm, clickable **KeyHelp** prompts) in **Realtime Mode**.
+_Avoid_: custom hotkeys, PC patch
+
+**KeyHelp**:
+The contextual bottom-right prompt bar pairing action labels with active device glyphs (`_XSX` or `_Win64`), interactive by pointer in **Realtime Mode**.
+_Avoid_: footer legend, button hints
+
 ## Rendering
 
 **CaRtOp (`MB_CH_CaRtOp`)**:
-Camp character render-texture silhouette material (`ModeSihouette=true`, `UseRenderTexture=true`) that samples the live Camp Backdrop Render Target (`RT_UI_Camp_Temp1`) at screen-space UV (`ScreenAlignedUVs`) and blends per-screen `DT_CampCharaLookAdjust` shading while keeping true 3D Z-buffer occlusion.
+Flat graphic cutout silhouette material (`ModeSihouette=true`, `UseRenderTexture=true`) that projects the live Camp Backdrop Render Target (`RT_UI_Camp_Temp1`) at screen-space UV with 2D screen gradation and zero 3D rim or directional gloss, while preserving 3D Z-buffer occlusion.
+
+**CaFiOp (`MB_CH_CaFiOp`)**:
+Unlit flat-fill Camp accessory material (`ModeSihouette=true` without render-texture projection) rendered as a solid graphic color with zero directional shading or rim light.
+
+**CaBaOp (`MB_CH_CaBaOp`)**:
+Crisp 2-tone cel-shaded Camp skin and base-mesh material using desaturated shadow tinting and hard band transitions without specular or Fresnel gloss.
+
+**Item Silhouette**:
+Three-value cobalt silhouette treatment exclusive to the Item Screen (`backdrop > skin/eyes > hair/jacket and outlines`) that preserves internal facial and hand contours.
+
+**Camp Character Conversion (`F_camp`)**:
+Deterministic transformation that converts any field character model (`PC000x`) into the Camp Menu graphic style by partitioning hair and dark garments to **CaRtOp**, bleaching skin and light shirts to stark white **CaBaOp** while preserving dark ink line-art, mapping saturated accents to flat **CaFiOp**, preserving **CaEyOp** iris color, and retargeting Camp animations with proportion-scaled prop sockets.
 
 **OlOpCamp (`MB_CH_OlOpCamp`)**:
-Inverted-hull Camp character outline pass extruded from mesh normals (`LineWidthNear`/`LineWidthFar`).
+Inverted-hull Camp character outline pass extruded outward along back-face mesh normals (`LineWidthNear`/`LineWidthFar`).
 
 **HeroBlur**:
 Transition-only afterimage trail (`HeroBlurPrev1/2Offset`, `HeroBlurPrev1/2Alpha` from `DT_CampParamCommon`), inactive on steady-state idle frames.
