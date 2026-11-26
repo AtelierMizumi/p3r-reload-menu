@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadTextureImage } from '../../engine/assets';
-import type { Action } from '../../engine/input';
+import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import type { Action, PointerInput } from '../../engine/input';
 import type { MenuState, SubStateId } from '../../engine/fsm';
 import { fonts, layout, meta, plg, sprites } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
@@ -979,12 +980,87 @@ export function createQuestScreen(): QuestScreenModule {
     }
   }
 
-  return {
+  const hitRegions = createHitRegionRegistry();
+
+  function syncHitRegions(frame: number): void {
+    syncFromFsm();
+    hitRegions.clear();
+    const q = getQuestLayout();
+
+    if (detailOpen) {
+      hitRegions.addRect('quest-detail-close', 0, 0, meta.logicalWidth, meta.logicalHeight, {
+        onClick: () => {
+          triggerScreenAction(appRef, selfApi.onAction, 'cancel', frame);
+          return true;
+        },
+      });
+      return;
+    }
+
+    const tabH = q.list.rowHeight * 2;
+    hitRegions.addRect(
+      'quest-tab-prev',
+      q.tabs.chevronLeftX,
+      q.tabs.centerY - q.list.rowHeight,
+      q.tabs.centerX - q.tabs.chevronLeftX,
+      tabH,
+      {
+        onClick: () => {
+          triggerScreenAction(appRef, selfApi.onAction, 'prevTab', frame);
+          return true;
+        },
+      },
+    );
+    hitRegions.addRect(
+      'quest-tab-next',
+      q.tabs.centerX,
+      q.tabs.centerY - q.list.rowHeight,
+      q.tabs.chevronRightX - q.tabs.centerX + q.list.rowHeight,
+      tabH,
+      {
+        onClick: () => {
+          triggerScreenAction(appRef, selfApi.onAction, 'nextTab', frame);
+          return true;
+        },
+      },
+    );
+
+    const list = getActiveList();
+    const scroll = activeTab === 'requests' ? requestsScroll : missingScroll;
+    const visCount = Math.min(q.list.visibleRows, Math.max(0, list.length - scroll));
+    const rowW = q.list.rowRightX - q.list.rowLeftX;
+    for (let r = 0; r < visCount; r += 1) {
+      const idx = scroll + r;
+      const ry = q.list.firstRowY + r * q.list.rowPitch;
+      hitRegions.addRect(`quest-row-${r}`, q.list.rowLeftX, ry, rowW, q.list.rowHeight, {
+        onHover: () => {
+          if (getActiveCursor() !== idx) {
+            setActiveCursor(idx);
+            cursorAnimFrame = frame;
+          }
+          return true;
+        },
+        onClick: () => {
+          setActiveCursor(idx);
+          cursorAnimFrame = frame;
+          triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
+          return true;
+        },
+      });
+    }
+  }
+
+  const selfApi = {
     id: 'quest',
     subStates: QUEST_SUBSTATES,
 
     setContext(app: P3RApp): void {
       appRef = app;
+    },
+
+    onPointer(ev: PointerInput, frame: number): boolean {
+      syncHitRegions(frame);
+      return hitRegions.handlePointer(ev, frame);
     },
 
     async preload(_subStateId: SubStateId): Promise<void> {
@@ -1043,6 +1119,7 @@ export function createQuestScreen(): QuestScreenModule {
     },
 
     reset(): void {
+      hitRegions.clear();
       baseRequests = buildRequestEntries();
       baseMissing = buildMissingPersonEntries();
       sortMode = 'no';
@@ -1572,4 +1649,5 @@ export function createQuestScreen(): QuestScreenModule {
       };
     },
   };
+  return selfApi;
 }

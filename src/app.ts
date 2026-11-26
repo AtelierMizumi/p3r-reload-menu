@@ -9,7 +9,7 @@ import {
   type ScreenId,
   type SubStateId,
 } from './engine/fsm';
-import { createInput, type Action, type InputSource } from './engine/input';
+import { createInput, type Action, type InputSource, type PointerInput } from './engine/input';
 import { glyphPlatformForDevice, setKeyHelpGlyphPlatform } from './screens/shared/keyhelp';
 import { audio as generatedAudio, fixture, input as generatedInput, menuGraph, meta } from './generated';
 import { createCalendarScreen } from './screens/calendar';
@@ -30,6 +30,7 @@ export interface ScreenModule {
   preload?(subStateId: SubStateId): Promise<void>;
   reset?(): void;
   onAction?(action: Action, frame: number): boolean | void;
+  onPointer?(ev: PointerInput, frame: number): boolean | void;
   enter(from: MenuState, frame: number): void;
   exit(to: MenuState, frame: number): void;
   render(frame: number): void;
@@ -101,10 +102,20 @@ export function createApp(config: AppConfig): P3RApp {
       };
     },
   });
-  // Glyph switching is realtime-only so deterministic replay/verify frames keep the XSX reference glyphs.
-  if (mode === 'realtime') {
-    input.onDeviceChange((device) => setKeyHelpGlyphPlatform(glyphPlatformForDevice(device)));
-  }
+  // Glyph switching & pointer routing are realtime-only so deterministic replay/verify frames stay unaffected.
+  const unsubDevice =
+    mode === 'realtime'
+      ? input.onDeviceChange((device) => setKeyHelpGlyphPlatform(glyphPlatformForDevice(device)))
+      : null;
+  const unsubPointer =
+    mode === 'realtime'
+      ? input.onPointer((ev) => {
+          if (!isReady || seekReplayMode || awaitingPreloadFor !== null) return;
+          audio.unlock();
+          const active = screens.get(fsm.state().screenId);
+          active?.onPointer?.(ev, clock.frame);
+        })
+      : null;
   const fsm = createMenuMachine(menuGraph, clock);
   const audio = createAudio(generatedAudio);
   const screens = new Map<ScreenId, ScreenModule>();
@@ -309,6 +320,8 @@ export function createApp(config: AppConfig): P3RApp {
     unsubClock();
     unsubTransition();
     unsubInput();
+    unsubDevice?.();
+    unsubPointer?.();
     audio.dispose();
     input.dispose();
     clock.dispose();

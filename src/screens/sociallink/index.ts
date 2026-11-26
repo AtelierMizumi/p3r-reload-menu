@@ -3,7 +3,8 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { SkeletonUtils } from 'three/examples/jsm/Addons.js';
 import type { P3RApp, ScreenModule } from '../../app';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import type { Action } from '../../engine/input';
+import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import type { Action, PointerInput } from '../../engine/input';
 import { fonts, meta, plg, sprites } from '../../generated';
 import {
   createCharaStage,
@@ -1635,12 +1636,100 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
     playPp2001Anim(wantCardAnim, wantCardStart, frame);
   }
 
-  return {
+  const hitRegions = createHitRegionRegistry();
+
+  function syncHitRegions(frame: number): void {
+    hitRegions.clear();
+    const sub = appRef?.fsm.state().subStateId ?? currentSubState;
+    const isDetail = sub === 'socialLink.detail' || currentSubState === 'socialLink.detail';
+
+    if (isDetail) {
+      const d = SL_MEAS.detail;
+      hitRegions.addRect(
+        'sl-detail-prev',
+        d.chevronLeftX,
+        d.bumperY,
+        d.bumperLeftX - d.chevronLeftX + d.bumperFontSize,
+        d.bumperFontSize,
+        {
+          onClick: () => {
+            triggerScreenAction(appRef, selfApi.onAction, 'prevTab', frame);
+            return true;
+          },
+        },
+      );
+      hitRegions.addRect(
+        'sl-detail-next',
+        d.bumperRightX,
+        d.bumperY,
+        d.chevronRightX - d.bumperRightX + d.bumperFontSize,
+        d.bumperFontSize,
+        {
+          onClick: () => {
+            triggerScreenAction(appRef, selfApi.onAction, 'nextTab', frame);
+            return true;
+          },
+        },
+      );
+      const item = entries[selectedIndex];
+      const members = item?.members ?? [];
+      const visMembers = Math.min(SL_MEAS.screen.memberVisibleRows, Math.max(ZERO, members.length - memberScrollOffset));
+      for (let slot = ZERO; slot < visMembers; slot += ONE) {
+        const mIdx = memberScrollOffset + slot;
+        const ry = d.memberBoxY + slot * d.memberBoxRowHeight;
+        hitRegions.addRect(`sl-member-${slot}`, d.memberBoxX, ry, d.memberBoxWidth, d.memberBoxRowHeight, {
+          onHover: () => {
+            if (selectedMemberIndex !== mIdx) {
+              selectedMemberIndex = mIdx;
+              memberChangeFrame = frame;
+            }
+            return true;
+          },
+          onClick: () => {
+            selectedMemberIndex = mIdx;
+            memberChangeFrame = frame;
+            return true;
+          },
+        });
+      }
+      return;
+    }
+
+    const l = SL_MEAS.list;
+    const visCount = Math.min(SL_MEAS.screen.listVisibleRows, Math.max(ZERO, entries.length - scrollOffset));
+    for (let slot = ZERO; slot < visCount; slot += ONE) {
+      const idx = scrollOffset + slot;
+      const rx = l.baseX + slot * l.rowPitchX;
+      const ry = l.baseY + slot * l.rowPitchY;
+      hitRegions.addRect(`sl-row-${slot}`, rx, ry, l.rowWidth, l.rowPitchY, {
+        onHover: () => {
+          if (selectedIndex !== idx) {
+            selectedIndex = idx;
+            cursorAnimFrame = frame;
+          }
+          return true;
+        },
+        onClick: () => {
+          selectedIndex = idx;
+          cursorAnimFrame = frame;
+          triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
+          return true;
+        },
+      });
+    }
+  }
+
+  const selfApi = {
     id: 'socialLink',
     subStates: SUBSTATES,
 
     setContext(app: P3RApp): void {
       appRef = app;
+    },
+
+    onPointer(ev: PointerInput, frame: number): boolean {
+      syncHitRegions(frame);
+      return hitRegions.handlePointer(ev, frame);
     },
 
     async preload(_subStateId: SubStateId): Promise<void> {
@@ -1888,6 +1977,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
     },
 
     dispose(): void {
+      hitRegions.clear();
       if (disposed) return;
       disposed = true;
       clearTransientScenes();
@@ -1915,5 +2005,6 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
         totalLinks: entries.length,
       };
     },
-  };
+  } as SocialLinkScreenModule;
+  return selfApi;
 }

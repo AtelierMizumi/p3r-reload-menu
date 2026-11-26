@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import type { Action } from '../../engine/input';
+import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import type { Action, PointerInput } from '../../engine/input';
 import {
   assets,
   characters,
@@ -1902,7 +1903,140 @@ export function createStatsScreen(): StatsScreenModule {
     }
   }
 
+  const hitRegions = createHitRegionRegistry();
+
+  function syncHitRegions(frame: number): void {
+    hitRegions.clear();
+    const sub = (appRef?.fsm.state().subStateId ?? 'stats.partyList') as StatsSubState;
+    const pl = STATS_MEAS.partyList;
+
+    if (sub === 'stats.partyList' || sub === 'stats.partyOrder') {
+      if (sub === 'stats.partyList') {
+        const tb = pl.topBanner;
+        hitRegions.addRect(
+          'stats-banner-open',
+          tb.leftArrowX,
+          tb.rightArrowY,
+          tb.rightArrowX - tb.leftArrowX + tb.bumperFontSize,
+          tb.lLabelY - tb.rightArrowY + tb.bumperFontSize,
+          {
+            onClick: () => {
+              triggerScreenAction(appRef, onAction, 'confirm', frame);
+              return true;
+            },
+          },
+        );
+      }
+
+      for (let i = 0; i < partyMembers.length; i += 1) {
+        const ry = pl.startY + i * pl.rowPitchY;
+        hitRegions.addRect(`stats-party-${i}`, pl.startX, ry, pl.selectedBarRightTopX, pl.rowHeight, {
+          onHover: () => {
+            if (sub === 'stats.partyList') {
+              if (selectedPartyIndex !== i) {
+                selectedPartyIndex = i;
+                selectedTheurgyIndex = 0;
+                tabChangeFrame = frame;
+              }
+            } else {
+              partyOrderCursor = i;
+            }
+            return true;
+          },
+          onClick: () => {
+            if (sub === 'stats.partyList') {
+              selectedPartyIndex = i;
+              selectedTheurgyIndex = 0;
+              tabChangeFrame = frame;
+            } else {
+              partyOrderCursor = i;
+            }
+            triggerScreenAction(appRef, onAction, 'confirm', frame);
+            return true;
+          },
+        });
+      }
+      return;
+    }
+
+    const cd = STATS_MEAS.characterDetail as Record<string, unknown>;
+    const tn = cd.topNav as Record<string, number>;
+    hitRegions.addRect(
+      'stats-detail-prev-member',
+      tn.leftArrowX,
+      tn.rightArrowY,
+      tn.dotsStartX - tn.leftArrowX,
+      tn.lY - tn.rightArrowY + tn.bumperFontSize,
+      {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'prevTab', frame);
+          return true;
+        },
+      },
+    );
+    hitRegions.addRect(
+      'stats-detail-next-member',
+      tn.rX,
+      tn.rightArrowY,
+      tn.rightArrowX - tn.rX + tn.bumperFontSize,
+      tn.rY - tn.rightArrowY + tn.bumperFontSize,
+      {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'nextTab', frame);
+          return true;
+        },
+      },
+    );
+
+    const st = cd.subTabs as Record<string, number>;
+    hitRegions.addRect(
+      'stats-subtab-prev',
+      st.theurgyPillX,
+      st.theurgyWordY,
+      st.zrX - st.theurgyPillX,
+      st.badgeFontSize * 2,
+      {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'prevSubTab', frame);
+          return true;
+        },
+      },
+    );
+    hitRegions.addRect(
+      'stats-subtab-next',
+      st.personaPillX,
+      st.personaWordY,
+      st.zrX - st.personaPillX + st.badgeFontSize * 2,
+      st.badgeFontSize * 2,
+      {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'nextSubTab', frame);
+          return true;
+        },
+      },
+    );
+
+    if (sub === 'stats.theurgy') {
+      const th = STATS_MEAS.theurgy as Record<string, unknown>;
+      const rc = th.rightCard as Record<string, number>;
+      const box = tn.bumperFontSize;
+      hitRegions.addRect('stats-theurgy-prev', rc.leftArrowX - box * C.half, rc.leftArrowY - box * C.half, box, box, {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'left', frame);
+          return true;
+        },
+      });
+      hitRegions.addRect('stats-theurgy-next', rc.rightArrowX - box * C.half, rc.rightArrowY - box * C.half, box, box, {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'right', frame);
+          return true;
+        },
+      });
+    }
+  }
+
   function reset(): void {
+    hitRegions.clear();
     partyMembers = buildInitialStatsParty();
     selectedPartyIndex = 0;
     selectedTheurgyIndex = 0;
@@ -2094,7 +2228,13 @@ export function createStatsScreen(): StatsScreenModule {
     partyOrderSwapSource = null;
   }
 
+  function onPointer(ev: PointerInput, frame: number): boolean {
+    syncHitRegions(frame);
+    return hitRegions.handlePointer(ev, frame);
+  }
+
   function render(frame: number): void {
+    syncHitRegions(frame);
     if (!appRef) return;
     ensurePipeline();
     if (!compositor || !backdrop) return;
@@ -2238,6 +2378,7 @@ export function createStatsScreen(): StatsScreenModule {
     preload,
     reset,
     onAction,
+    onPointer,
     enter,
     exit,
     render,

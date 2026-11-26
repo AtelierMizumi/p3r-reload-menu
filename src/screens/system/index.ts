@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import type { Action } from '../../engine/input';
-import { assets, meta, plg, sprites } from '../../generated';
+import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import type { Action, PointerInput } from '../../engine/input';
+import { assets, layout, meta, plg, sprites } from '../../generated';
 import type { PlgShapeDef } from '../../generated/plg';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
 import { createCharaBlitMaterial, setCharaBlitShadow } from '../../render/charaBlit';
@@ -1927,12 +1928,254 @@ export function createSystemScreen(): SystemScreenModule {
     seedConfigValues();
   }
 
-  return {
+  const hitRegions = createHitRegionRegistry();
+
+  function syncHitRegions(frame: number): void {
+    syncFromFsm();
+    hitRegions.clear();
+    const m = getSystemLayout();
+
+    if (currentSubState === 'system.top') {
+      const campFramesDef = sprites.SPR_UI_Camp?.frames;
+      const sysLayout = layout.DT_UILayout_CampSystem as Record<
+        string,
+        { readonly X: number; readonly Y: number } | undefined
+      >;
+      const fallbackPitch = m.config.list.rowPitchY;
+      for (let i = 0; i < SYSTEM_TOP_ITEMS.length; i += 1) {
+        const item = SYSTEM_TOP_ITEMS[i];
+        const pt = sysLayout[item.layoutOnKey];
+        if (!pt) continue;
+        const fr = campFramesDef?.[String(item.menuSpriteIndex)]?.[0];
+        const w = (fr?.width ?? fallbackPitch * 4) * m.systemTop.menuSelectedScale;
+        const h = (fr?.height ?? fallbackPitch) * m.systemTop.menuSelectedScale;
+        const cx = m.systemTop.menuGroupOrigin.x + pt.X;
+        const cy = m.systemTop.menuGroupOrigin.y + pt.Y;
+        hitRegions.addRect(`sys-top-${item.key}`, cx - w * m.constants.half, cy - h * m.constants.half, w, h, {
+          onHover: () => {
+            if (topIndex !== i) {
+              topIndex = i;
+              cursorAnimFrame = frame;
+            }
+            return true;
+          },
+          onClick: () => {
+            topIndex = i;
+            cursorAnimFrame = frame;
+            if (appRef) {
+              appRef.fsm.dispatch(item.openAction);
+            } else {
+              triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
+            }
+            return true;
+          },
+        });
+      }
+      return;
+    }
+
+    if (currentSubState === 'system.tutorial') {
+      const t = m.tutorial.tabs;
+      const tl = m.tutorial.list;
+      hitRegions.addRect(
+        'sys-tut-prev',
+        t.chevronLeftX,
+        t.chevronY - tl.rowPitchY * m.constants.half,
+        t.bumperLeftX - t.chevronLeftX + tl.rowPitchY * 2,
+        tl.rowPitchY,
+        {
+          onClick: () => {
+            triggerScreenAction(appRef, selfApi.onAction, 'prevTab', frame);
+            return true;
+          },
+        },
+      );
+      hitRegions.addRect(
+        'sys-tut-next',
+        t.bumperRightX - tl.rowPitchY,
+        t.chevronY - tl.rowPitchY * m.constants.half,
+        t.chevronRightX - t.bumperRightX + tl.rowPitchY * 2,
+        tl.rowPitchY,
+        {
+          onClick: () => {
+            triggerScreenAction(appRef, selfApi.onAction, 'nextTab', frame);
+            return true;
+          },
+        },
+      );
+      const activeTab = tutorialTabs[tutorialTabIndex] ?? tutorialTabs[0];
+      const visCount = Math.min(m.constants.visibleTutorialRows, Math.max(0, activeTab.entries.length - tutorialScroll));
+      for (let r = 0; r < visCount; r += 1) {
+        const idx = tutorialScroll + r;
+        const ry = tl.startY + r * tl.rowPitchY;
+        hitRegions.addRect(`sys-tut-row-${r}`, tl.pillLeftX, ry, tl.pillRightX - tl.pillLeftX, tl.rowPitchY, {
+          onHover: () => {
+            tutorialCursor = idx;
+            return true;
+          },
+          onClick: () => {
+            tutorialCursor = idx;
+            return true;
+          },
+        });
+      }
+      return;
+    }
+
+    if (currentSubState === 'system.config') {
+      const cl = m.config.list;
+      for (let i = 0; i < configCategories.length; i += 1) {
+        const ry = cl.startY + i * cl.rowPitchY;
+        hitRegions.addRect(`sys-cfg-cat-${i}`, cl.pillLeftX, ry, cl.pillRightX - cl.pillLeftX, cl.pillHeight, {
+          onHover: () => {
+            configCategoryIndex = i;
+            return true;
+          },
+          onClick: () => {
+            configCategoryIndex = i;
+            triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
+            return true;
+          },
+        });
+      }
+      return;
+    }
+
+    if (currentSubState === 'system.configDetail') {
+      const cl = m.config.list;
+      const activeCat = configCategories[configCategoryIndex] ?? configCategories[0];
+      const rows = buildConfigDetailEntries(activeCat.id);
+      const visCount = Math.min(m.constants.visibleTutorialRows, Math.max(0, rows.length - configDetailScroll));
+      for (let r = 0; r < visCount; r += 1) {
+        const idx = configDetailScroll + r;
+        const ry = cl.startY + r * cl.rowPitchY;
+        hitRegions.addRect(`sys-cfg-detail-${r}`, cl.pillLeftX, ry, cl.detailPillRightX - cl.pillLeftX, cl.pillHeight, {
+          onHover: () => {
+            configDetailCursor = idx;
+            return true;
+          },
+          onClick: () => {
+            configDetailCursor = idx;
+            triggerScreenAction(appRef, selfApi.onAction, 'right', frame);
+            return true;
+          },
+        });
+      }
+      return;
+    }
+
+    if (currentSubState === 'system.dictionary') {
+      const dl = m.dictionary.list;
+      const visCount = Math.min(m.constants.visibleDictionaryRows, Math.max(0, dictionaryEntries.length - dictionaryScroll));
+      for (let r = 0; r < visCount; r += 1) {
+        const idx = dictionaryScroll + r;
+        const ry = dl.startY + r * dl.rowPitchY;
+        hitRegions.addRect(`sys-dict-${r}`, dl.pillLeftX, ry, dl.pillRightX - dl.pillLeftX, dl.rowPitchY, {
+          onHover: () => {
+            dictionaryCursor = idx;
+            return true;
+          },
+          onClick: () => {
+            dictionaryCursor = idx;
+            return true;
+          },
+        });
+      }
+      return;
+    }
+
+    if (currentSubState === 'system.returnToTitle') {
+      const rt = m.returnToTitle;
+      hitRegions.addRect('sys-rtt-yes', rt.buttonYesX, rt.buttonY, rt.buttonW, rt.buttonH, {
+        onHover: () => {
+          confirmChoice = true;
+          return true;
+        },
+        onClick: () => {
+          confirmChoice = true;
+          triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
+          return true;
+        },
+      });
+      hitRegions.addRect('sys-rtt-no', rt.buttonNoX, rt.buttonY, rt.buttonW, rt.buttonH, {
+        onHover: () => {
+          confirmChoice = false;
+          return true;
+        },
+        onClick: () => {
+          confirmChoice = false;
+          triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
+          return true;
+        },
+      });
+      return;
+    }
+
+    if (currentSubState === 'system.rewind' || currentSubState === 'system.loadData' || currentSubState === 'system.saveData') {
+      if (saveLoadConfirmOpen) {
+        const rt = m.returnToTitle;
+        hitRegions.addRect('sys-slot-yes', rt.buttonYesX, rt.buttonY, rt.buttonW, rt.buttonH, {
+          onHover: () => {
+            confirmChoice = true;
+            return true;
+          },
+          onClick: () => {
+            confirmChoice = true;
+            triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
+            return true;
+          },
+        });
+        hitRegions.addRect('sys-slot-no', rt.buttonNoX, rt.buttonY, rt.buttonW, rt.buttonH, {
+          onHover: () => {
+            confirmChoice = false;
+            return true;
+          },
+          onClick: () => {
+            confirmChoice = false;
+            triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
+            return true;
+          },
+        });
+        return;
+      }
+
+      const isRewind = currentSubState === 'system.rewind';
+      const slotsList = isRewind ? rewindSlots : saveSlots;
+      const scroll = isRewind ? 0 : saveLoadScroll;
+      const visibleCount = isRewind ? m.constants.visibleRewindSlots : m.constants.visibleSaveLoadSlots;
+      const sl = m.saveLoadRewind.slots;
+      const count = Math.min(visibleCount, Math.max(0, slotsList.length - scroll));
+      for (let r = 0; r < count; r += 1) {
+        const idx = scroll + r;
+        const ry = sl.startY + r * sl.pitchY;
+        hitRegions.addRect(`sys-slot-${r}`, sl.startX, ry, sl.unselectedWidth, sl.unselectedHeight, {
+          onHover: () => {
+            if (isRewind) rewindCursor = idx;
+            else saveLoadCursor = idx;
+            return true;
+          },
+          onClick: () => {
+            if (isRewind) rewindCursor = idx;
+            else saveLoadCursor = idx;
+            triggerScreenAction(appRef, selfApi.onAction, 'confirm', frame);
+            return true;
+          },
+        });
+      }
+    }
+  }
+
+  const selfApi = {
     id: 'system',
     subStates: SYSTEM_SUBSTATES,
 
     setContext(app: P3RApp): void {
       appRef = app;
+    },
+
+    onPointer(ev: PointerInput, frame: number): boolean {
+      syncHitRegions(frame);
+      return hitRegions.handlePointer(ev, frame);
     },
 
     async preload(subStateId: SubStateId): Promise<void> {
@@ -1965,6 +2208,7 @@ export function createSystemScreen(): SystemScreenModule {
     },
 
     reset(): void {
+      hitRegions.clear();
       resetAllState();
       currentSubState = 'system.top';
       campOpenFrame = 0;
@@ -2356,4 +2600,5 @@ export function createSystemScreen(): SystemScreenModule {
       };
     },
   };
+  return selfApi;
 }

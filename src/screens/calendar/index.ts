@@ -3,7 +3,8 @@ import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import { createRetryableOnce } from '../../engine/preload';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import type { Action } from '../../engine/input';
+import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import type { Action, PointerInput } from '../../engine/input';
 import {
   curves,
   fixture,
@@ -1459,12 +1460,99 @@ export function createCalendarScreen(): CalendarScreenModule {
     }
   }
 
-  return {
+  const hitRegions = createHitRegionRegistry();
+
+  function syncHitRegions(frame: number): void {
+    syncFromFsm();
+    hitRegions.clear();
+    const m = getCalendarLayout();
+
+    if (jobInfoOpen) {
+      for (let i = 0; i < unlockedJobs.length; i += 1) {
+        const jy = m.jobInfoOverlay.listFirstY + i * m.jobInfoOverlay.listPitchY;
+        const jw = m.header.nextMonthX - m.jobInfoOverlay.listX;
+        hitRegions.addRect(`cal-job-${i}`, m.jobInfoOverlay.listX, jy, jw, m.jobInfoOverlay.listPitchY, {
+          onHover: () => {
+            selectedJobIndex = i;
+            return true;
+          },
+          onClick: () => {
+            selectedJobIndex = i;
+            return true;
+          },
+        });
+      }
+      return;
+    }
+
+    hitRegions.addRect(
+      'cal-month-prev',
+      m.header.prevMonthX,
+      m.header.bumperY,
+      m.header.bumperLeftX - m.header.prevMonthX + m.header.bumperFontSize,
+      m.header.bumperFontSize * 2,
+      {
+        onClick: () => {
+          triggerScreenAction(appRef, selfApi.onAction, 'prevTab', frame);
+          return true;
+        },
+      },
+    );
+    hitRegions.addRect(
+      'cal-month-next',
+      m.header.bumperRightX,
+      m.header.bumperY,
+      m.header.nextMonthX - m.header.bumperRightX + m.header.bumperFontSize,
+      m.header.bumperFontSize * 2,
+      {
+        onClick: () => {
+          triggerScreenAction(appRef, selfApi.onAction, 'nextTab', frame);
+          return true;
+        },
+      },
+    );
+
+    const halfW = m.grid.colPitch * m.constants.half;
+    const halfH = m.grid.rowPitch * m.constants.half;
+    for (const dayCell of currentDays) {
+      const cx = m.grid.firstColX + dayCell.weekdayCol * m.grid.colPitch;
+      const cy = m.grid.firstRowY + dayCell.row * m.grid.rowPitch;
+      hitRegions.addRect(`cal-day-${dayCell.day}`, cx - halfW, cy - halfH, m.grid.colPitch, m.grid.rowPitch, {
+        onHover: () => {
+          if (selectedDay !== dayCell.day) {
+            const prev = getSelectedCell();
+            prevCursorCol = prev.weekdayCol;
+            prevCursorRow = prev.row;
+            selectedDay = dayCell.day;
+            cursorMoveFrame = frame;
+          }
+          return true;
+        },
+        onClick: () => {
+          if (selectedDay !== dayCell.day) {
+            const prev = getSelectedCell();
+            prevCursorCol = prev.weekdayCol;
+            prevCursorRow = prev.row;
+            selectedDay = dayCell.day;
+            cursorMoveFrame = frame;
+          }
+          return true;
+        },
+      });
+    }
+  }
+
+  const selfApi = {
     id: 'calendar',
     subStates: CALENDAR_SUBSTATES,
 
     setContext(app: P3RApp): void {
       appRef = app;
+    },
+
+    onPointer(ev: PointerInput, frame: number): boolean {
+      syncHitRegions(frame);
+      return hitRegions.handlePointer(ev, frame);
     },
 
     preload(_subStateId: SubStateId): Promise<void> {
@@ -1496,6 +1584,7 @@ export function createCalendarScreen(): CalendarScreenModule {
     },
 
     reset(): void {
+      hitRegions.clear();
       monthIndex = defaultMonthIdx;
       prevMonthIndex = defaultMonthIdx;
       selectedDay = fixture.calendar.today;
@@ -1637,4 +1726,5 @@ export function createCalendarScreen(): CalendarScreenModule {
       };
     },
   };
+  return selfApi;
 }

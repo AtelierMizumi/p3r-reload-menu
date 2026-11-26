@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import type { Action } from '../../engine/input';
+import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import type { Action, PointerInput } from '../../engine/input';
 import {
   assets,
   fixture,
@@ -920,7 +921,84 @@ export function createSkillScreen(): SkillScreenModule {
     }
   }
 
+  const hitRegions = createHitRegionRegistry();
+
+  function syncHitRegions(frame: number): void {
+    hitRegions.clear();
+    const pp = SKILL_MEAS.partyPanel;
+    const sl = SKILL_MEAS.skillList;
+    const partyW = pp.barRightTopX - pp.startX;
+
+    for (let i = 0; i < partyMembers.length; i += 1) {
+      const rowY = pp.startY + i * pp.rowPitchY;
+      hitRegions.addRect(`skill-party-${i}`, pp.startX, rowY, partyW, pp.rowHeight, {
+        onHover: () => {
+          if (focusMode === 'party') {
+            if (selectedPartyIndex !== i) {
+              selectedPartyIndex = i;
+              selectedSkillIndex = 0;
+              focusChangeFrame = frame;
+            }
+          } else if (focusMode === 'target') {
+            if (selectedTargetIndex !== i) {
+              selectedTargetIndex = i;
+              focusChangeFrame = frame;
+            }
+          }
+          return true;
+        },
+        onClick: () => {
+          if (focusMode === 'party') {
+            selectedPartyIndex = i;
+            selectedSkillIndex = 0;
+            focusChangeFrame = frame;
+            triggerScreenAction(appRef, onAction, 'confirm', frame);
+          } else if (focusMode === 'target') {
+            selectedTargetIndex = i;
+            focusChangeFrame = frame;
+            triggerScreenAction(appRef, onAction, 'confirm', frame);
+          } else {
+            selectedPartyIndex = i;
+            selectedSkillIndex = 0;
+            focusChangeFrame = frame;
+          }
+          return true;
+        },
+      });
+    }
+
+    if (focusMode === 'skill') {
+      const skills = getActiveMemberSkills();
+      for (let i = 0; i < skills.length; i += 1) {
+        const ry = sl.startY + i * sl.rowPitchY;
+        hitRegions.addRect(
+          `skill-row-${i}`,
+          sl.highlightLeftBotX,
+          ry + sl.highlightTopDy,
+          sl.highlightRightX - sl.highlightLeftBotX,
+          sl.highlightHeight,
+          {
+            onHover: () => {
+              if (selectedSkillIndex !== i) {
+                selectedSkillIndex = i;
+                focusChangeFrame = frame;
+              }
+              return true;
+            },
+            onClick: () => {
+              selectedSkillIndex = i;
+              focusChangeFrame = frame;
+              triggerScreenAction(appRef, onAction, 'confirm', frame);
+              return true;
+            },
+          },
+        );
+      }
+    }
+  }
+
   function reset(): void {
+    hitRegions.clear();
     partyMembers = getSkillPartyMembers();
     focusMode = 'party';
     selectedPartyIndex = 0;
@@ -1016,6 +1094,11 @@ export function createSkillScreen(): SkillScreenModule {
     }
   }
 
+  function onPointer(ev: PointerInput, frame: number): boolean {
+    syncHitRegions(frame);
+    return hitRegions.handlePointer(ev, frame);
+  }
+
   function enter(from: MenuState, frame: number): void {
     if (from.screenId !== 'skill') {
       partyMembers = getSkillPartyMembers();
@@ -1039,6 +1122,7 @@ export function createSkillScreen(): SkillScreenModule {
   }
 
   function render(frame: number): void {
+    syncHitRegions(frame);
     if (!appRef) return;
     ensurePipeline();
     if (!compositor || !backdrop) return;
@@ -1593,6 +1677,7 @@ export function createSkillScreen(): SkillScreenModule {
     preload,
     reset,
     onAction,
+    onPointer,
     enter,
     exit,
     render,

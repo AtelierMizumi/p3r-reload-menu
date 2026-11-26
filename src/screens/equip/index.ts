@@ -3,7 +3,8 @@ import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import { cssFontFamily } from '../../render/fontCss';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import type { Action } from '../../engine/input';
+import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import type { Action, PointerInput } from '../../engine/input';
 import {
   assets,
   fixture,
@@ -1734,7 +1735,98 @@ export function createEquipScreen(): EquipScreenModule {
     }
   }
 
+  const hitRegions = createHitRegionRegistry();
+
+  function syncHitRegions(frame: number): void {
+    hitRegions.clear();
+    const sub = getActiveSubState();
+    const pl = EQUIP_MEAS.partyList;
+    const sl = EQUIP_MEAS.slotSelect;
+    const il = EQUIP_MEAS.itemList;
+
+    if (sub === 'equip.partyList') {
+      const partyW = (pl.selectedWhitePolygon[2] ?? pl.rowPitch) - pl.rowX;
+      for (let i = 0; i < partyMembers.length; i += 1) {
+        const ry = pl.rowY0 + i * pl.rowPitch;
+        hitRegions.addRect(`equip-party-${i}`, pl.rowX, ry, partyW, pl.rowHeight, {
+          onHover: () => {
+            partyIndex = i;
+            return true;
+          },
+          onClick: () => {
+            partyIndex = i;
+            triggerScreenAction(appRef, onAction, 'confirm', frame);
+            return true;
+          },
+        });
+      }
+      return;
+    }
+
+    if (sub === 'equip.slotSelect' || sub === 'equip.itemList') {
+      const leftSpan = sl.bumperLeftX - sl.chevronLeftX;
+      const rightSpan = sl.chevronRightX - sl.bumperRightX;
+      hitRegions.addRect('equip-tab-prev', sl.chevronLeftX - leftSpan, sl.bumperY, leftSpan * 2, sl.bumperFontSize, {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'prevTab', frame);
+          return true;
+        },
+      });
+      hitRegions.addRect('equip-tab-next', sl.bumperRightX, sl.bumperY, rightSpan * 2, sl.bumperFontSize, {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'nextTab', frame);
+          return true;
+        },
+      });
+
+      if (sub === 'equip.slotSelect') {
+        for (let s = 0; s < SLOT_KEYS.length; s += 1) {
+          const ry = sl.rowY0 + s * sl.rowPitch;
+          hitRegions.addRect(`equip-slot-${s}`, sl.rowX, ry, sl.chevronRightX, sl.rowHeight, {
+            onHover: () => {
+              slotIndex = s;
+              return true;
+            },
+            onClick: () => {
+              slotIndex = s;
+              triggerScreenAction(appRef, onAction, 'confirm', frame);
+              return true;
+            },
+          });
+        }
+        return;
+      }
+
+      const candidates = getCandidateItemsInternal();
+      for (let i = 0; i < candidates.length; i += 1) {
+        const ry = il.rowY0 + i * il.rowPitch;
+        hitRegions.addRect(`equip-item-${i}`, sl.rowX, ry, sl.chevronRightX, il.rowHeight, {
+          onHover: () => {
+            itemIndex = i;
+            return true;
+          },
+          onClick: () => {
+            itemIndex = i;
+            triggerScreenAction(appRef, onAction, 'confirm', frame);
+            return true;
+          },
+        });
+      }
+      return;
+    }
+
+    if (sub === 'equip.detailCompare') {
+      hitRegions.addRect('equip-compare-close', 0, 0, meta.logicalWidth, meta.logicalHeight, {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'cancel', frame);
+          return true;
+        },
+      });
+    }
+  }
+
   function reset(): void {
+    hitRegions.clear();
     partyIndex = 0;
     slotIndex = 0;
     itemIndex = 0;
@@ -1815,6 +1907,11 @@ export function createEquipScreen(): EquipScreenModule {
     }
   }
 
+  function onPointer(ev: PointerInput, frame: number): boolean {
+    syncHitRegions(frame);
+    return hitRegions.handlePointer(ev, frame);
+  }
+
   function enter(from: MenuState, frame: number): void {
     if (from.screenId !== 'equip') {
       equipEnterFrame = frame;
@@ -1837,6 +1934,7 @@ export function createEquipScreen(): EquipScreenModule {
   }
 
   function render(frame: number): void {
+    syncHitRegions(frame);
     if (!appRef) return;
     ensurePipeline();
     if (!compositor || !backdrop) return;
@@ -1948,6 +2046,7 @@ export function createEquipScreen(): EquipScreenModule {
     preload,
     reset,
     onAction,
+    onPointer,
     enter,
     exit,
     render,

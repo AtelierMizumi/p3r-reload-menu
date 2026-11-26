@@ -289,6 +289,7 @@ export function createInput(
 
   const onPointerDown = (ev: Event): void => {
     const pev = ev as PointerEvent;
+    if (typeof pev.button === 'number' && pev.button !== 0) return;
     setDevice('kbm');
     const p = toLogical(pev.clientX, pev.clientY);
     emitPointer({ type: 'down', x: p.x, y: p.y });

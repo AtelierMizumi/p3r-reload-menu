@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import type { Action } from '../../engine/input';
+import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import type { Action, PointerInput } from '../../engine/input';
 import {
   assets,
   fixture,
@@ -692,7 +693,48 @@ export function createRootScreen(): RootScreenModule {
     }
   }
 
+  const hitRegions = createHitRegionRegistry();
+
+  function syncHitRegions(frame: number): void {
+    hitRegions.clear();
+    const campFramesDef = sprites.SPR_UI_Camp?.frames;
+    const pitch =
+      ROOT_MENU_ITEMS.length > 1
+        ? (layout.DT_UILayout_CampRoot[ROOT_MENU_ITEMS[1].layoutKey] as LayoutRowPoint).Y -
+          (layout.DT_UILayout_CampRoot[ROOT_MENU_ITEMS[0].layoutKey] as LayoutRowPoint).Y
+        : 0;
+    for (let i = 0; i < ROOT_MENU_ITEMS.length; i += 1) {
+      const item = ROOT_MENU_ITEMS[i];
+      const pt = layout.DT_UILayout_CampRoot[item.layoutKey] as LayoutRowPoint;
+      const fr = campFramesDef?.[String(item.spriteIndex)]?.[0];
+      const w = (fr?.width ?? Math.abs(pitch) * 4) * ROOT_MEAS.menuSelectedScale;
+      const h = (fr?.height ?? Math.abs(pitch)) * ROOT_MEAS.menuSelectedScale;
+      const cx = ROOT_MEAS.menuGroupOrigin.x + pt.X;
+      const cy = ROOT_MEAS.menuGroupOrigin.y + pt.Y;
+      hitRegions.addRect(`root-${item.id}`, cx - w * HALF, cy - h * HALF, w, h, {
+        onHover: () => {
+          if (selectedIndex !== i) {
+            selectedIndex = i;
+            cursorSelectFrame = frame;
+          }
+          return true;
+        },
+        onClick: () => {
+          selectedIndex = i;
+          cursorSelectFrame = frame;
+          if (appRef) {
+            appRef.fsm.dispatch(item.openAction);
+          } else {
+            triggerScreenAction(appRef, onAction, 'confirm', frame);
+          }
+          return true;
+        },
+      });
+    }
+  }
+
   function reset(): void {
+    hitRegions.clear();
     selectedIndex = 0;
     campOpenFrame = ROOT_MEAS.backdrop.campInStartFrame;
     screenEnterFrame = 0;
@@ -718,6 +760,11 @@ export function createRootScreen(): RootScreenModule {
     }
   }
 
+  function onPointer(ev: PointerInput, frame: number): boolean {
+    syncHitRegions(frame);
+    return hitRegions.handlePointer(ev, frame);
+  }
+
   function enter(from: MenuState, frame: number): void {
     if (!hasOpenedCamp || from.screenId === 'root') {
       campOpenFrame = frame > 0 ? frame : ROOT_MEAS.backdrop.campInStartFrame;
@@ -732,6 +779,7 @@ export function createRootScreen(): RootScreenModule {
   }
 
   function render(frame: number): void {
+    syncHitRegions(frame);
     if (!appRef) return;
     ensurePipeline();
     if (!compositor || !backdrop) return;
@@ -1001,6 +1049,7 @@ export function createRootScreen(): RootScreenModule {
     preload,
     reset,
     onAction,
+    onPointer,
     enter,
     exit,
     render,

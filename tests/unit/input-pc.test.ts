@@ -174,6 +174,8 @@ describe('pointer layer (BUG-INPUT-01)', () => {
     source.onPointer((p) => points.push(p));
     target.dispatch('pointermove', { clientX: 10, clientY: 20, button: 0 });
     target.dispatch('pointerdown', { clientX: 30, clientY: 40, button: 0 });
+    // Right-click (button 2) must NOT emit a left-click PointerInput down event
+    target.dispatch('pointerdown', { clientX: 50, clientY: 60, button: 2 });
     expect(points).toEqual([
       { type: 'move', x: 20, y: 40 },
       { type: 'down', x: 60, y: 80 },

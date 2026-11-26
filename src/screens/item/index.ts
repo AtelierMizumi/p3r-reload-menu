@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import type { Action } from '../../engine/input';
+import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import type { Action, PointerInput } from '../../engine/input';
 import { assets, meta, params, plg, sprites } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
 import type { RgbaTuple } from '../../render/color';
@@ -486,7 +487,99 @@ export function createItemScreen(): ItemScreenModule {
     }
   }
 
+  const hitRegions = createHitRegionRegistry();
+
+  function syncHitRegions(frame: number): void {
+    hitRegions.clear();
+    const subState = appRef?.fsm.state().subStateId ?? 'item.list';
+    const t = ITEM_MEAS.tabs;
+    const l = ITEM_MEAS.list;
+    const pp = ITEM_MEAS.partyPanel;
+    const cd = ITEM_MEAS.confirmDialog;
+
+    if (subState === 'item.list') {
+      const arrowW = Math.max(l.rowHeight, t.lbX - t.leftArrowX);
+      const arrowH = l.rowHeight;
+      hitRegions.addRect('item-tab-prev', t.leftArrowX - arrowW * (1 / 2), t.leftArrowY - arrowH * (1 / 2), arrowW * 2, arrowH, {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'prevTab', frame);
+          return true;
+        },
+      });
+      hitRegions.addRect('item-tab-next', t.rbX, t.rightArrowY - arrowH * (1 / 2), t.rightArrowX - t.rbX + arrowW, arrowH, {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'nextTab', frame);
+          return true;
+        },
+      });
+
+      const list = getActiveList();
+      const visCount = Math.min(l.visibleRows, Math.max(0, list.length - scrollOffset));
+      const rowW = l.cursorRightX - l.cursorLeftX;
+      for (let r = 0; r < visCount; r += 1) {
+        const idx = scrollOffset + r;
+        const ry = l.startY + r * l.rowPitchY;
+        hitRegions.addRect(`item-row-${r}`, l.cursorLeftX + r * l.slantStepX, ry, rowW, l.rowHeight, {
+          onHover: () => {
+            if (selectedIndex !== idx) {
+              prevCursorRow = selectedIndex - scrollOffset;
+              selectedIndex = idx;
+              cursorSlideStartFrame = frame;
+              syncScrollToSelected();
+            }
+            return true;
+          },
+          onClick: () => {
+            prevCursorRow = selectedIndex - scrollOffset;
+            selectedIndex = idx;
+            syncScrollToSelected();
+            triggerScreenAction(appRef, onAction, 'confirm', frame);
+            return true;
+          },
+        });
+      }
+      return;
+    }
+
+    if (subState === 'item.targetSelect') {
+      for (let pos = 0; pos < validTargets.length; pos += 1) {
+        const memberIdx = validTargets[pos];
+        const ry = pp.startY + memberIdx * pp.rowPitchY;
+        hitRegions.addRect(`item-target-${memberIdx}`, 0, ry, l.cursorLeftX, pp.rowHeight, {
+          onHover: () => {
+            targetListPos = pos;
+            return true;
+          },
+          onClick: () => {
+            targetListPos = pos;
+            triggerScreenAction(appRef, onAction, 'confirm', frame);
+            return true;
+          },
+        });
+      }
+      return;
+    }
+
+    if (subState === 'item.confirmDialog') {
+      const optX = [cd.yesX, cd.noX];
+      for (let i = 0; i < optX.length; i += 1) {
+        hitRegions.addRect(`item-confirm-${i}`, optX[i], cd.optionY, cd.optionWidth, cd.optionHeight, {
+          onHover: () => {
+            confirmChoice = i;
+            return true;
+          },
+          onClick: () => {
+            confirmChoice = i;
+            triggerScreenAction(appRef, onAction, 'confirm', frame);
+            return true;
+          },
+        });
+      }
+    }
+  }
+
   function reset(): void {
+    hitRegions.clear();
     tabs = buildInitialItemTabs();
     activeTabIndex = ITEM_MEAS.tabs.defaultTabIndex;
     selectedIndex = 0;
@@ -541,6 +634,11 @@ export function createItemScreen(): ItemScreenModule {
         }
       }
     }
+  }
+
+  function onPointer(ev: PointerInput, frame: number): boolean {
+    syncHitRegions(frame);
+    return hitRegions.handlePointer(ev, frame);
   }
 
   function enter(from: MenuState, frame: number): void {
@@ -1209,6 +1307,7 @@ export function createItemScreen(): ItemScreenModule {
   }
 
   function render(frame: number): void {
+    syncHitRegions(frame);
     if (!appRef) return;
     ensurePipeline();
     if (!compositor || !backdrop) return;
@@ -1344,6 +1443,7 @@ export function createItemScreen(): ItemScreenModule {
     preload,
     reset,
     onAction,
+    onPointer,
     enter,
     exit,
     render,

@@ -3,7 +3,8 @@ import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import { cssFontFamily } from '../../render/fontCss';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import type { Action } from '../../engine/input';
+import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import type { Action, PointerInput } from '../../engine/input';
 import { characters, meta, params, plg, sprites } from '../../generated';
 import { createCharaStage, type CharacterId, type CharaStage } from '../../render/chara3d';
 import { rgbTupleToStyle, type RgbaTuple } from '../../render/color';
@@ -1372,7 +1373,100 @@ export function createPersonaScreen(): PersonaScreenApi {
     return false;
   }
 
+  const hitRegions = createHitRegionRegistry();
+
+  function syncHitRegions(frame: number): void {
+    hitRegions.clear();
+    const sub = getActiveSubState();
+    const L = M.list;
+    const S = M.status;
+    const rc = M.releaseConfirm;
+
+    if (sub === 'persona.list') {
+      for (let i = 0; i < stock.length; i += 1) {
+        const extraY = i > selectedIndex ? L.belowSelectedOffsetY : i === selectedIndex ? L.selectedOffsetY : 0;
+        const ry = L.rowStartY + i * L.rowStepY + extraY;
+        hitRegions.addRect(
+          `persona-row-${i}`,
+          L.selectedBarX,
+          ry + L.selectedBarYOffset,
+          L.selectedBarWidth,
+          L.selectedBarHeight,
+          {
+            onHover: () => {
+              if (selectedIndex !== i) {
+                selectedIndex = i;
+                releaseBlockedNoticeVisible = false;
+                const cur = getCurrentPersona();
+                if (cur) void syncPersonaModel(cur.personaId, frame);
+              }
+              return true;
+            },
+            onClick: () => {
+              selectedIndex = i;
+              releaseBlockedNoticeVisible = false;
+              const cur = getCurrentPersona();
+              if (cur) void syncPersonaModel(cur.personaId, frame);
+              triggerScreenAction(appRef, onAction, 'confirm', frame);
+              return true;
+            },
+          },
+        );
+      }
+      return;
+    }
+
+    if (sub === 'persona.status' || sub === 'persona.statusBackgroundOff') {
+      const tabBoxH = S.tabFontSize;
+      hitRegions.addRect(
+        'persona-status-prev',
+        S.leftChevronX,
+        S.leftTabLabelY,
+        S.leftTabLabelX - S.leftChevronX + tabBoxH * 2,
+        tabBoxH,
+        {
+          onClick: () => {
+            triggerScreenAction(appRef, onAction, 'prevTab', frame);
+            return true;
+          },
+        },
+      );
+      hitRegions.addRect(
+        'persona-status-next',
+        S.rightTabLabelX,
+        S.rightTabLabelY,
+        S.rightChevronX - S.rightTabLabelX + tabBoxH,
+        tabBoxH,
+        {
+          onClick: () => {
+            triggerScreenAction(appRef, onAction, 'nextTab', frame);
+            return true;
+          },
+        },
+      );
+      return;
+    }
+
+    if (sub === 'persona.releaseConfirm') {
+      const optX = [rc.yesX, rc.noX];
+      for (let i = 0; i < optX.length; i += 1) {
+        hitRegions.addRect(`persona-release-${i}`, optX[i], rc.optionY, rc.optionWidth, rc.optionHeight, {
+          onHover: () => {
+            confirmChoice = i;
+            return true;
+          },
+          onClick: () => {
+            confirmChoice = i;
+            triggerScreenAction(appRef, onAction, 'confirm', frame);
+            return true;
+          },
+        });
+      }
+    }
+  }
+
   function render(frame: number): void {
+    syncHitRegions(frame);
     if (!appRef) return;
     ensurePipeline();
     if (!compositor || !backdrop) return;
@@ -1462,7 +1556,13 @@ export function createPersonaScreen(): PersonaScreenApi {
     compositor?.dispose();
   }
 
+  function onPointer(ev: PointerInput, frame: number): boolean {
+    syncHitRegions(frame);
+    return hitRegions.handlePointer(ev, frame);
+  }
+
   function reset(): void {
+    hitRegions.clear();
     resetStockState();
     activePersonaModelId = '';
     const cur = getCurrentPersona();
@@ -1490,6 +1590,7 @@ export function createPersonaScreen(): PersonaScreenApi {
     enter,
     exit,
     onAction,
+    onPointer,
     render,
     preload,
     dispose,
