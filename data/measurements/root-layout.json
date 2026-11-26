@@ -108,7 +108,9 @@
     "buttonBIndex": 11,
     "buttonAIndex": 10,
     "buttonXIndex": 8,
-    "buttonYIndex": 9
+    "buttonYIndex": 9,
+    "shadowOffsetX": 2,
+    "shadowOffsetY": 2
   },
   "suiteki": {
     "startSpriteIndex": 95,

@@ -6,6 +6,7 @@ import type { Action } from '../../engine/input';
 import { assets, meta, plg, sprites } from '../../generated';
 import type { PlgShapeDef } from '../../generated/plg';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
+import { createCharaBlitMaterial, setCharaBlitShadow } from '../../render/charaBlit';
 import type { RgbaTuple } from '../../render/color';
 import {
   create2DCamera,
@@ -23,7 +24,7 @@ import { createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
-import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
+import { drawKeyHelpBar, drawSpriteWithShadow, getKeyHelpTextureUrls } from '../shared/keyhelp';
 import {
   SYSTEM_TOP_ITEMS,
   buildConfigCategories,
@@ -77,29 +78,6 @@ const TEX_EQ_CURVE_KEY = 'textures/Xrd777/UI/Configuration/Curve/CA_UI_Configura
 const TEX_EQ_TEX1_KEY = 'textures/Xrd777/UI/Configuration/Textures/T_UI_Camp_Config_Equalizer01.png';
 const TEX_EQ_TEX2_KEY = 'textures/Xrd777/UI/Configuration/Textures/T_UI_Camp_Config_Equalizer02.png';
 const TEX_EQ_TEX3_KEY = 'textures/Xrd777/UI/Configuration/Textures/T_UI_Camp_Config_Equalizer03.png';
-
-const CHARA_MASK_VERT = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const CHARA_MASK_FRAG = /* glsl */ `
-uniform sampler2D uCharaTex;
-uniform sampler2D uHeroMaskTex;
-uniform float uHasMask;
-uniform float uClipTopX;
-uniform float uClipBotX;
-uniform float uClipFeather;
-varying vec2 vUv;
-void main() {
-  vec4 chara = texture2D(uCharaTex, vUv);
-  gl_FragColor = vec4(chara.rgb, chara.a);
-  #include <colorspace_fragment>
-}
-`;
 
 export interface SystemDebugState {
   readonly topIndex: number;
@@ -322,21 +300,11 @@ export function createSystemScreen(): SystemScreenModule {
     if (!charaBlitMat) {
       const m = getSystemLayout();
       const geom = createFullscreenQuadGeometry(meta.logicalWidth, meta.logicalHeight);
-      charaBlitMat = new THREE.ShaderMaterial({
-        uniforms: {
-          uCharaTex: { value: null },
-          uHeroMaskTex: { value: null },
-          uHasMask: { value: 0 },
-          uClipTopX: { value: m.systemTop.hero.clipTopX },
-          uClipBotX: { value: m.systemTop.hero.clipBotX },
-          uClipFeather: { value: m.systemTop.hero.clipFeather },
-        },
-        vertexShader: CHARA_MASK_VERT,
-        fragmentShader: CHARA_MASK_FRAG,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-        side: THREE.DoubleSide,
+      charaBlitMat = createCharaBlitMaterial({
+        clipTopX: m.systemTop.hero.clipTopX,
+        clipBotX: m.systemTop.hero.clipBotX,
+        clipFeather: m.systemTop.hero.clipFeather,
+        dropShadow: m.systemTop.hero.dropShadow ?? null,
       });
       charaBlitMesh = createMesh2D(geom, charaBlitMat, 0, 0, 0);
       heroScene.add(charaBlitMesh);
@@ -506,6 +474,7 @@ export function createSystemScreen(): SystemScreenModule {
       charaBlitMat.uniforms.uClipTopX.value = m.systemTop.hero.clipTopX;
       charaBlitMat.uniforms.uClipBotX.value = m.systemTop.hero.clipBotX;
       charaBlitMat.uniforms.uClipFeather.value = m.systemTop.hero.clipFeather;
+      setCharaBlitShadow(charaBlitMat, m.systemTop.hero.dropShadow ?? null);
       charaBlitMesh.position.set(m.systemTop.hero.offsetX, m.systemTop.hero.offsetY, 0);
       charaBlitMesh.visible = true;
     }
@@ -715,6 +684,8 @@ export function createSystemScreen(): SystemScreenModule {
       readonly keyhelpRightX: number;
       readonly keyhelpY: number;
       readonly promptOffsetY?: number;
+      readonly shadowOffsetX?: number;
+      readonly shadowOffsetY?: number;
     },
     entries: ReadonlyArray<{ readonly button: 'A' | 'B' | 'X' | 'Y'; readonly label: 'confirm' | 'close' | 'back' }>,
     useSaveLoadSprites = false,
@@ -730,14 +701,25 @@ export function createSystemScreen(): SystemScreenModule {
     const promptBg = useSaveLoadSprites ? getSaveLoadSprite(promptBgIdx) : getCampSprite(promptBgIdx);
     const promptFg = useSaveLoadSprites ? getSaveLoadSprite(promptFgIdx) : getCampSprite(promptFgIdx);
 
+    const guideShadow = {
+      color: m.colors.helpShadow,
+      offsetX: guide.shadowOffsetX ?? 2,
+      offsetY: guide.shadowOffsetY ?? 2,
+    };
+
     if (gLine) {
-      drawSprite(overlayBatch, gLine, {
-        x: guide.guideLineX,
-        y: guide.guideLineY,
-        scaleX: guide.guideLineScaleX,
-        scaleY: guide.guideLineScaleY,
-        color: whiteLin,
-      });
+      drawSpriteWithShadow(
+        overlayBatch,
+        gLine,
+        {
+          x: guide.guideLineX,
+          y: guide.guideLineY,
+          scaleX: guide.guideLineScaleX,
+          scaleY: guide.guideLineScaleY,
+          color: whiteLin,
+        },
+        guideShadow,
+      );
     }
     if (gBg) {
       drawSprite(overlayBatch, gBg, {
@@ -749,20 +731,29 @@ export function createSystemScreen(): SystemScreenModule {
       });
     }
     if (gFg) {
-      drawSprite(overlayBatch, gFg, {
-        x: guide.guideLabelX,
-        y: guide.guideLabelY,
-        scaleX: 1,
-        scaleY: 1,
-        color: whiteLin,
-      });
+      drawSpriteWithShadow(
+        overlayBatch,
+        gFg,
+        {
+          x: guide.guideLabelX,
+          y: guide.guideLabelY,
+          scaleX: 1,
+          scaleY: 1,
+          color: whiteLin,
+        },
+        guideShadow,
+      );
     }
 
     const promptY = guide.guideLabelY + (guide.promptOffsetY ?? 0);
     const promptX = promptFg ? guide.keyhelpRightX - promptFg.width : guide.guideLineX + m.constants.ten;
     if (promptFg) {
-      drawSprite(overlayBatch, promptFg, { x: promptX + 2, y: promptY + 2, scaleX: 1, scaleY: 1, color: shadowLin });
-      drawSprite(overlayBatch, promptFg, { x: promptX, y: promptY, scaleX: 1, scaleY: 1, color: whiteLin });
+      drawSpriteWithShadow(
+        overlayBatch,
+        promptFg,
+        { x: promptX, y: promptY, scaleX: 1, scaleY: 1, color: whiteLin },
+        guideShadow,
+      );
     }
 
     drawKeyHelpBar(overlayBatch, entries, {
@@ -1155,6 +1146,7 @@ export function createSystemScreen(): SystemScreenModule {
       charaBlitMat.uniforms.uClipTopX.value = cfg.hero.clipTopX;
       charaBlitMat.uniforms.uClipBotX.value = cfg.hero.clipBotX;
       charaBlitMat.uniforms.uClipFeather.value = cfg.hero.clipFeather;
+      setCharaBlitShadow(charaBlitMat, cfg.hero.dropShadow ?? null);
       charaBlitMesh.position.set(cfg.hero.offsetX, cfg.hero.offsetY, 0);
       charaBlitMesh.visible = true;
     }

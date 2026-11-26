@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { fonts, measurements } from '../../generated';
 import type { PlgShapeDef } from '../../generated/plg';
+import type { CharaDropShadowConfig } from '../../render/charaBlit';
 import { rgbTupleToStyle, type RgbaTuple } from '../../render/color';
 import { createMesh2D } from '../../render/compositor';
 import { buildPlgMesh } from '../../render/plg';
@@ -129,6 +130,7 @@ export interface SystemLayoutMeasurement {
       readonly clipTopX: number;
       readonly clipBotX: number;
       readonly clipFeather: number;
+      readonly dropShadow?: CharaDropShadowConfig;
     };
     readonly topNum9: {
       readonly x: number;
@@ -214,6 +216,8 @@ export interface SystemLayoutMeasurement {
       readonly guideLineScaleY: number;
       readonly keyhelpRightX: number;
       readonly keyhelpY: number;
+      readonly shadowOffsetX?: number;
+      readonly shadowOffsetY?: number;
     };
   };
   readonly config: {
@@ -232,6 +236,7 @@ export interface SystemLayoutMeasurement {
       readonly clipTopX: number;
       readonly clipBotX: number;
       readonly clipFeather: number;
+      readonly dropShadow?: CharaDropShadowConfig;
     };
     readonly info: {
       readonly badgeX: number;
@@ -266,6 +271,8 @@ export interface SystemLayoutMeasurement {
       readonly guideLineScaleY: number;
       readonly keyhelpRightX: number;
       readonly keyhelpY: number;
+      readonly shadowOffsetX?: number;
+      readonly shadowOffsetY?: number;
     };
   };
   readonly dictionary: {
@@ -319,6 +326,8 @@ export interface SystemLayoutMeasurement {
       readonly guideLineScaleY: number;
       readonly keyhelpRightX: number;
       readonly keyhelpY: number;
+      readonly shadowOffsetX?: number;
+      readonly shadowOffsetY?: number;
     };
   };
   readonly saveLoadRewind: {
@@ -407,6 +416,8 @@ export interface SystemLayoutMeasurement {
       readonly guideLineScaleY: number;
       readonly keyhelpRightX: number;
       readonly keyhelpY: number;
+      readonly shadowOffsetX?: number;
+      readonly shadowOffsetY?: number;
     };
   };
   readonly returnToTitle: {

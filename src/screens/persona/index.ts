@@ -22,7 +22,7 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
-import { getKeyHelpTextureUrls } from '../shared/keyhelp';
+import { drawSpriteWithShadow, getKeyHelpTextureUrls } from '../shared/keyhelp';
 import {
   createInitialStock,
   createPolygonGeometry,
@@ -657,41 +657,61 @@ export function createPersonaScreen(): PersonaScreenApi {
       );
     }
 
+    const guideShadow = {
+      color: C.guideShadow,
+      offsetX: L.shadowOffsetX,
+      offsetY: L.shadowOffsetY,
+    };
     const promptSpr = campFrames[L.promptSpriteIndex];
     if (promptSpr) {
-      drawSprite(overlayBatch, promptSpr, {
-        x: L.promptX,
-        y: L.promptY,
-        scaleX: L.promptScale,
-        scaleY: L.promptScale,
-        originX: T.half,
-        originY: T.half,
-        color: LINEAR_WHITE,
-      });
+      drawSpriteWithShadow(
+        overlayBatch,
+        promptSpr,
+        {
+          x: L.promptX,
+          y: L.promptY,
+          scaleX: L.promptScale,
+          scaleY: L.promptScale,
+          originX: T.half,
+          originY: T.half,
+          color: LINEAR_WHITE,
+        },
+        guideShadow,
+      );
     }
     const guideSpr = campFrames[L.guideSpriteIndex];
     if (guideSpr) {
-      drawSprite(overlayBatch, guideSpr, {
-        x: L.guideX,
-        y: L.guideY,
-        scaleX: L.guideScale,
-        scaleY: L.guideScale,
-        originX: T.half,
-        originY: T.half,
-        color: LINEAR_WHITE,
-      });
+      drawSpriteWithShadow(
+        overlayBatch,
+        guideSpr,
+        {
+          x: L.guideX,
+          y: L.guideY,
+          scaleX: L.guideScale,
+          scaleY: L.guideScale,
+          originX: T.half,
+          originY: T.half,
+          color: LINEAR_WHITE,
+        },
+        guideShadow,
+      );
     }
     const lineSpr = campFrames[L.lineSpriteIndex];
     if (lineSpr) {
-      drawSprite(overlayBatch, lineSpr, {
-        x: L.lineX,
-        y: L.lineY,
-        scaleX: L.lineScaleX,
-        scaleY: L.lineScaleY,
-        originX: T.half,
-        originY: T.half,
-        color: LINEAR_WHITE,
-      });
+      drawSpriteWithShadow(
+        overlayBatch,
+        lineSpr,
+        {
+          x: L.lineX,
+          y: L.lineY,
+          scaleX: L.lineScaleX,
+          scaleY: L.lineScaleY,
+          originX: T.half,
+          originY: T.half,
+          color: LINEAR_WHITE,
+        },
+        guideShadow,
+      );
     }
 
     const kh = M.keyHelp;

@@ -120,7 +120,9 @@
     "lineX": 1590,
     "lineY": 990,
     "lineScaleX": 0.3,
-    "lineScaleY": 0.45
+    "lineScaleY": 0.45,
+    "shadowOffsetX": 2,
+    "shadowOffsetY": 2
   },
   "status": {
     "bannerAngleDeg": -11.45,

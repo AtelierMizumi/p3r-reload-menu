@@ -314,7 +314,9 @@
       "lineScaleX": 0.34,
       "lineScaleY": 0.85,
       "keyhelpY": 1026,
-      "keyhelpRightMargin": 36
+      "keyhelpRightMargin": 36,
+      "shadowOffsetX": 2,
+      "shadowOffsetY": 2
     }
   },
   "characterDetail": {

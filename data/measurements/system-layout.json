@@ -176,7 +176,14 @@
       "offsetY": 0,
       "clipTopX": 1.0,
       "clipBotX": 1.0,
-      "clipFeather": 0.01
+      "clipFeather": 0.01,
+      "dropShadow": {
+        "enabled": false,
+        "offsetX": 0,
+        "offsetY": 0,
+        "color": [0.02, 0.05, 0.16, 1.0],
+        "opacity": 0.0
+      }
     },
     "topNum9": {
       "x": 945,
@@ -279,7 +286,14 @@
       "offsetY": 0,
       "clipTopX": 1.0,
       "clipBotX": 1.0,
-      "clipFeather": 0.01
+      "clipFeather": 0.01,
+      "dropShadow": {
+        "enabled": true,
+        "offsetX": 16,
+        "offsetY": 10,
+        "color": [0.02, 0.05, 0.16, 1.0],
+        "opacity": 0.55
+      }
     },
     "info": {
       "badgeX": 152,
@@ -313,7 +327,9 @@
       "guideLineScaleX": 0.28,
       "guideLineScaleY": 0.5,
       "keyhelpRightX": 1882,
-      "keyhelpY": 1010
+      "keyhelpY": 1010,
+      "shadowOffsetX": 2,
+      "shadowOffsetY": 2
     }
   },
   "dictionary": {

@@ -130,6 +130,8 @@ export interface PersonaMeasurements {
     readonly lineY: number;
     readonly lineScaleX: number;
     readonly lineScaleY: number;
+    readonly shadowOffsetX: number;
+    readonly shadowOffsetY: number;
   };
   readonly status: {
     readonly bannerAngleDeg: number;

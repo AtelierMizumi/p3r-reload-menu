@@ -77,7 +77,14 @@
     "entryAnim": "A_PC0051_UIA0007_BASE_Campequip",
     "loopAnim": "A_PC0051_UIA0008_BASE_CampequipLoop",
     "uniAnim": "A_PC0051_UIA0008_BASE_CampequipUni01",
-    "entryAnimFrames": 30
+    "entryAnimFrames": 30,
+    "dropShadow": {
+      "enabled": true,
+      "offsetX": 42,
+      "offsetY": 8,
+      "color": [0.22, 0.28, 0.38, 1.0],
+      "opacity": 0.72
+    }
   },
   "partyList": {
     "rowX": 90,
@@ -269,7 +276,9 @@
     "lineScaleX": 0.34,
     "lineScaleY": 0.85,
     "keyhelpY": 1006,
-    "keyhelpRightMargin": 58
+    "keyhelpRightMargin": 58,
+    "shadowOffsetX": 2,
+    "shadowOffsetY": 2
   },
   "sprites": {
     "partyRows": {

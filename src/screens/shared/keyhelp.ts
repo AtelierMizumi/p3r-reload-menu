@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { measurements, meta, sprites } from '../../generated';
 import type { RgbaTuple } from '../../render/color';
 import { drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
@@ -27,13 +28,46 @@ export interface KeyHelpMetrics {
   readonly buttonAIndex: number;
   readonly buttonXIndex: number;
   readonly buttonYIndex: number;
+  readonly shadowOffsetX: number;
+  readonly shadowOffsetY: number;
 }
 
 interface RootLayoutMeasurement {
   readonly keyhelp: KeyHelpMetrics;
   readonly colors: {
     readonly white: RgbaTuple;
+    readonly helpShadow: RgbaTuple;
   };
+}
+
+const srgbTmp = new THREE.Color();
+
+function toLinearRgba(rgba: RgbaTuple): RgbaTuple {
+  srgbTmp.setRGB(rgba[0], rgba[1], rgba[2], THREE.SRGBColorSpace);
+  return [srgbTmp.r, srgbTmp.g, srgbTmp.b, rgba[3]];
+}
+
+/** Draw a sprite with a hard drop shadow pass underneath it. */
+export function drawSpriteWithShadow(
+  batch: SpriteBatch,
+  sprite: SpriteDef,
+  opts: Parameters<typeof drawSprite>[2],
+  shadow: { readonly color: RgbaTuple; readonly offsetX: number; readonly offsetY: number },
+): void {
+  const baseAlpha = opts.color ? opts.color[3] : 1;
+  const shadowColor = toLinearRgba([
+    shadow.color[0],
+    shadow.color[1],
+    shadow.color[2],
+    shadow.color[3] * baseAlpha,
+  ]);
+  drawSprite(batch, sprite, {
+    ...opts,
+    x: opts.x + shadow.offsetX,
+    y: opts.y + shadow.offsetY,
+    color: shadowColor,
+  });
+  drawSprite(batch, sprite, opts);
 }
 
 function getKeyHelpLayout(): RootLayoutMeasurement {
@@ -113,27 +147,43 @@ export function drawKeyHelpBar(
   const baseY = options.y ?? m.y;
   let cursorX = rightX - totalRowWidth;
 
+  const shadowSpec = {
+    color: layoutMeas.colors.helpShadow,
+    offsetX: m.shadowOffsetX,
+    offsetY: m.shadowOffsetY,
+  };
+
   for (const item of items) {
     const btnH = item.btn.height * m.buttonScale;
     const lblH = item.lbl.height * m.labelScale;
     const yOffsetBtn = (lblH - btnH) / 2;
 
-    drawSprite(batch, item.btn, {
-      x: cursorX,
-      y: baseY + yOffsetBtn,
-      scaleX: m.buttonScale,
-      scaleY: m.buttonScale,
-      color: tint,
-    });
+    drawSpriteWithShadow(
+      batch,
+      item.btn,
+      {
+        x: cursorX,
+        y: baseY + yOffsetBtn,
+        scaleX: m.buttonScale,
+        scaleY: m.buttonScale,
+        color: tint,
+      },
+      shadowSpec,
+    );
     cursorX += item.btnW + m.gapButtonToLabel;
 
-    drawSprite(batch, item.lbl, {
-      x: cursorX,
-      y: baseY,
-      scaleX: m.labelScale,
-      scaleY: m.labelScale,
-      color: tint,
-    });
+    drawSpriteWithShadow(
+      batch,
+      item.lbl,
+      {
+        x: cursorX,
+        y: baseY,
+        scaleX: m.labelScale,
+        scaleY: m.labelScale,
+        color: tint,
+      },
+      shadowSpec,
+    );
     cursorX += item.lblW + m.gapBetweenEntries;
   }
 }

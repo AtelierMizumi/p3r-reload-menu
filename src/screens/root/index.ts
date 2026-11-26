@@ -15,6 +15,7 @@ import {
   uim,
 } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
+import { createCharaBlitMaterial } from '../../render/charaBlit';
 import type { RgbaTuple } from '../../render/color';
 import {
   create2DCamera,
@@ -156,29 +157,6 @@ const HERO_MASK_KEY = 'textures/Xrd777/UI/Camp/Textures/HeroGaussMask/T_UI_HeroG
 const HERO_ANIM_START = 'A_PC0051_UIA0001_BASE_CampTopStart';
 const HERO_ANIM_LOOP = 'A_PC0051_UIA0002_BASE_CampTopLoop';
 
-const CHARA_MASK_VERT = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const CHARA_MASK_FRAG = /* glsl */ `
-uniform sampler2D uCharaTex;
-uniform sampler2D uHeroMaskTex;
-uniform float uHasMask;
-uniform float uClipTopX;
-uniform float uClipBotX;
-uniform float uClipFeather;
-varying vec2 vUv;
-void main() {
-  vec4 chara = texture2D(uCharaTex, vUv);
-  gl_FragColor = vec4(chara.rgb, chara.a);
-  #include <colorspace_fragment>
-}
-`;
-
 function buildRootMenuItems(meas: RootLayoutMeasurement): readonly RootMenuItemDef[] {
   const specs: ReadonlyArray<{
     id: RootMenuItemDef['id'];
@@ -312,21 +290,10 @@ export function createRootScreen(): RootScreenModule {
   const LINEAR_HELP_SHADOW = srgbToLinearTuple(ROOT_MEAS.colors.helpShadow);
 
   const charaQuadGeom = createFullscreenQuadGeometry();
-  const charaBlitMat = new THREE.ShaderMaterial({
-    uniforms: {
-      uCharaTex: { value: null },
-      uHeroMaskTex: { value: null },
-      uHasMask: { value: 0 },
-      uClipTopX: { value: ROOT_MEAS.backdrop.heroClipTopX },
-      uClipBotX: { value: ROOT_MEAS.backdrop.heroClipBotX },
-      uClipFeather: { value: ROOT_MEAS.backdrop.heroClipFeather },
-    },
-    vertexShader: CHARA_MASK_VERT,
-    fragmentShader: CHARA_MASK_FRAG,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-    side: THREE.DoubleSide,
+  const charaBlitMat = createCharaBlitMaterial({
+    clipTopX: ROOT_MEAS.backdrop.heroClipTopX,
+    clipBotX: ROOT_MEAS.backdrop.heroClipBotX,
+    clipFeather: ROOT_MEAS.backdrop.heroClipFeather,
   });
   const charaBlitMesh = createMesh2D(charaQuadGeom, charaBlitMat, 0, 0, 0);
   charaScene.add(charaBlitMesh);

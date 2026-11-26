@@ -16,6 +16,7 @@ import {
   text,
 } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
+import { createCharaBlitMaterial, type CharaDropShadowConfig } from '../../render/charaBlit';
 import { rgbTupleToStyle, type RgbaTuple } from '../../render/color';
 import {
   create2DCamera,
@@ -32,7 +33,7 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
-import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
+import { drawKeyHelpBar, drawSpriteWithShadow, getKeyHelpTextureUrls } from '../shared/keyhelp';
 
 export type EquipSlotKey = 'weapon' | 'armor' | 'footwear' | 'accessory' | 'outfit';
 
@@ -113,6 +114,7 @@ interface EquipLayoutMeasurement {
     readonly loopAnim: string;
     readonly uniAnim: string;
     readonly entryAnimFrames: number;
+    readonly dropShadow?: CharaDropShadowConfig;
   };
   readonly partyList: {
     readonly rowX: number;
@@ -301,6 +303,8 @@ interface EquipLayoutMeasurement {
     readonly lineScaleY: number;
     readonly keyhelpY: number;
     readonly keyhelpRightMargin: number;
+    readonly shadowOffsetX: number;
+    readonly shadowOffsetY: number;
   };
   readonly sprites: {
     readonly partyRows: Record<string, { readonly unselected: number; readonly blue: number; readonly selected: number; readonly banner: number }>;
@@ -391,30 +395,6 @@ const CHAR_CODE_NINE = '9'.charCodeAt(0);
 const HERO_MASK_KEY = 'textures/Xrd777/UI/Camp/Textures/HeroGaussMask/T_UI_HeroGaussMaskEquip.png';
 const SLOT_KEYS: readonly EquipSlotKey[] = ['weapon', 'armor', 'footwear', 'accessory', 'outfit'];
 const EMPTY_ITEM_DISPLAY = '---';
-
-const CHARA_MASK_VERT = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const CHARA_MASK_FRAG = /* glsl */ `
-uniform sampler2D uCharaTex;
-uniform sampler2D uHeroMaskTex;
-uniform float uHasMask;
-uniform float uClipTopX;
-uniform float uClipBotX;
-uniform float uClipFeather;
-varying vec2 vUv;
-void main() {
-  vec4 chara = texture2D(uCharaTex, vUv);
-  float keep = chara.a;
-  gl_FragColor = vec4(chara.rgb, keep);
-  #include <colorspace_fragment>
-}
-`;
 
 const srgbTmpColor = new THREE.Color();
 
@@ -718,21 +698,11 @@ export function createEquipScreen(): EquipScreenModule {
   }
 
   const charaQuadGeom = createFullscreenQuadGeometry();
-  const charaBlitMat = new THREE.ShaderMaterial({
-    uniforms: {
-      uCharaTex: { value: null },
-      uHeroMaskTex: { value: null },
-      uHasMask: { value: 0 },
-      uClipTopX: { value: EQUIP_MEAS.chara.clipTopX },
-      uClipBotX: { value: EQUIP_MEAS.chara.clipBotX },
-      uClipFeather: { value: EQUIP_MEAS.chara.clipFeather },
-    },
-    vertexShader: CHARA_MASK_VERT,
-    fragmentShader: CHARA_MASK_FRAG,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-    side: THREE.DoubleSide,
+  const charaBlitMat = createCharaBlitMaterial({
+    clipTopX: EQUIP_MEAS.chara.clipTopX,
+    clipBotX: EQUIP_MEAS.chara.clipBotX,
+    clipFeather: EQUIP_MEAS.chara.clipFeather,
+    dropShadow: EQUIP_MEAS.chara.dropShadow ?? null,
   });
   const charaBlitMesh = createMesh2D(charaQuadGeom, charaBlitMat, EQUIP_MEAS.chara.offsetX, EQUIP_MEAS.chara.offsetY, 0);
   charaScene.add(charaBlitMesh);
@@ -1081,17 +1051,22 @@ export function createEquipScreen(): EquipScreenModule {
             ? g.promptListX
             : g.promptCompareX;
 
+    const guideShadow = {
+      color: EQUIP_MEAS.colors.guideShadow,
+      offsetX: g.shadowOffsetX,
+      offsetY: g.shadowOffsetY,
+    };
     const promptSpr = campFrames[promptIndex];
     if (promptSpr) {
-      drawSprite(batch, promptSpr, { x: promptX, y: g.y, scaleX: g.scale, scaleY: g.scale, color: LINEAR_WHITE });
+      drawSpriteWithShadow(batch, promptSpr, { x: promptX, y: g.y, scaleX: g.scale, scaleY: g.scale, color: LINEAR_WHITE }, guideShadow);
     }
     const labelSpr = campFrames[EQUIP_MEAS.sprites.guideLabel];
     if (labelSpr) {
-      drawSprite(batch, labelSpr, { x: g.labelX, y: g.labelY, scaleX: g.labelScale, scaleY: g.labelScale, color: LINEAR_WHITE });
+      drawSpriteWithShadow(batch, labelSpr, { x: g.labelX, y: g.labelY, scaleX: g.labelScale, scaleY: g.labelScale, color: LINEAR_WHITE }, guideShadow);
     }
     const lineSpr = campFrames[EQUIP_MEAS.sprites.guideLine];
     if (lineSpr) {
-      drawSprite(batch, lineSpr, { x: g.lineX, y: g.lineY, scaleX: g.lineScaleX, scaleY: g.lineScaleY, color: LINEAR_WHITE });
+      drawSpriteWithShadow(batch, lineSpr, { x: g.lineX, y: g.lineY, scaleX: g.lineScaleX, scaleY: g.lineScaleY, color: LINEAR_WHITE }, guideShadow);
     }
 
     const baseEntries = [

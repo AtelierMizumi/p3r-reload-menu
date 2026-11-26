@@ -38,7 +38,7 @@ import {
 } from '../../render/text';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
-import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
+import { drawKeyHelpBar, drawSpriteWithShadow, getKeyHelpTextureUrls } from '../shared/keyhelp';
 import {
   applyPartyOrderSwap,
   buildInitialStatsParty,
@@ -225,6 +225,8 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
       readonly lineScaleY: number;
       readonly keyhelpY: number;
       readonly keyhelpRightMargin: number;
+      readonly shadowOffsetX: number;
+      readonly shadowOffsetY: number;
     };
   };
   readonly characterDetail: Record<string, unknown>;
@@ -1273,15 +1275,19 @@ export function createStatsScreen(): StatsScreenModule {
     // Bottom-right white wedge + Guide & KeyHelp
     overlayPolyScene.add(createMesh2D(createPolygonGeometry(pl.rightBottomWedge), whiteMat, 0, 0, 0));
     const gd = pl.guide;
+    const guideShadow = {
+      color: STATS_MEAS.colors.helpShadow,
+      offsetX: gd.shadowOffsetX,
+      offsetY: gd.shadowOffsetY,
+    };
     const pSpr = campFrames[isOrderMode ? gd.orderPromptSpriteIndex : gd.promptSpriteIndex];
     if (pSpr) {
-      drawSprite(guideBatch, pSpr, { x: gd.promptX + 1, y: gd.promptY + 1, scaleX: gd.promptScale, scaleY: gd.promptScale, color: LINEAR_HELP_SHADOW });
-      drawSprite(guideBatch, pSpr, { x: gd.promptX, y: gd.promptY, scaleX: gd.promptScale, scaleY: gd.promptScale, color: STATS_MEAS.colors.white });
+      drawSpriteWithShadow(guideBatch, pSpr, { x: gd.promptX, y: gd.promptY, scaleX: gd.promptScale, scaleY: gd.promptScale, color: STATS_MEAS.colors.white }, guideShadow);
     }
     const gLbl = campFrames[gd.labelSpriteIndex];
-    if (gLbl) drawSprite(guideBatch, gLbl, { x: gd.labelX, y: gd.labelY, scaleX: gd.labelScale, scaleY: gd.labelScale, color: STATS_MEAS.colors.white });
+    if (gLbl) drawSpriteWithShadow(guideBatch, gLbl, { x: gd.labelX, y: gd.labelY, scaleX: gd.labelScale, scaleY: gd.labelScale, color: STATS_MEAS.colors.white }, guideShadow);
     const gLine = campFrames[gd.lineSpriteIndex];
-    if (gLine) drawSprite(guideBatch, gLine, { x: gd.lineX, y: gd.lineY, scaleX: gd.lineScaleX, scaleY: gd.lineScaleY, color: STATS_MEAS.colors.white });
+    if (gLine) drawSpriteWithShadow(guideBatch, gLine, { x: gd.lineX, y: gd.lineY, scaleX: gd.lineScaleX, scaleY: gd.lineScaleY, color: STATS_MEAS.colors.white }, guideShadow);
 
     drawKeyHelpBar(
       guideBatch,
