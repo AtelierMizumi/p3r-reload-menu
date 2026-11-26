@@ -226,6 +226,17 @@ export function createApp(config: AppConfig): P3RApp {
       screens.get(from.screenId)?.exit(to, clock.frame);
       screens.get(to.screenId)?.enter(from, clock.frame);
     }
+    if (!seekReplayMode && from.subStateId !== to.subStateId) {
+      const targetScreen = screens.get(to.screenId);
+      void Promise.all([
+        preloadState(to.subStateId),
+        targetScreen?.preload?.(to.subStateId) ?? Promise.resolve(),
+      ]).then(() => {
+        if (!seekReplayMode && isReady && fsm.state().subStateId === to.subStateId) {
+          renderFrame(clock.frame);
+        }
+      });
+    }
   });
 
   const unsubClock = clock.onFrame((frame) => {

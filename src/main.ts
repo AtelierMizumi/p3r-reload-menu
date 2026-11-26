@@ -1,9 +1,19 @@
 import { createApp } from './app';
+import { mountPlaygroundDrawer, type PlaygroundController } from './playground/drawer';
+import {
+  enablePlayground,
+  getPlaygroundState,
+  setPlaygroundCharacter,
+  setPlaygroundPropsEnabled,
+  setPlaygroundTheme,
+} from './playground/state';
+import { isPlaygroundMode } from './playground/theme';
 import { createReplayApi, type P3RReplayApi } from './replay/api';
 
 declare global {
   interface Window {
     __P3R__: P3RReplayApi;
+    __P3R_PLAYGROUND__?: PlaygroundController;
   }
 }
 
@@ -16,8 +26,24 @@ const params = new URLSearchParams(window.location.search);
 const replayId = params.get('replay');
 const frameParam = params.get('frame');
 const mode = replayId ? 'deterministic' : 'realtime';
+const playgroundActive = isPlaygroundMode(window.location.search);
+
+if (playgroundActive) {
+  enablePlayground('kirijoCrimson');
+}
 
 const app = createApp({ canvas, mode });
+
+if (playgroundActive) {
+  mountPlaygroundDrawer(() => app.renderFrame());
+  window.__P3R_PLAYGROUND__ = {
+    setCharacter: setPlaygroundCharacter,
+    setTheme: setPlaygroundTheme,
+    setProps: setPlaygroundPropsEnabled,
+    enable: enablePlayground,
+    getState: getPlaygroundState,
+  };
+}
 
 let api!: P3RReplayApi;
 const bootReady = app.ready.then(async () => {

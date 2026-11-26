@@ -18,6 +18,8 @@ import {
 } from '../../render/compositor';
 import { createMaterial } from '../../render/materials';
 import { createUimPlayer, type UimDef, type UimPlayer } from '../../render/uim';
+import { getPlaygroundState, subscribePlaygroundState } from '../../playground/state';
+import type { CharacterThemeToken } from '../../playground/theme';
 
 interface BackdropMeasurements {
   readonly backdrop: {
@@ -60,6 +62,7 @@ export interface CampBackdrop {
   preload(): Promise<void>;
   buildLayers(camera: THREE.OrthographicCamera): LayerDef[];
   update(frame: number, campEnterFrame: number): void;
+  setThemeOverride(theme: CharacterThemeToken | null): void;
   dispose(): void;
 }
 
@@ -220,9 +223,14 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   const addB = Boolean(common[`Nami${config.screenKey}BAddBlend`]);
 
   const wlOpacityScale = rootMeas.backdrop.waterLightOpacityScale;
+  const baseWaterAColor = toDirectRgb(colA, byteMax);
+  const baseWaterAOpacity = (colA.A / byteMax) * wlOpacityScale;
+  const baseWaterBColor = toDirectRgb(colB, byteMax);
+  const baseWaterBOpacity = (colB.A / byteMax) * wlOpacityScale;
+
   const waterAMat = new THREE.MeshBasicMaterial({
-    color: toDirectRgb(colA, byteMax),
-    opacity: (colA.A / byteMax) * wlOpacityScale,
+    color: baseWaterAColor.clone(),
+    opacity: baseWaterAOpacity,
     transparent: true,
     blending: addA ? THREE.AdditiveBlending : THREE.NormalBlending,
     depthTest: false,
@@ -230,8 +238,8 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     side: THREE.DoubleSide,
   });
   const waterBMat = new THREE.MeshBasicMaterial({
-    color: toDirectRgb(colB, byteMax),
-    opacity: (colB.A / byteMax) * wlOpacityScale,
+    color: baseWaterBColor.clone(),
+    opacity: baseWaterBOpacity,
     transparent: true,
     blending: addB ? THREE.AdditiveBlending : THREE.NormalBlending,
     depthTest: false,
@@ -304,6 +312,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   const screenBlitMat = new THREE.ShaderMaterial({
     uniforms: {
       uTex: { value: null },
+      uThemeTint: { value: new THREE.Vector4(1, 1, 1, 0) },
     },
     vertexShader: [
       'varying vec2 vUv;',
@@ -314,9 +323,16 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     ].join('\n'),
     fragmentShader: [
       'uniform sampler2D uTex;',
+      'uniform vec4 uThemeTint;',
       'varying vec2 vUv;',
       'void main() {',
-      '  gl_FragColor = texture2D(uTex, vUv);',
+      '  vec4 tex = texture2D(uTex, vUv);',
+      '  if (uThemeTint.a > 0.0) {',
+      '    float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));',
+      '    vec3 tinted = luma * uThemeTint.rgb * 1.45;',
+      '    tex.rgb = mix(tex.rgb, clamp(tinted, 0.0, 1.0), uThemeTint.a);',
+      '  }',
+      '  gl_FragColor = tex;',
       '}',
     ].join('\n'),
     blending: THREE.NoBlending,
@@ -494,7 +510,48 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     ];
   }
 
+  function setThemeOverride(theme: CharacterThemeToken | null): void {
+    const uTint = screenBlitMat.uniforms.uThemeTint.value as THREE.Vector4;
+    if (!theme) {
+      waterAMat.color.copy(baseWaterAColor);
+      waterAMat.opacity = baseWaterAOpacity;
+      waterBMat.color.copy(baseWaterBColor);
+      waterBMat.opacity = baseWaterBOpacity;
+      uTint.set(1, 1, 1, 0);
+      return;
+    }
+    waterAMat.color.setRGB(
+      theme.backdrop.waterA[0],
+      theme.backdrop.waterA[1],
+      theme.backdrop.waterA[2],
+      THREE.SRGBColorSpace,
+    );
+    waterAMat.opacity = theme.backdrop.waterA[3] * wlOpacityScale;
+    waterBMat.color.setRGB(
+      theme.backdrop.waterB[0],
+      theme.backdrop.waterB[1],
+      theme.backdrop.waterB[2],
+      THREE.SRGBColorSpace,
+    );
+    waterBMat.opacity = theme.backdrop.waterB[3] * wlOpacityScale;
+    uTint.set(
+      theme.backdrop.monoTint[0],
+      theme.backdrop.monoTint[1],
+      theme.backdrop.monoTint[2],
+      theme.backdrop.gradB[3],
+    );
+  }
+
+  const unsubPlayground = subscribePlaygroundState((pgState) => {
+    setThemeOverride(pgState.active ? pgState.theme : null);
+  });
+  const initPg = getPlaygroundState();
+  if (initPg.active) {
+    setThemeOverride(initPg.theme);
+  }
+
   function dispose(): void {
+    unsubPlayground();
     monoQuad.dispose();
     gradAGeom.dispose();
     gradBGeom.dispose();
@@ -520,6 +577,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     preload,
     buildLayers,
     update,
+    setThemeOverride,
     dispose,
   };
 }

@@ -1,0 +1,187 @@
+import {
+  enablePlayground,
+  getPlaygroundState,
+  setPlaygroundCharacter,
+  setPlaygroundPropsEnabled,
+  setPlaygroundTheme,
+  subscribePlaygroundState,
+} from './state';
+import {
+  getPlaygroundMeasurements,
+  getPlaygroundTheme,
+  type PlaygroundCharacterId,
+  type PlaygroundThemeId,
+} from './theme';
+
+export interface PlaygroundController {
+  readonly setCharacter: typeof setPlaygroundCharacter;
+  readonly setTheme: typeof setPlaygroundTheme;
+  readonly setProps: typeof setPlaygroundPropsEnabled;
+  readonly enable: typeof enablePlayground;
+  readonly getState: typeof getPlaygroundState;
+}
+
+/**
+ * Mount the collapsible `?mode=playground` control drawer into `document.body`.
+ * Reads all pixel dimensions and CSS colors from `measurements['playground-themes'].drawer`.
+ */
+export function mountPlaygroundDrawer(onChanged?: () => void): () => void {
+  const m = getPlaygroundMeasurements().drawer;
+  let collapsed = false;
+
+  const container = document.createElement('aside');
+  container.id = 'p3r-playground-drawer';
+  container.style.position = 'fixed';
+  container.style.right = `${m.rightPx}px`;
+  container.style.top = `${m.topPx}px`;
+  container.style.width = `${m.widthPx}px`;
+  container.style.padding = `${m.padPx}px`;
+  container.style.borderRadius = `${m.radiusPx}px`;
+  container.style.zIndex = String(m.zIndex);
+  container.style.fontSize = `${m.fontSizePx}px`;
+  container.style.fontFamily = 'system-ui, -apple-system, sans-serif';
+  container.style.background = m.bgCss;
+  container.style.border = `1px solid ${m.borderCss}`;
+  container.style.color = m.textCss;
+  container.style.backdropFilter = 'blur(8px)';
+  container.style.boxSizing = 'border-box';
+  container.style.userSelect = 'none';
+
+  const header = document.createElement('div');
+  header.style.display = 'flex';
+  header.style.alignItems = 'center';
+  header.style.justifyContent = 'space-between';
+  header.style.gap = `${m.gapPx}px`;
+
+  const title = document.createElement('strong');
+  title.textContent = 'Persona Playground';
+  title.style.letterSpacing = '0.04em';
+
+  const toggleBtn = document.createElement('button');
+  toggleBtn.type = 'button';
+  toggleBtn.textContent = 'Hide';
+  toggleBtn.style.background = 'transparent';
+  toggleBtn.style.color = m.mutedCss;
+  toggleBtn.style.border = `1px solid ${m.borderCss}`;
+  toggleBtn.style.borderRadius = `${m.radiusPx / 2}px`;
+  toggleBtn.style.padding = '2px 8px';
+  toggleBtn.style.cursor = 'pointer';
+  toggleBtn.style.fontSize = 'inherit';
+
+  header.append(title, toggleBtn);
+  container.appendChild(header);
+
+  const body = document.createElement('div');
+  body.style.display = 'flex';
+  body.style.flexDirection = 'column';
+  body.style.gap = `${m.gapPx}px`;
+  body.style.marginTop = `${m.gapPx}px`;
+  container.appendChild(body);
+
+  function makeSectionLabel(text: string): HTMLDivElement {
+    const el = document.createElement('div');
+    el.textContent = text;
+    el.style.color = m.mutedCss;
+    el.style.fontSize = '0.85em';
+    el.style.textTransform = 'uppercase';
+    return el;
+  }
+
+  function makeRow(): HTMLDivElement {
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.gap = `${m.gapPx}px`;
+    return row;
+  }
+
+  function makeChoiceButton(label: string, onClick: () => void): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = label;
+    btn.style.flex = '1';
+    btn.style.padding = '6px 8px';
+    btn.style.borderRadius = `${m.radiusPx / 2}px`;
+    btn.style.border = `1px solid ${m.borderCss}`;
+    btn.style.cursor = 'pointer';
+    btn.style.fontSize = 'inherit';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onClick();
+    });
+    return btn;
+  }
+
+  const charBtns = new Map<PlaygroundCharacterId, HTMLButtonElement>();
+  const charRow = makeRow();
+  for (const [cid, label] of [
+    ['PC0051', 'Makoto (PC0051)'],
+    ['PC0005', 'Mitsuru (PC0005)'],
+  ] as const) {
+    const btn = makeChoiceButton(label, () => {
+      setPlaygroundCharacter(cid);
+      onChanged?.();
+    });
+    charBtns.set(cid, btn);
+    charRow.appendChild(btn);
+  }
+  body.append(makeSectionLabel('Character'), charRow);
+
+  const themeBtns = new Map<PlaygroundThemeId, HTMLButtonElement>();
+  const themeRow = makeRow();
+  for (const tid of ['makotoBlue', 'kirijoCrimson'] as const) {
+    const tok = getPlaygroundTheme(tid);
+    const btn = makeChoiceButton(tok.label, () => {
+      setPlaygroundTheme(tid);
+      onChanged?.();
+    });
+    themeBtns.set(tid, btn);
+    themeRow.appendChild(btn);
+  }
+  body.append(makeSectionLabel('Theme Palette'), themeRow);
+
+  const propsBtn = makeChoiceButton('Headphones + MP3 Props: OFF', () => {
+    setPlaygroundPropsEnabled(!getPlaygroundState().propsEnabled);
+    onChanged?.();
+  });
+  body.append(makeSectionLabel('Makoto Accessories'), propsBtn);
+
+  function syncUi(): void {
+    const s = getPlaygroundState();
+    const activeAccent = getPlaygroundTheme(s.themeId).accentHex;
+    container.style.borderColor = activeAccent;
+
+    for (const [cid, btn] of charBtns.entries()) {
+      const selected = s.characterId === cid;
+      btn.style.background = selected ? m.activeBgCss : 'transparent';
+      btn.style.color = selected ? m.activeTextCss : m.textCss;
+      btn.style.fontWeight = selected ? '600' : '400';
+    }
+    for (const [tid, btn] of themeBtns.entries()) {
+      const selected = s.themeId === tid;
+      btn.style.background = selected ? activeAccent : 'transparent';
+      btn.style.color = selected ? m.activeTextCss : m.textCss;
+      btn.style.fontWeight = selected ? '600' : '400';
+    }
+    propsBtn.textContent = s.propsEnabled
+      ? 'Headphones + MP3 Props: ON'
+      : 'Headphones + MP3 Props: OFF';
+    propsBtn.style.background = s.propsEnabled ? m.activeBgCss : 'transparent';
+    propsBtn.style.color = s.propsEnabled ? m.activeTextCss : m.textCss;
+  }
+
+  toggleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    collapsed = !collapsed;
+    body.style.display = collapsed ? 'none' : 'flex';
+    toggleBtn.textContent = collapsed ? 'Show' : 'Hide';
+  });
+
+  const unsub = subscribePlaygroundState(syncUi);
+  syncUi();
+  document.body.appendChild(container);
+
+  return () => {
+    unsub();
+    container.remove();
+  };
+}
