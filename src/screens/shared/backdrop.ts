@@ -30,6 +30,10 @@ interface BackdropMeasurements {
     readonly monochromeInputScale: number;
     readonly monochromeContrast: number;
     readonly waterLightOpacityScale: number;
+    readonly waterBlurRadiusPx: number;
+    readonly waterCompositeAlpha: number;
+    readonly waveColorScale: number;
+    readonly waveOpacity: number;
     readonly gradAOpacityScale: number;
   };
 }
@@ -77,8 +81,37 @@ const TEX_KEYS = {
   holoD: 'textures/Xrd777/UI/Camp/Material/Textures/Hologram/T_UI_HologramMask_D_00_Alp.png',
 } as const;
 
+const WATER_TEMP_TARGET = 'RT_UI_Camp_WaterTemp';
+const WATER_BLUR_H_TARGET = 'RT_UI_Camp_WaterBlurH';
+
+const WATER_BLUR_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const WATER_BLUR_FRAG = /* glsl */ `
+uniform sampler2D uTex;
+uniform vec2 uTexelStep;
+uniform float uAlpha;
+varying vec2 vUv;
+void main() {
+  vec4 acc = texture2D(uTex, vUv) * 0.22702703;
+  acc += texture2D(uTex, vUv + uTexelStep * 1.38461538) * 0.19459459;
+  acc += texture2D(uTex, vUv - uTexelStep * 1.38461538) * 0.19459459;
+  acc += texture2D(uTex, vUv + uTexelStep * 3.23076923) * 0.12162162;
+  acc += texture2D(uTex, vUv - uTexelStep * 3.23076923) * 0.12162162;
+  acc += texture2D(uTex, vUv + uTexelStep * 5.0) * 0.07027027;
+  acc += texture2D(uTex, vUv - uTexelStep * 5.0) * 0.07027027;
+  gl_FragColor = vec4(acc.rgb * uAlpha, acc.a * uAlpha);
+}
+`;
+
 const PAD_WIDTH = 2;
 const HALF = 1 / 2;
+const COLOR_STRIDE = 4;
 
 function createTopDownQuadGeometry(
   width = meta.logicalWidth,
@@ -204,6 +237,14 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   if (waveMat.uniforms.u_Color?.value instanceof THREE.Vector4) {
     waveMat.uniforms.u_Color.value.set(0, 0, 0, 0);
   }
+  if (waveMat.uniforms.u_TintColor?.value instanceof THREE.Vector4) {
+    waveMat.uniforms.u_TintColor.value.set(
+      rootMeas.backdrop.waveColorScale,
+      rootMeas.backdrop.waveColorScale,
+      rootMeas.backdrop.waveColorScale,
+      rootMeas.backdrop.waveOpacity,
+    );
+  }
   const waveMesh = createMesh2D(waveGeom, waveMat, meta.logicalWidth / 2, meta.logicalHeight / 2, 0);
   waveMesh.scale.set(1, -1, 1);
   waveScene.add(waveMesh);
@@ -306,6 +347,49 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   });
   const holoQuad = createFullscreenQuadGeometry();
   holoScene.add(createMesh2D(holoQuad, holoMat, 0, 0, 0));
+
+  const waterBlurHScene = create2DScene('backdrop-water-blur-h');
+  const waterBlurHQuad = createFullscreenQuadGeometry();
+  const waterBlurHMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTex: { value: null },
+      uTexelStep: {
+        value: new THREE.Vector2(rootMeas.backdrop.waterBlurRadiusPx / meta.logicalWidth, 0),
+      },
+      uAlpha: { value: 1 },
+    },
+    vertexShader: WATER_BLUR_VERT,
+    fragmentShader: WATER_BLUR_FRAG,
+    blending: THREE.NoBlending,
+    transparent: false,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  waterBlurHScene.add(createMesh2D(waterBlurHQuad, waterBlurHMat, 0, 0, 0));
+
+  const waterBlurVScene = create2DScene('backdrop-water-blur-v');
+  const waterBlurVQuad = createFullscreenQuadGeometry();
+  const waterBlurVMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTex: { value: null },
+      uTexelStep: {
+        value: new THREE.Vector2(0, rootMeas.backdrop.waterBlurRadiusPx / meta.logicalHeight),
+      },
+      uAlpha: { value: rootMeas.backdrop.waterCompositeAlpha },
+    },
+    vertexShader: WATER_BLUR_VERT,
+    fragmentShader: WATER_BLUR_FRAG,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  waterBlurVScene.add(createMesh2D(waterBlurVQuad, waterBlurVMat, 0, 0, 0));
+
+  const zeroClearColor = new THREE.Color(0, 0, 0);
+  const savedClearColor = new THREE.Color();
 
   const screenBlitScene = create2DScene('backdrop-screen-blit');
   const screenBlitQuad = createFullscreenQuadGeometry();
@@ -426,6 +510,19 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       const loopFrame = (elapsedCamp - wavePlayer.frameCount) % Math.max(1, loopPlayer.frameCount);
       loopPlayer.updateGeometryAt(loopFrame, waveGeom);
     }
+    const waveColors = waveGeom.getAttribute('color') as THREE.BufferAttribute | undefined;
+    if (waveColors) {
+      const cScale = rootMeas.backdrop.waveColorScale;
+      const wAlpha = rootMeas.backdrop.waveOpacity;
+      const arr = waveColors.array as Float32Array;
+      for (let i = 0; i < arr.length; i += COLOR_STRIDE) {
+        arr[i] = cScale;
+        arr[i + 1] = cScale;
+        arr[i + 2] = cScale;
+        arr[i + 3] = wAlpha;
+      }
+      waveColors.needsUpdate = true;
+    }
 
     const namiOneFrame = Math.max(1, Number(common.NamiOneFrame ?? 1));
     const wlIndex = Math.floor(elapsedCamp / namiOneFrame) % Math.max(1, wlCount);
@@ -466,16 +563,48 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       },
       {
         id: 'backdrop-water-b',
-        target: 'RT_UI_Camp_Temp1',
+        target: WATER_TEMP_TARGET,
+        clear: true,
         blendMode: addB ? 'AddBlend' : 'normal',
+        render: (ctx) => {
+          const glRenderer = ctx.renderer as unknown as Partial<THREE.WebGLRenderer>;
+          if (typeof glRenderer.getClearColor === 'function' && typeof glRenderer.setClearColor === 'function') {
+            glRenderer.getClearColor(savedClearColor);
+            const prevAlpha = glRenderer.getClearAlpha?.() ?? 1;
+            glRenderer.setClearColor(zeroClearColor, 0);
+            ctx.renderer.clear(true, true, true);
+            glRenderer.setClearColor(savedClearColor, prevAlpha);
+          }
+        },
         scene: waterBScene,
         camera,
       },
       {
         id: 'backdrop-water-a',
-        target: 'RT_UI_Camp_Temp1',
+        target: WATER_TEMP_TARGET,
         blendMode: addA ? 'AddBlend' : 'normal',
         scene: waterAScene,
+        camera,
+      },
+      {
+        id: 'backdrop-water-blur-h',
+        target: WATER_BLUR_H_TARGET,
+        clear: true,
+        blendMode: 'opaque',
+        render: (ctx) => {
+          waterBlurHMat.uniforms.uTex.value = ctx.getTargetTexture(WATER_TEMP_TARGET);
+        },
+        scene: waterBlurHScene,
+        camera,
+      },
+      {
+        id: 'backdrop-water-blur-v',
+        target: 'RT_UI_Camp_Temp1',
+        blendMode: 'AddBlend',
+        render: (ctx) => {
+          waterBlurVMat.uniforms.uTex.value = ctx.getTargetTexture(WATER_BLUR_H_TARGET);
+        },
+        scene: waterBlurVScene,
         camera,
       },
       {
@@ -559,6 +688,8 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     waterAGeom.dispose();
     waterBGeom.dispose();
     holoQuad.dispose();
+    waterBlurHQuad.dispose();
+    waterBlurVQuad.dispose();
     screenBlitQuad.dispose();
     monoMat.dispose();
     gradMat.dispose();
@@ -566,6 +697,8 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     waterAMat.dispose();
     waterBMat.dispose();
     holoMat.dispose();
+    waterBlurHMat.dispose();
+    waterBlurVMat.dispose();
     screenBlitMat.dispose();
     for (const tex of ownedTextures) {
       tex.dispose();
