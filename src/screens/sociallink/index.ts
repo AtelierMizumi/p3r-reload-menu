@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SkeletonUtils } from 'three/examples/jsm/Addons.js';
 import type { P3RApp, ScreenModule } from '../../app';
+import { loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
 import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import { fonts, meta, plg, sprites } from '../../generated';
 import {
+  characterAssetPool,
   createCharaStage,
   getScreenCameraConfig,
   type CharaStage,
@@ -15,6 +16,7 @@ import {
   create2DCamera,
   create2DScene,
   createCompositor,
+  createFramePolyPool,
   createFullscreenQuadGeometry,
   createImageTexture,
   createMesh2D,
@@ -25,7 +27,12 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateEasing } from '../shared/easing';
-import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
+import {
+  clearKeyHelpHitRegions,
+  drawKeyHelpBar,
+  getKeyHelpGlyphPlatform,
+  getKeyHelpTextureUrls,
+} from '../shared/keyhelp';
 import {
   clampScrollOffset,
   colorTupleToCss,
@@ -105,14 +112,7 @@ function makeSlantedBoxCorners(
 }
 
 function loadImage(url: string): Promise<HTMLImageElement | null> {
-  if (typeof Image === 'undefined') return Promise.resolve(null);
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
+  return loadTextureImage(url).catch(() => null);
 }
 
 function getCampSprite(index: number): SpriteDef | undefined {
@@ -192,7 +192,9 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
   const bumperFontFamily = `"${fontFaces['Amrys-Medium']?.family ?? fontFaces['FOT-SkipPro-E']?.family ?? 'sans-serif'}", sans-serif`;
 
   // 3D Tarot Card (Pp2001) attached inside charaStage.scene
-  const gltfLoader = new GLTFLoader();
+  const polyPool = createFramePolyPool();
+  const floatingPolyPool = createFramePolyPool();
+  let lastSteadyUiKey = '';
   let pp2001Root: THREE.Group | null = null;
   let pp2001Mixer: THREE.AnimationMixer | null = null;
   let pp2001FrontMat: THREE.MeshBasicMaterial | null = null;
@@ -509,16 +511,14 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
     pp2001Root.updateMatrixWorld(true);
   }
 
-  async function initTarot3D(): Promise<void> {
-    if (!charaStage) return;
+  function initTarot3D(): Promise<void> {
+    if (!charaStage) return Promise.resolve();
     const tCfg = SL_MEAS.tarot3d;
     const meshUrl = resolveAssetUrl(tCfg.meshKey);
-    if (!meshUrl) return;
+    if (!meshUrl) return Promise.resolve();
 
-    const loadGltf = (url: string): Promise<GLTF> =>
-      new Promise((resolve, reject) => gltfLoader.load(url, resolve, undefined, reject));
-
-    try {
+    const loadGltf = (url: string) => characterAssetPool.loadGltf(url);
+    return (async () => {
       const gltf = await loadGltf(meshUrl);
       const clone = SkeletonUtils.clone(gltf.scene);
       const root = new THREE.Group();
@@ -580,9 +580,9 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
           }
         }),
       );
-    } catch {
+    })().catch(() => {
       // Optional 3D tarot card in headless unit tests
-    }
+    });
   }
 
   function setupRenderObjects(): void {
@@ -672,7 +672,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
           if (charaShadowMat) {
             charaShadowMat.uniforms.uTex.value = charaTex;
           }
-          if (charaHeroMat) {
+          if (charaHeroMat && charaHeroMat.map !== charaTex) {
             charaHeroMat.map = charaTex;
             charaHeroMat.needsUpdate = true;
           }
@@ -690,7 +690,12 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
 
   function renderFloatingCards(frame: number): void {
     if (!bgDecoScene) return;
+    while (bgDecoScene.children.length > ZERO) {
+      bgDecoScene.remove(bgDecoScene.children[0]);
+    }
+    floatingPolyPool.beginFrame();
     const fc = SL_MEAS.floatingCards;
+    const cardCol = normalizeColor(SL_MEAS.colors.floatingCardColor);
     const spanX = fc.maxX - fc.minX;
     for (let i = ZERO; i < fc.count; i += ONE) {
       const frac = i / Math.max(ONE, fc.count - ONE);
@@ -710,17 +715,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
         cx + (hw * cos - hh * sin), cy + (hw * sin + hh * cos),
         cx + (-hw * cos - hh * sin), cy + (-hw * sin + hh * cos),
       ];
-      const geom = trackGeom(makeQuadGeometry(pts, SL_MEAS.colors.floatingCardColor));
-      const mat = trackMat(
-        new THREE.MeshBasicMaterial({
-          vertexColors: true,
-          transparent: true,
-          depthTest: false,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        }),
-      );
-      bgDecoScene.add(new THREE.Mesh(geom, mat));
+      bgDecoScene.add(floatingPolyPool.acquirePolygon(pts, cardCol));
     }
   }
 
@@ -1936,40 +1931,53 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       }
 
       setupRenderObjects();
-      clearTransientScenes();
-      spriteBatch.clear();
-
       renderFloatingCards(frame);
       if (charaShadowScene) {
         charaShadowScene.visible = currentSubState === 'socialLink.list';
       }
       syncCharaAndTarot3D(frame);
 
-      if (currentSubState === 'socialLink.detail') {
-        renderDetailView(frame);
-      } else {
-        renderListView(frame);
-      }
+      const settleFrames = SL_MEAS.list.enterSlideFrames * 3;
+      const isSettled =
+        frame - listEnterFrame > settleFrames &&
+        frame - detailEnterFrame > settleFrames &&
+        frame - cursorAnimFrame > settleFrames &&
+        frame - tabChangeFrame > settleFrames &&
+        frame - memberChangeFrame > settleFrames;
+      const uiKey = `${currentSubState}|${selectedIndex}|${scrollOffset}|${selectedMemberIndex}|${memberScrollOffset}|${getKeyHelpGlyphPlatform()}`;
+      if (!isSettled || uiKey !== lastSteadyUiKey) {
+        lastSteadyUiKey = isSettled ? uiKey : '';
+        clearTransientScenes();
+        polyPool.beginFrame();
+        spriteBatch.clear();
+        clearKeyHelpHitRegions();
 
-      if (spriteOverlayScene) {
-        const group = spriteBatch.buildMeshes(
-          (url) => textures.get(url) ?? null,
-          (tex, url) => {
-            const cached = spriteMatCache.get(url);
-            if (cached) return cached;
-            const mat = new THREE.MeshBasicMaterial({
-              map: tex,
-              vertexColors: true,
-              transparent: true,
-              depthTest: false,
-              depthWrite: false,
-              side: THREE.DoubleSide,
-            });
-            spriteMatCache.set(url, mat);
-            return mat;
-          },
-        );
-        spriteOverlayScene.add(group);
+        if (currentSubState === 'socialLink.detail') {
+          renderDetailView(frame);
+        } else {
+          renderListView(frame);
+        }
+
+        if (spriteOverlayScene) {
+          const group = spriteBatch.buildMeshes(
+            (url) => textures.get(url) ?? null,
+            (tex, url) => {
+              const cached = spriteMatCache.get(url);
+              if (cached) return cached;
+              const mat = new THREE.MeshBasicMaterial({
+                map: tex,
+                vertexColors: true,
+                transparent: true,
+                depthTest: false,
+                depthWrite: false,
+                side: THREE.DoubleSide,
+              });
+              spriteMatCache.set(url, mat);
+              return mat;
+            },
+          );
+          spriteOverlayScene.add(group);
+        }
       }
 
       backdrop?.update(frame, currentSubState === 'socialLink.detail' ? detailEnterFrame : listEnterFrame);
@@ -1980,7 +1988,11 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       hitRegions.clear();
       if (disposed) return;
       disposed = true;
+      lastSteadyUiKey = '';
       clearTransientScenes();
+      polyPool.dispose();
+      floatingPolyPool.dispose();
+      spriteBatch.dispose?.();
       charaStage?.dispose();
       backdrop?.dispose();
       compositor?.dispose();

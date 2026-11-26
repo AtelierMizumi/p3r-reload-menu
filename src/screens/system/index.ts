@@ -25,7 +25,14 @@ import { createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
-import { drawKeyHelpBar, drawSpriteWithShadow, getKeyHelpTextureUrls } from '../shared/keyhelp';
+import {
+  clearKeyHelpHitRegions,
+  drawKeyHelpBar,
+  drawSpriteWithShadow,
+  getKeyHelpGlyphPlatform,
+  getKeyHelpTextureUrls,
+  getPlatformButtonSprite,
+} from '../shared/keyhelp';
 import {
   SYSTEM_TOP_ITEMS,
   buildConfigCategories,
@@ -183,7 +190,7 @@ function getSaveLoadSprite(index: number): SpriteDef | undefined {
 }
 
 function getButtonSprite(index: number): SpriteDef | undefined {
-  return sprites.SPR_UI_Keyhelp_Camp_Button_XSX.frames['0']?.[index];
+  return getPlatformButtonSprite(index);
 }
 
 function findCampPlg(name: string): PlgShapeDef | undefined {
@@ -213,6 +220,7 @@ export function createSystemScreen(): SystemScreenModule {
   const selectedBatch = createSpriteBatch();
   const overlayBatch = createSpriteBatch();
   const modalBatch = createSpriteBatch();
+  let lastSteadyUiKey = '';
 
   // Persistent scenes per compositor pass
   const configBgCopyScene = create2DScene('system-config-bg-copy');
@@ -2647,6 +2655,52 @@ export function createSystemScreen(): SystemScreenModule {
       syncFromFsm();
 
       backdrop.update(frame, campOpenFrame);
+      charaStage?.setLookAdjustKey(
+        currentSubState === 'system.config' || currentSubState === 'system.configDetail' ? 'Config' : null,
+      );
+
+      const sysParams = getCampParamSystem();
+      const mSys = getSystemLayout();
+      const elapsedSys = Math.max(0, frame - enterFrame);
+      const settleFrames =
+        Math.max(
+          Number(sysParams.SystemTopInAoItaWait ?? 0) + Number(sysParams.SystemTopInAoItaFrame ?? 1),
+          Number(sysParams.SystemTopInTitleWait ?? 0) + Number(sysParams.SystemTopInTitleFrame ?? 1),
+        ) + mSys.constants.ten;
+      const isSettled = elapsedSys > settleFrames;
+      const topNum9Vis =
+        elapsedSys >= mSys.systemTop.topNum9.appearStartFrame &&
+        elapsedSys <= mSys.systemTop.topNum9.appearEndFrame
+          ? 1
+          : 0;
+      const optSnapshot = Array.from(configOptionValues.entries())
+        .map(([k, v]) => `${k}:${v}`)
+        .join(',');
+      const uiKey = `${currentSubState}|${topIndex}|${topNum9Vis}|${tutorialTabIndex}|${tutorialCursor}|${tutorialScroll}|${configCategoryIndex}|${configDetailCursor}|${dictionaryCursor}|${dictionaryScroll}|${rewindCursor}|${saveLoadCursor}|${saveLoadScroll}|${saveLoadConfirmOpen ? 1 : 0}|${confirmChoice ? 1 : 0}|${optSnapshot}|${getKeyHelpGlyphPlatform()}`;
+      if (isSettled && uiKey === lastSteadyUiKey) {
+        if (
+          (currentSubState === 'system.top' || currentSubState === 'system.returnToTitle') &&
+          charaStage
+        ) {
+          const targetAnim =
+            elapsedSys < mSys.systemTop.hero.animInFrames
+              ? mSys.systemTop.hero.animIn
+              : mSys.systemTop.hero.animLoop;
+          if (currentHeroAnim !== targetAnim) {
+            currentHeroAnim = targetAnim;
+            const startF =
+              targetAnim === mSys.systemTop.hero.animIn
+                ? enterFrame
+                : enterFrame + mSys.systemTop.hero.animInFrames;
+            void charaStage.play(targetAnim, startF);
+          }
+        }
+        compositor.render(frame);
+        return;
+      }
+      lastSteadyUiKey = isSettled ? uiKey : '';
+      clearKeyHelpHitRegions();
+
       configBgBlitMesh.visible = false;
       clearSceneObjects(configSubBgScene);
       clearSceneObjects(configBlueBoardScene);
@@ -2669,9 +2723,6 @@ export function createSystemScreen(): SystemScreenModule {
       if (charaBlitMesh) {
         charaBlitMesh.visible = false;
       }
-      charaStage?.setLookAdjustKey(
-        currentSubState === 'system.config' || currentSubState === 'system.configDetail' ? 'Config' : null,
-      );
 
       if (currentSubState === 'system.top') {
         drawTopHeroAndArcs(frame);

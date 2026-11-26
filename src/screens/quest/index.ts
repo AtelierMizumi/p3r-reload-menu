@@ -15,6 +15,7 @@ import {
   createFullscreenQuadGeometry,
   createImageTexture,
   createMesh2D,
+  guardPooledDispose,
   type Compositor,
   type LayerDef,
 } from '../../render/compositor';
@@ -22,6 +23,14 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
+import {
+  clearKeyHelpHitRegions,
+  getKeyHelpGlyphPlatform,
+  getKeyHelpTextureUrls,
+  getPlatformButtonSprite,
+  inferActionForXsxButtonIndex,
+  registerKeyHelpHitRegion,
+} from '../shared/keyhelp';
 import {
   buildMissingPersonEntries,
   buildRequestEntries,
@@ -166,8 +175,9 @@ function createTopDownUnitQuad(): THREE.BufferGeometry {
 }
 
 class CanvasTextDrawer {
-  private readonly cache = new Map<string, QuestSpriteTextEntry>();
+  private readonly cache = new Map<string, QuestSpriteTextEntry & { releaseMat: () => void }>();
   private readonly quad = createTopDownUnitQuad();
+  private readonly releaseQuad = guardPooledDispose(this.quad);
 
   draw(
     scene: THREE.Scene,
@@ -205,7 +215,7 @@ class CanvasTextDrawer {
     maxWidth: number,
     color: RgbaTuple,
     italic: boolean,
-  ): QuestSpriteTextEntry {
+  ): QuestSpriteTextEntry & { releaseMat: () => void } {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     const faces = fonts.faces as Record<string, { family?: string } | undefined>;
@@ -213,9 +223,11 @@ class CanvasTextDrawer {
     const fontSpec = `${italic ? 'italic ' : ''}${fontSize}px "${family}", sans-serif`;
     if (!ctx) {
       const fallbackTex = new THREE.CanvasTexture(canvas);
+      const fallbackMat = createBasicMaterial2D({ map: fallbackTex, opacity: FULL_OPACITY });
       return {
         texture: fallbackTex,
-        material: createBasicMaterial2D({ map: fallbackTex, opacity: FULL_OPACITY }),
+        material: fallbackMat,
+        releaseMat: guardPooledDispose(fallbackMat),
         width: 1,
         height: 1,
       };
@@ -245,16 +257,16 @@ class CanvasTextDrawer {
     tex.flipY = false;
     tex.needsUpdate = true;
     const mat = createBasicMaterial2D({ map: tex, opacity: FULL_OPACITY });
-    return { texture: tex, material: mat, width: w, height: h };
+    return { texture: tex, material: mat, releaseMat: guardPooledDispose(mat), width: w, height: h };
   }
 
   dispose(): void {
     for (const entry of this.cache.values()) {
+      entry.releaseMat();
       entry.texture.dispose();
-      entry.material.dispose();
     }
     this.cache.clear();
-    this.quad.dispose();
+    this.releaseQuad();
   }
 }
 
@@ -269,8 +281,7 @@ function getKeyHelpLabelSprite(idx: number): SpriteDef | undefined {
 }
 
 function getButtonSprite(idx: number): SpriteDef | undefined {
-  const arr = sprites.SPR_UI_Keyhelp_Camp_Button_XSX.frames['0'];
-  return idx >= 0 && idx < arr.length ? arr[idx] : undefined;
+  return getPlatformButtonSprite(idx);
 }
 
 function drawStatusPill(
@@ -438,10 +449,14 @@ function drawQuestKeyHelpRow(
 
   const resolved = pairs
     .map((p) => ({
+      btnId: p.btn,
       btnSpr: getButtonSprite(p.btn),
       lblSpr: getKeyHelpLabelSprite(p.lbl),
     }))
-    .filter((p): p is { btnSpr: SpriteDef; lblSpr: SpriteDef } => Boolean(p.btnSpr && p.lblSpr));
+    .filter(
+      (p): p is { btnId: number; btnSpr: SpriteDef; lblSpr: SpriteDef } =>
+        Boolean(p.btnSpr && p.lblSpr),
+    );
 
   let totalW = 0;
   for (let i = 0; i < resolved.length; i++) {
@@ -452,11 +467,21 @@ function drawQuestKeyHelpRow(
     if (i > 0) totalW += g.gapBetweenEntries;
   }
 
+  clearKeyHelpHitRegions();
   let curX = g.keyhelpRightX - totalW;
   for (const item of resolved) {
+    const btnW = item.btnSpr.width * g.buttonScale;
+    const lblW = item.lblSpr.width * g.labelScale;
     const btnH = item.btnSpr.height * g.buttonScale;
     const lblH = item.lblSpr.height * g.labelScale;
     const btnY = g.keyhelpY + (lblH - btnH) * m.constants.half;
+    registerKeyHelpHitRegion(
+      curX,
+      g.keyhelpY,
+      btnW + g.gapButtonToLabel + lblW,
+      Math.max(btnH, lblH),
+      inferActionForXsxButtonIndex(item.btnId),
+    );
     drawSprite(batch, item.btnSpr, {
       x: curX,
       y: btnY,
@@ -464,7 +489,7 @@ function drawQuestKeyHelpRow(
       scaleY: g.buttonScale,
       color: white,
     });
-    curX += item.btnSpr.width * g.buttonScale + g.gapButtonToLabel;
+    curX += btnW + g.gapButtonToLabel;
     drawSprite(batch, item.lblSpr, {
       x: curX,
       y: g.keyhelpY,
@@ -472,7 +497,7 @@ function drawQuestKeyHelpRow(
       scaleY: g.labelScale,
       color: white,
     });
-    curX += item.lblSpr.width * g.labelScale + g.gapBetweenEntries;
+    curX += lblW + g.gapBetweenEntries;
   }
 }
 
@@ -561,9 +586,8 @@ function collectQuestTextureUrls(): string[] {
     const fr = getKeyHelpLabelSprite(id);
     if (fr) urls.add(fr.texture);
   }
-  for (const id of [s.btnLB, s.btnRB, s.btnLT, s.btnRT, s.btnY, s.btnA, s.btnX, s.btnB]) {
-    const fr = getButtonSprite(id);
-    if (fr) urls.add(fr.texture);
+  for (const u of getKeyHelpTextureUrls()) {
+    urls.add(u);
   }
   return [...urls];
 }
@@ -590,6 +614,7 @@ export function createQuestScreen(): QuestScreenModule {
   let missingScroll = 0;
   let detailOpen = false;
   let detailSourceTab: QuestTab = 'requests';
+  let lastSteadyUiKey = '';
 
   let baseRequests: QuestListItem[] = buildRequestEntries();
   let baseMissing: QuestListItem[] = buildMissingPersonEntries();
@@ -1220,16 +1245,29 @@ export function createQuestScreen(): QuestScreenModule {
         misBoardMesh.visible = activeTab === 'missingPersons';
       }
 
+      const list = getActiveList();
+      const cursorIdx = getActiveCursor();
+      const scrollIdx = activeTab === 'requests' ? requestsScroll : missingScroll;
+      const selectedItem = list[cursorIdx];
+      const settleFrames = m.hero.animInFrames;
+      const isSettled =
+        frame - enterFrame > settleFrames &&
+        frame - tabChangeFrame > settleFrames &&
+        frame - cursorAnimFrame > settleFrames;
+      const uiKey = `${activeTab}|${sortMode}|${cursorIdx}|${scrollIdx}|${detailOpen ? 1 : 0}|${getKeyHelpGlyphPlatform()}`;
+      if (isSettled && uiKey === lastSteadyUiKey) {
+        backdrop?.update(frame, enterFrame);
+        if (detailLayer) detailLayer.visible = detailOpen;
+        compositor?.render(frame);
+        return;
+      }
+      lastSteadyUiKey = isSettled ? uiKey : '';
+
       clearSceneGroup(highlightScene);
       clearSceneGroup(uiScene);
       clearSceneGroup(textScene);
       clearSceneGroup(detailScene);
       batch.clear();
-
-      const list = getActiveList();
-      const cursorIdx = getActiveCursor();
-      const scrollIdx = activeTab === 'requests' ? requestsScroll : missingScroll;
-      const selectedItem = list[cursorIdx];
 
       // Grid overlay
       const gridSpr = getCampSprite(s.gridTex);

@@ -2,14 +2,70 @@ import * as THREE from 'three';
 import { measurements, meta, sprites } from '../../generated';
 import type { RgbaTuple } from '../../render/color';
 import { drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
-import type { InputDevice } from '../../engine/input';
+import type { Action, InputDevice, PointerInput } from '../../engine/input';
+import { pointInRect } from '../../engine/hitTest';
 
 export type KeyHelpButtonId = 'B' | 'A' | 'X' | 'Y';
 export type KeyHelpLabelId = 'confirm' | 'close' | 'back' | 'party' | 'stats';
 
+export type PlatformButtonRole =
+  | KeyHelpButtonId
+  | 'LB'
+  | 'RB'
+  | 'LT'
+  | 'RT'
+  | 'LB_LARGE'
+  | 'RB_LARGE'
+  | 'LT_LARGE'
+  | 'RT_LARGE'
+  | 'PLUS'
+  | 'BG';
+
 export interface KeyHelpEntry {
   readonly button: KeyHelpButtonId;
   readonly label: KeyHelpLabelId;
+  readonly action?: Action;
+}
+
+interface XsxIndices {
+  readonly lbIndex: number;
+  readonly ltIndex: number;
+  readonly xIndex: number;
+  readonly yIndex: number;
+  readonly aIndex: number;
+  readonly bIndex: number;
+  readonly rbIndex: number;
+  readonly rtIndex: number;
+  readonly viewIndex: number;
+  readonly menuIndex: number;
+  readonly lbMidIndex: number;
+  readonly rbMidIndex: number;
+  readonly lbLargeIndex: number;
+  readonly rbLargeIndex: number;
+  readonly lbWideIndex: number;
+  readonly rbWideIndex: number;
+  readonly yLargeIndex: number;
+  readonly plusIndex: number;
+}
+
+interface Win64Indices {
+  readonly confirmIndex: number;
+  readonly cancelIndex: number;
+  readonly detailIndex: number;
+  readonly optionIndex: number;
+  readonly bgToggleIndex: number;
+  readonly prevTabIndex: number;
+  readonly nextTabIndex: number;
+  readonly prevTabLargeIndex: number;
+  readonly nextTabLargeIndex: number;
+  readonly prevSubTabIndex: number;
+  readonly nextSubTabIndex: number;
+  readonly prevSubTabLargeIndex: number;
+  readonly nextSubTabLargeIndex: number;
+  readonly spaceIndex: number;
+  readonly tabIndex: number;
+  readonly mouseLeftIndex: number;
+  readonly mouseRightIndex: number;
 }
 
 export interface KeyHelpMetrics {
@@ -30,6 +86,9 @@ export interface KeyHelpMetrics {
   readonly buttonYIndex: number;
   readonly shadowOffsetX: number;
   readonly shadowOffsetY: number;
+  readonly hitPadPx?: number;
+  readonly xsx?: XsxIndices;
+  readonly win64?: Win64Indices;
 }
 
 interface RootLayoutMeasurement {
@@ -38,6 +97,14 @@ interface RootLayoutMeasurement {
     readonly white: RgbaTuple;
     readonly helpShadow: RgbaTuple;
   };
+}
+
+interface KeyHelpHitBox {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly action: Action;
 }
 
 const srgbTmp = new THREE.Color();
@@ -77,10 +144,15 @@ function getKeyHelpLayout(): RootLayoutMeasurement {
 export type GlyphPlatform = 'XSX' | 'Win64';
 
 let glyphPlatform: GlyphPlatform = 'XSX';
+const activeKeyHelpBoxes: KeyHelpHitBox[] = [];
 
 /** Select the platform glyph sheet used by every KeyHelp bar drawn after this call. */
 export function setKeyHelpGlyphPlatform(platform: GlyphPlatform): void {
   glyphPlatform = platform;
+}
+
+export function getKeyHelpGlyphPlatform(): GlyphPlatform {
+  return glyphPlatform;
 }
 
 /** Keyboard/mouse input shows the Win64 glyph set; gamepad input shows the XSX set. */
@@ -88,19 +160,188 @@ export function glyphPlatformForDevice(device: InputDevice): GlyphPlatform {
   return device === 'kbm' ? 'Win64' : 'XSX';
 }
 
-function getButtonSprite(button: KeyHelpButtonId, metrics: KeyHelpMetrics): SpriteDef {
-  const sheet =
-    glyphPlatform === 'Win64'
-      ? sprites.SPR_UI_Keyhelp_Camp_Button_Win64
-      : sprites.SPR_UI_Keyhelp_Camp_Button_XSX;
-  const frames = sheet.frames['0'];
-  const idxMap: Record<KeyHelpButtonId, number> = {
-    B: metrics.buttonBIndex,
-    A: metrics.buttonAIndex,
-    X: metrics.buttonXIndex,
-    Y: metrics.buttonYIndex,
+/** Clear clickable KeyHelp hit boxes right before a screen rebuilds its KeyHelp bar. */
+export function clearKeyHelpHitRegions(): void {
+  activeKeyHelpBoxes.length = 0;
+}
+
+/** Register a clickable KeyHelp action bounding box in 1920x1080 logical space. */
+export function registerKeyHelpHitRegion(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  action: Action,
+): void {
+  const pad = getKeyHelpLayout().keyhelp.hitPadPx ?? 4;
+  activeKeyHelpBoxes.push({
+    x: x - pad,
+    y: y - pad,
+    w: w + pad * 2,
+    h: h + pad * 2,
+    action,
+  });
+}
+
+/** Handle a pointer event against active KeyHelp prompts; returns true when clicked. */
+export function handleKeyHelpPointer(
+  ev: PointerInput,
+  dispatchAction: (action: Action) => void,
+): boolean {
+  for (let i = activeKeyHelpBoxes.length - 1; i >= 0; i -= 1) {
+    const box = activeKeyHelpBoxes[i];
+    if (box && pointInRect(ev.x, ev.y, box.x, box.y, box.w, box.h)) {
+      if (ev.type === 'down') {
+        dispatchAction(box.action);
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+function inferActionForKeyHelpEntry(entry: KeyHelpEntry): Action {
+  if (entry.action) return entry.action;
+  if (entry.label === 'party') return 'option';
+  switch (entry.button) {
+    case 'B':
+      return 'confirm';
+    case 'A':
+      return 'cancel';
+    case 'Y':
+      return 'detail';
+    case 'X':
+      return 'option';
+  }
+}
+
+/**
+ * Resolve a button glyph sprite for either XSX controller or true Win64 PC keycaps
+ * (`[Enter]`, `[Back]`, `[F]`, `[R]`, `[Q]`, `[E]`, `[Z]`, `[C]`, `[V]`).
+ */
+export function getPlatformButtonSprite(roleOrXsxIndex: PlatformButtonRole | number): SpriteDef | undefined {
+  const m = getKeyHelpLayout().keyhelp;
+  const xsxFrames = sprites.SPR_UI_Keyhelp_Camp_Button_XSX.frames['0'];
+  const winFrames = sprites.SPR_UI_Keyhelp_Camp_Button_Win64.frames['0'];
+  const xsx = m.xsx;
+  const win = m.win64;
+
+  if (glyphPlatform === 'Win64' && win && xsx) {
+    if (roleOrXsxIndex === 'B' || roleOrXsxIndex === m.buttonBIndex) {
+      return winFrames[win.confirmIndex];
+    }
+    if (roleOrXsxIndex === 'A' || roleOrXsxIndex === m.buttonAIndex) {
+      return winFrames[win.cancelIndex];
+    }
+    if (
+      roleOrXsxIndex === 'Y' ||
+      roleOrXsxIndex === m.buttonYIndex ||
+      roleOrXsxIndex === xsx.yLargeIndex
+    ) {
+      return winFrames[win.detailIndex];
+    }
+    if (
+      roleOrXsxIndex === 'X' ||
+      roleOrXsxIndex === m.buttonXIndex ||
+      roleOrXsxIndex === xsx.menuIndex ||
+      roleOrXsxIndex === xsx.plusIndex ||
+      roleOrXsxIndex === 'PLUS'
+    ) {
+      return winFrames[win.optionIndex];
+    }
+    if (roleOrXsxIndex === 'BG' || roleOrXsxIndex === xsx.viewIndex) {
+      return winFrames[win.bgToggleIndex];
+    }
+    if (roleOrXsxIndex === 'LB' || roleOrXsxIndex === xsx.lbIndex) {
+      return winFrames[win.prevTabIndex];
+    }
+    if (roleOrXsxIndex === 'RB' || roleOrXsxIndex === xsx.rbIndex) {
+      return winFrames[win.nextTabIndex];
+    }
+    if (
+      roleOrXsxIndex === 'LB_LARGE' ||
+      roleOrXsxIndex === xsx.lbMidIndex ||
+      roleOrXsxIndex === xsx.lbLargeIndex ||
+      roleOrXsxIndex === xsx.lbWideIndex
+    ) {
+      return winFrames[win.prevTabLargeIndex];
+    }
+    if (
+      roleOrXsxIndex === 'RB_LARGE' ||
+      roleOrXsxIndex === xsx.rbMidIndex ||
+      roleOrXsxIndex === xsx.rbLargeIndex ||
+      roleOrXsxIndex === xsx.rbWideIndex
+    ) {
+      return winFrames[win.nextTabLargeIndex];
+    }
+    if (roleOrXsxIndex === 'LT' || roleOrXsxIndex === xsx.ltIndex) {
+      return winFrames[win.prevSubTabIndex];
+    }
+    if (roleOrXsxIndex === 'RT' || roleOrXsxIndex === xsx.rtIndex) {
+      return winFrames[win.nextSubTabIndex];
+    }
+    if (roleOrXsxIndex === 'LT_LARGE') {
+      return winFrames[win.prevSubTabLargeIndex];
+    }
+    if (roleOrXsxIndex === 'RT_LARGE') {
+      return winFrames[win.nextSubTabLargeIndex];
+    }
+    if (typeof roleOrXsxIndex === 'number') {
+      return winFrames[roleOrXsxIndex] ?? xsxFrames[roleOrXsxIndex];
+    }
+  }
+
+  if (typeof roleOrXsxIndex === 'number') {
+    return xsxFrames[roleOrXsxIndex] ?? winFrames[roleOrXsxIndex];
+  }
+
+  const idxMap: Record<PlatformButtonRole, number> = {
+    B: m.buttonBIndex,
+    A: m.buttonAIndex,
+    X: m.buttonXIndex,
+    Y: m.buttonYIndex,
+    LB: xsx?.lbIndex ?? 0,
+    RB: xsx?.rbIndex ?? m.buttonBIndex + 1,
+    LT: xsx?.ltIndex ?? 1,
+    RT: xsx?.rtIndex ?? m.buttonBIndex + 2,
+    LB_LARGE: xsx?.lbLargeIndex ?? 0,
+    RB_LARGE: xsx?.rbLargeIndex ?? 0,
+    LT_LARGE: xsx?.ltIndex ?? 1,
+    RT_LARGE: xsx?.rtIndex ?? 1,
+    PLUS: xsx?.plusIndex ?? m.buttonXIndex,
+    BG: xsx?.viewIndex ?? m.buttonXIndex,
   };
-  return frames[idxMap[button]];
+  const idx = idxMap[roleOrXsxIndex];
+  return xsxFrames[idx] ?? winFrames[idx];
+}
+
+/** Map a raw XSX button index used in custom KeyHelp rows to its logical Action. */
+export function inferActionForXsxButtonIndex(xsxIdx: number): Action {
+  const m = getKeyHelpLayout().keyhelp;
+  const xsx = m.xsx;
+  if (xsxIdx === m.buttonBIndex) return 'confirm';
+  if (xsxIdx === m.buttonAIndex) return 'cancel';
+  if (xsxIdx === m.buttonYIndex || xsxIdx === xsx?.yLargeIndex) return 'detail';
+  if (xsxIdx === m.buttonXIndex || xsxIdx === xsx?.menuIndex || xsxIdx === xsx?.plusIndex) {
+    return 'option';
+  }
+  if (xsxIdx === xsx?.viewIndex) return 'bgToggle';
+  if (xsxIdx === xsx?.lbIndex || xsxIdx === xsx?.lbLargeIndex || xsxIdx === xsx?.lbMidIndex) {
+    return 'prevTab';
+  }
+  if (xsxIdx === xsx?.rbIndex || xsxIdx === xsx?.rbLargeIndex || xsxIdx === xsx?.rbMidIndex) {
+    return 'nextTab';
+  }
+  if (xsxIdx === xsx?.ltIndex) return 'prevSubTab';
+  if (xsxIdx === xsx?.rtIndex) return 'nextSubTab';
+  return 'confirm';
+}
+
+function getButtonSprite(button: KeyHelpButtonId, metrics: KeyHelpMetrics): SpriteDef {
+  return (
+    getPlatformButtonSprite(button) ??
+    sprites.SPR_UI_Keyhelp_Camp_Button_XSX.frames['0'][metrics.buttonBIndex]
+  );
 }
 
 function getLabelSprite(label: KeyHelpLabelId, metrics: KeyHelpMetrics): SpriteDef {
@@ -115,7 +356,7 @@ function getLabelSprite(label: KeyHelpLabelId, metrics: KeyHelpMetrics): SpriteD
   return frames[idxMap[label]];
 }
 
-/** Draw a right-aligned row of controller button glyphs and KeyHelp labels into a SpriteBatch. */
+/** Draw a right-aligned row of controller/PC button glyphs and KeyHelp labels into a SpriteBatch, registering clickable hit regions. */
 export function drawKeyHelpBar(
   batch: SpriteBatch,
   entries: readonly KeyHelpEntry[],
@@ -134,7 +375,14 @@ export function drawKeyHelpBar(
     const lbl = getLabelSprite(e.label, m);
     const btnW = btn.width * m.buttonScale;
     const lblW = lbl.width * m.labelScale;
-    return { btn, lbl, btnW, lblW, totalW: btnW + m.gapButtonToLabel + lblW };
+    return {
+      entry: e,
+      btn,
+      lbl,
+      btnW,
+      lblW,
+      totalW: btnW + m.gapButtonToLabel + lblW,
+    };
   });
 
   let totalRowWidth = 0;
@@ -157,6 +405,9 @@ export function drawKeyHelpBar(
     const btnH = item.btn.height * m.buttonScale;
     const lblH = item.lbl.height * m.labelScale;
     const yOffsetBtn = (lblH - btnH) / 2;
+    const boxH = Math.max(btnH, lblH);
+
+    registerKeyHelpHitRegion(cursorX, baseY, item.totalW, boxH, inferActionForKeyHelpEntry(item.entry));
 
     drawSpriteWithShadow(
       batch,

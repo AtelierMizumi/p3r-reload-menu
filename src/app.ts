@@ -10,8 +10,20 @@ import {
   type SubStateId,
 } from './engine/fsm';
 import { createInput, type Action, type InputSource, type PointerInput } from './engine/input';
-import { glyphPlatformForDevice, setKeyHelpGlyphPlatform } from './screens/shared/keyhelp';
-import { audio as generatedAudio, fixture, input as generatedInput, menuGraph, meta } from './generated';
+import {
+  glyphPlatformForDevice,
+  handleKeyHelpPointer,
+  setKeyHelpGlyphPlatform,
+} from './screens/shared/keyhelp';
+import {
+  audio as generatedAudio,
+  fixture,
+  input as generatedInput,
+  measurements,
+  menuGraph,
+  meta,
+} from './generated';
+import { characterAssetPool } from './render/chara3d';
 import { createCalendarScreen } from './screens/calendar';
 import { createEquipScreen } from './screens/equip';
 import { createItemScreen } from './screens/item';
@@ -60,14 +72,42 @@ export interface P3RApp {
   dispose(): void;
 }
 
+interface RuntimeConfigMeasurement {
+  readonly pointerDeadzonePx: number;
+  readonly loadingIndicatorDelayMs: number;
+  readonly prefetchInitialDelayMs: number;
+  readonly prefetchStepDelayMs: number;
+  readonly campBgmTrackId: string;
+  readonly loadingBadge: {
+    readonly rightPx: number;
+    readonly bottomPx: number;
+    readonly padXPx: number;
+    readonly padYPx: number;
+    readonly fontSizePx: number;
+    readonly skewDeg: number;
+    readonly borderWidthPx: number;
+    readonly zIndex: number;
+    readonly bgCss: string;
+    readonly borderCss: string;
+    readonly textCss: string;
+  };
+}
+
 const TARGET_ASPECT = meta.logicalWidth / meta.logicalHeight;
 
-function createWebGL2Renderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
+function getRuntimeMeas(): RuntimeConfigMeasurement {
+  const rootMeas = measurements['root-layout'] as { readonly runtime: RuntimeConfigMeasurement };
+  return rootMeas.runtime;
+}
+
+function createWebGL2Renderer(canvas: HTMLCanvasElement, mode: ClockMode): THREE.WebGLRenderer {
+  const preserveDrawingBuffer = mode === 'deterministic';
   const attrs: WebGLContextAttributes = {
     antialias: true,
     alpha: false,
     stencil: true,
-    preserveDrawingBuffer: true,
+    preserveDrawingBuffer,
+    powerPreference: 'high-performance',
   };
   const context = canvas.getContext('webgl2', attrs);
   const renderer = context
@@ -77,23 +117,77 @@ function createWebGL2Renderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
         antialias: true,
         alpha: false,
         stencil: true,
-        preserveDrawingBuffer: true,
+        preserveDrawingBuffer,
+        powerPreference: 'high-performance',
       })
     : new THREE.WebGLRenderer({
         canvas,
         antialias: true,
         alpha: false,
         stencil: true,
-        preserveDrawingBuffer: true,
+        preserveDrawingBuffer,
+        powerPreference: 'high-performance',
       });
   renderer.autoClear = false;
   return renderer;
 }
 
+function mountLoadingBadge(cfg: RuntimeConfigMeasurement['loadingBadge']): HTMLDivElement | null {
+  if (typeof document === 'undefined') return null;
+  const el = document.createElement('div');
+  el.id = 'p3r-loading-badge';
+  el.textContent = 'LOADING...';
+  el.style.position = 'fixed';
+  el.style.right = `${cfg.rightPx}px`;
+  el.style.bottom = `${cfg.bottomPx}px`;
+  el.style.padding = `${cfg.padYPx}px ${cfg.padXPx}px`;
+  el.style.fontSize = `${cfg.fontSizePx}px`;
+  el.style.fontWeight = '700';
+  el.style.letterSpacing = '0.12em';
+  el.style.fontFamily = 'system-ui, -apple-system, sans-serif';
+  el.style.color = cfg.textCss;
+  el.style.background = cfg.bgCss;
+  el.style.borderLeft = `${cfg.borderWidthPx * 2}px solid ${cfg.borderCss}`;
+  el.style.transform = `skewX(${cfg.skewDeg}deg)`;
+  el.style.pointerEvents = 'none';
+  el.style.zIndex = String(cfg.zIndex);
+  el.style.display = 'none';
+  document.body.appendChild(el);
+  return el;
+}
+
+function resolveCueForAction(action: Action): string | null {
+  if (action === 'up' || action === 'down' || action === 'left' || action === 'right') {
+    return '0';
+  }
+  if (action === 'confirm' || action.startsWith('open.')) {
+    return 'cue.confirm';
+  }
+  if (action === 'cancel') {
+    return 'cue.cancel';
+  }
+  if (
+    action === 'prevTab' ||
+    action === 'nextTab' ||
+    action === 'prevSubTab' ||
+    action === 'nextSubTab' ||
+    action === 'detail' ||
+    action === 'option' ||
+    action === 'bgToggle'
+  ) {
+    return 'cue.page';
+  }
+  return null;
+}
+
 export function createApp(config: AppConfig): P3RApp {
   const { canvas, mode } = config;
+  const runtimeMeas = getRuntimeMeas();
   const clock = createClock(mode, meta.fps);
   const input = createInput(generatedInput.bindings, generatedInput.repeat, clock, {
+    canvasElement: canvas,
+    pointerDeadzonePx: mode === 'realtime' ? runtimeMeas.pointerDeadzonePx : 0,
+    desktopPcBindings: mode === 'realtime',
     toLogical: (clientX, clientY) => {
       const rect = canvas.getBoundingClientRect();
       return {
@@ -102,25 +196,16 @@ export function createApp(config: AppConfig): P3RApp {
       };
     },
   });
-  // Glyph switching & pointer routing are realtime-only so deterministic replay/verify frames stay unaffected.
-  const unsubDevice =
-    mode === 'realtime'
-      ? input.onDeviceChange((device) => setKeyHelpGlyphPlatform(glyphPlatformForDevice(device)))
-      : null;
-  const unsubPointer =
-    mode === 'realtime'
-      ? input.onPointer((ev) => {
-          if (!isReady || seekReplayMode || awaitingPreloadFor !== null) return;
-          audio.unlock();
-          const active = screens.get(fsm.state().screenId);
-          active?.onPointer?.(ev, clock.frame);
-        })
-      : null;
+
   const fsm = createMenuMachine(menuGraph, clock);
   const audio = createAudio(generatedAudio);
   const screens = new Map<ScreenId, ScreenModule>();
 
-  const renderer = createWebGL2Renderer(canvas);
+  if (mode === 'realtime') {
+    audio.startBgm(runtimeMeas.campBgmTrackId);
+  }
+
+  const renderer = createWebGL2Renderer(canvas, mode);
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(
     0,
@@ -134,11 +219,57 @@ export function createApp(config: AppConfig): P3RApp {
   // Reference fixture boot state so initial boot parameters are anchored to Ground Truth.
   void fixture;
 
-  let currentDpr = mode === 'deterministic' ? 1 : Math.max(1, window.devicePixelRatio || 1);
+  // ADR 0007: Both deterministic and realtime modes render at native 1920x1080 (DPR = 1).
+  const currentDpr = 1;
   let seekReplayMode = false;
   let isReady = false;
+  let disposed = false;
   let pendingRealtimeRender = false;
   let awaitingPreloadFor: SubStateId | null = null;
+  let loadingBadgeTimer: ReturnType<typeof setTimeout> | null = null;
+  const loadingBadgeEl = mode === 'realtime' ? mountLoadingBadge(runtimeMeas.loadingBadge) : null;
+
+  function setLoadingHold(subStateId: SubStateId | null): void {
+    awaitingPreloadFor = subStateId;
+    if (canvas.dataset) {
+      canvas.dataset.loadingHold = subStateId !== null ? '1' : '0';
+    }
+    if (loadingBadgeTimer !== null) {
+      clearTimeout(loadingBadgeTimer);
+      loadingBadgeTimer = null;
+    }
+    if (subStateId === null) {
+      if (loadingBadgeEl) loadingBadgeEl.style.display = 'none';
+      return;
+    }
+    if (loadingBadgeEl) {
+      loadingBadgeTimer = setTimeout(() => {
+        if (!disposed && awaitingPreloadFor === subStateId && loadingBadgeEl) {
+          loadingBadgeEl.style.display = 'block';
+        }
+      }, runtimeMeas.loadingIndicatorDelayMs);
+    }
+  }
+
+  // Glyph switching & pointer routing are realtime-only so deterministic replay/verify frames stay unaffected.
+  const unsubDevice =
+    mode === 'realtime'
+      ? input.onDeviceChange((device) => setKeyHelpGlyphPlatform(glyphPlatformForDevice(device)))
+      : null;
+  const unsubPointer =
+    mode === 'realtime'
+      ? input.onPointer((ev) => {
+          if (!isReady || seekReplayMode || awaitingPreloadFor !== null) return;
+          if (ev.type === 'down') {
+            audio.unlock();
+          }
+          const active = screens.get(fsm.state().screenId);
+          const handled = active?.onPointer?.(ev, clock.frame) === true;
+          if (!handled) {
+            handleKeyHelpPointer(ev, (act) => input.inject(act));
+          }
+        })
+      : null;
 
   const appRef: P3RApp = {
     clock,
@@ -164,7 +295,6 @@ export function createApp(config: AppConfig): P3RApp {
   };
 
   function applyRendererSizing(): void {
-    currentDpr = mode === 'deterministic' ? 1 : Math.max(1, window.devicePixelRatio || 1);
     renderer.setPixelRatio(currentDpr);
     renderer.setSize(meta.logicalWidth, meta.logicalHeight, false);
   }
@@ -187,10 +317,6 @@ export function createApp(config: AppConfig): P3RApp {
     canvas.style.width = `${cssWidth}px`;
     canvas.style.height = `${cssHeight}px`;
 
-    const nextDpr = mode === 'deterministic' ? 1 : Math.max(1, window.devicePixelRatio || 1);
-    if (nextDpr !== currentDpr) {
-      applyRendererSizing();
-    }
     if (isReady) {
       renderFrame(clock.frame);
     }
@@ -220,7 +346,8 @@ export function createApp(config: AppConfig): P3RApp {
     }
   }
 
-  const onFirstGesture = (): void => {
+  const onFirstGesture = (ev: Event): void => {
+    if (ev.type === 'pointerdown' && ev.target && ev.target !== canvas) return;
     audio.unlock();
     window.removeEventListener('keydown', onFirstGesture);
     window.removeEventListener('pointerdown', onFirstGesture);
@@ -231,6 +358,10 @@ export function createApp(config: AppConfig): P3RApp {
   const unsubInput = input.on((action) => {
     if (mode === 'realtime') {
       audio.unlock();
+      const cue = resolveCueForAction(action);
+      if (cue) {
+        audio.play(cue, clock.frame);
+      }
     }
     const prev = fsm.state();
     // During deterministic timeline seek(), segment entry inputs at seg.start already transitioned fsm via setState().
@@ -242,7 +373,7 @@ export function createApp(config: AppConfig): P3RApp {
     if (!seekReplayMode && !consumed) {
       const handled = fsm.dispatch(action);
       const next = fsm.state();
-      if (handled && prev.subStateId !== next.subStateId) {
+      if (handled && prev.subStateId !== next.subStateId && mode === 'deterministic') {
         input.lock(generatedInput.repeat.keyLockFrame);
       }
     }
@@ -254,17 +385,21 @@ export function createApp(config: AppConfig): P3RApp {
       screens.get(to.screenId)?.enter(from, clock.frame);
     }
     if (!seekReplayMode && from.subStateId !== to.subStateId) {
+      const transitionFrame = clock.frame;
       const targetScreen = screens.get(to.screenId);
       const holdFrame = mode === 'realtime';
-      if (holdFrame) awaitingPreloadFor = to.subStateId;
+      if (holdFrame) setLoadingHold(to.subStateId);
       void Promise.all([
         preloadState(to.subStateId),
         targetScreen?.preload?.(to.subStateId) ?? Promise.resolve(),
       ])
         .catch((err: unknown) => console.warn('preload failed; will retry on next entry', err))
         .then(() => {
-          if (awaitingPreloadFor === to.subStateId) awaitingPreloadFor = null;
+          if (awaitingPreloadFor === to.subStateId) setLoadingHold(null);
           if (!seekReplayMode && isReady && fsm.state().subStateId === to.subStateId) {
+            if (holdFrame && from.screenId !== to.screenId && clock.frame > transitionFrame) {
+              targetScreen?.enter(from, clock.frame);
+            }
             renderFrame(clock.frame);
           }
         });
@@ -303,6 +438,46 @@ export function createApp(config: AppConfig): P3RApp {
   updateViewport();
   window.addEventListener('resize', updateViewport);
 
+  let idlePrefetchTimer: ReturnType<typeof setTimeout> | null = null;
+  function scheduleBackgroundPrefetch(): void {
+    if (mode !== 'realtime' || typeof window === 'undefined') return;
+    const queue: SubStateId[] = [
+      'skill.partySelect',
+      'item.list',
+      'equip.partyList',
+      'persona.list',
+      'stats.partyList',
+      'quest.requests',
+      'socialLink.list',
+      'calendar.monthGrid',
+      'system.top',
+    ];
+    const runNext = (): void => {
+      if (disposed || queue.length === 0) return;
+      const idle =
+        (
+          window as Window & {
+            requestIdleCallback?: (cb: () => void) => number;
+          }
+        ).requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1));
+      idle(() => {
+        if (disposed || queue.length === 0) return;
+        const nextSub = queue.shift()!;
+        void preloadState(nextSub)
+          .catch(() => undefined)
+          .then(() => {
+            if (!disposed && queue.length > 0) {
+              idlePrefetchTimer = setTimeout(runNext, runtimeMeas.prefetchStepDelayMs);
+            }
+          });
+      });
+    };
+    idlePrefetchTimer = setTimeout(() => {
+      void characterAssetPool.prefetchCharacter('PC0051').catch(() => undefined);
+      runNext();
+    }, runtimeMeas.prefetchInitialDelayMs);
+  }
+
   const rootScreen = screens.get('root');
   const ready = Promise.all([
     preloadState('root.idle'),
@@ -310,10 +485,18 @@ export function createApp(config: AppConfig): P3RApp {
   ]).then(() => {
     isReady = true;
     renderFrame(clock.frame);
+    scheduleBackgroundPrefetch();
   });
   (appRef as { ready: Promise<void> }).ready = ready;
 
   function dispose(): void {
+    disposed = true;
+    setLoadingHold(null);
+    if (idlePrefetchTimer !== null) {
+      clearTimeout(idlePrefetchTimer);
+      idlePrefetchTimer = null;
+    }
+    loadingBadgeEl?.remove();
     window.removeEventListener('resize', updateViewport);
     window.removeEventListener('keydown', onFirstGesture);
     window.removeEventListener('pointerdown', onFirstGesture);

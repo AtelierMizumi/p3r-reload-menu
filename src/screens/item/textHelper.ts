@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import { rgbTupleToStyle, type RgbaTuple } from '../../render/color';
-import { createMesh2D } from '../../render/compositor';
+import { createMesh2D, guardPooledDispose } from '../../render/compositor';
 import { layoutText, type GlyphPosition, type GlyphRun } from '../../render/text';
 
 export interface RenderedTextEntry {
   readonly texture: THREE.CanvasTexture;
   readonly width: number;
   readonly height: number;
+  readonly geom: THREE.BufferGeometry;
+  readonly mat: THREE.MeshBasicMaterial;
+  readonly releaseGeom: () => void;
+  readonly releaseMat: () => void;
 }
 
 interface WrappedLine {
@@ -148,10 +152,28 @@ function renderWrappedGlyphRun(
   texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
 
+  const geom = new THREE.BufferGeometry();
+  const w = canvas.width;
+  const h = canvas.height;
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array([0, 0, 0, w, 0, 0, 0, h, 0, w, h, 0]), 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2));
+  geom.setIndex([0, 1, 2, 2, 1, 3]);
+  const mat = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
   return {
     texture,
-    width: canvas.width,
-    height: canvas.height,
+    width: w,
+    height: h,
+    geom,
+    mat,
+    releaseGeom: guardPooledDispose(geom),
+    releaseMat: guardPooledDispose(mat),
   };
 }
 
@@ -246,39 +268,15 @@ export function createTextSpriteCache(): TextSpriteCache {
     );
     if (!entry) return;
 
-    const geom = new THREE.BufferGeometry();
-    const w = entry.width;
-    const h = entry.height;
-    const positions = new Float32Array([
-      0, 0, 0,
-      w, 0, 0,
-      0, h, 0,
-      w, h, 0,
-    ]);
-    const uvs = new Float32Array([
-      0, 0,
-      1, 0,
-      0, 1,
-      1, 1,
-    ]);
-    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geom.setIndex([0, 1, 2, 2, 1, 3]);
-
-    const mat = new THREE.MeshBasicMaterial({
-      map: entry.texture,
-      transparent: true,
-      opacity: opts.alpha ?? 1,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const drawX = opts.alignCenter ? opts.x - w * HALF : opts.x;
-    scene.add(createMesh2D(geom, mat, drawX, opts.y, 0));
+    entry.mat.opacity = opts.alpha ?? 1;
+    const drawX = opts.alignCenter ? opts.x - entry.width * HALF : opts.x;
+    scene.add(createMesh2D(entry.geom, entry.mat, drawX, opts.y, 0));
   }
 
   function dispose(): void {
     for (const entry of entries.values()) {
+      entry.releaseGeom();
+      entry.releaseMat();
       entry.texture.dispose();
     }
     entries.clear();

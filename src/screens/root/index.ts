@@ -34,7 +34,7 @@ import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from 
 import { createUimPlayer } from '../../render/uim';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
-import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
+import { clearKeyHelpHitRegions, drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
 
 export interface RootMenuItemDef {
   readonly id: 'skill' | 'item' | 'equip' | 'persona' | 'stats' | 'quest' | 'socialLink' | 'calendar' | 'system';
@@ -196,16 +196,34 @@ function buildRootMenuItems(meas: RootLayoutMeasurement): readonly RootMenuItemD
 const ROOT_MEAS = measurements['root-layout'] as RootLayoutMeasurement;
 export const ROOT_MENU_ITEMS: readonly RootMenuItemDef[] = buildRootMenuItems(ROOT_MEAS);
 
-function createTriangleGeometry(tri: CursorTriangleRow, offsetX: number, offsetY: number): THREE.BufferGeometry {
+function createDynamicTriangleGeometry(): THREE.BufferGeometry {
   const geom = new THREE.BufferGeometry();
-  const positions = new Float32Array([
-    offsetX + tri.X0, offsetY + tri.Y0, 0,
-    offsetX + tri.X1, offsetY + tri.Y1, 0,
-    offsetX + tri.X2, offsetY + tri.Y2, 0,
-  ]);
-  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  const positions = new Float32Array(3 * 3);
+  const posAttr = new THREE.BufferAttribute(positions, 3);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  geom.setAttribute('position', posAttr);
   geom.setIndex([0, 1, 2]);
   return geom;
+}
+
+function updateTriangleGeometry(
+  geom: THREE.BufferGeometry,
+  tri: CursorTriangleRow,
+  offsetX: number,
+  offsetY: number,
+): void {
+  const posAttr = geom.getAttribute('position') as THREE.BufferAttribute;
+  const arr = posAttr.array as Float32Array;
+  arr[0] = offsetX + tri.X0;
+  arr[1] = offsetY + tri.Y0;
+  arr[2] = 0;
+  arr[3] = offsetX + tri.X1;
+  arr[4] = offsetY + tri.Y1;
+  arr[3 + 2] = 0;
+  arr[3 + 3] = offsetX + tri.X2;
+  arr[3 + 4] = offsetY + tri.Y2;
+  arr[4 + 4] = 0;
+  posAttr.needsUpdate = true;
 }
 
 function createPolygonQuadGeometry(verts: readonly number[]): THREE.BufferGeometry {
@@ -343,8 +361,10 @@ export function createRootScreen(): RootScreenModule {
   const whiteCursorMat = createBasicMaterial2D({ opacity: 1 });
   setBasicColor(whiteCursorMat, ROOT_MEAS.colors.white);
 
-  const redCursorMesh = createMesh2D(new THREE.BufferGeometry(), redCursorMat, 0, 0, 0);
-  const whiteCursorMesh = createMesh2D(new THREE.BufferGeometry(), whiteCursorMat, 0, 0, 0);
+  const redCursorMesh = createMesh2D(createDynamicTriangleGeometry(), redCursorMat, 0, 0, 0);
+  const whiteCursorMesh = createMesh2D(createDynamicTriangleGeometry(), whiteCursorMat, 0, 0, 0);
+  redCursorMesh.frustumCulled = false;
+  whiteCursorMesh.frustumCulled = false;
   redCursorScene.add(redCursorMesh);
   whiteCursorScene.add(whiteCursorMesh);
 
@@ -949,19 +969,18 @@ export function createRootScreen(): RootScreenModule {
     const whiteTri = layout.DT_UITriangularCursor_CampRoot[activeItem.whiteCursorKey] as CursorTriangleRow;
     const redTri = layout.DT_UITriangularCursor_CampRoot[activeItem.redCursorKey] as CursorTriangleRow;
 
-    whiteCursorMesh.geometry.dispose();
-    whiteCursorMesh.geometry = createTriangleGeometry(whiteTri, activeCx + bounce.dx, activeCy);
+    updateTriangleGeometry(whiteCursorMesh.geometry, whiteTri, activeCx + bounce.dx, activeCy);
     whiteCursorMesh.visible = whiteCursorT > 0;
     whiteCursorMesh.scale.set(1, bounce.scaleY, 1);
     whiteCursorMesh.position.set((1 - whiteCursorT) * menuDist, 0, 0);
 
-    redCursorMesh.geometry.dispose();
-    redCursorMesh.geometry = createTriangleGeometry(redTri, activeCx + bounce.dx, activeCy);
+    updateTriangleGeometry(redCursorMesh.geometry, redTri, activeCx + bounce.dx, activeCy);
     redCursorMesh.visible = redCursorT > 0;
     redCursorMesh.scale.set(1, bounce.scaleY, 1);
     redCursorMesh.position.set((1 - redCursorT) * menuDist, 0, 0);
 
     // 5. Wallet & Command Help & KeyHelp
+    clearKeyHelpHitRegions();
     drawWalletBox(overlayBatch, 0);
     drawCommandHelp(overlayBatch, activeItem);
     drawKeyHelpBar(overlayBatch, [
@@ -1007,10 +1026,10 @@ export function createRootScreen(): RootScreenModule {
     clearGroup(selectedSprScene);
     clearGroup(overlaySprScene);
     clearGroup(suitekiScene);
-    baseBatch.clear();
-    selectedBatch.clear();
-    overlayBatch.clear();
-    suitekiBatch.clear();
+    baseBatch.dispose?.();
+    selectedBatch.dispose?.();
+    overlayBatch.dispose?.();
+    suitekiBatch.dispose?.();
     stripGeom.dispose();
     wedgeGeom.dispose();
     charaQuadGeom.dispose();

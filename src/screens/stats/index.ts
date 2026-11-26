@@ -39,7 +39,13 @@ import {
 } from '../../render/text';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
-import { drawKeyHelpBar, drawSpriteWithShadow, getKeyHelpTextureUrls } from '../shared/keyhelp';
+import {
+  clearKeyHelpHitRegions,
+  drawKeyHelpBar,
+  drawSpriteWithShadow,
+  getKeyHelpGlyphPlatform,
+  getKeyHelpTextureUrls,
+} from '../shared/keyhelp';
 import {
   applyPartyOrderSwap,
   buildInitialStatsParty,
@@ -708,6 +714,8 @@ export function createStatsScreen(): StatsScreenModule {
   let layerPortraitMask: LayerDef | null = null;
   let layerPortrait: LayerDef | null = null;
   let activeShowHero = false;
+  let lastSteadyUiKey = '';
+  let statusLogoRotatingMesh: THREE.Mesh | null = null;
 
   function clearSceneMeshes(scene: THREE.Object3D, disposeMaterials = false): void {
     while (scene.children.length > 0) {
@@ -799,6 +807,9 @@ export function createStatsScreen(): StatsScreenModule {
     mesh.scale.set(scale, scale, 1);
     if (angleDeg !== 0) {
       mesh.rotation.z = THREE.MathUtils.degToRad(angleDeg);
+    }
+    if (shapeName === 'Status_STATUS') {
+      statusLogoRotatingMesh = mesh;
     }
     parent.add(mesh);
   }
@@ -2302,6 +2313,43 @@ export function createStatsScreen(): StatsScreenModule {
     const sub = (appRef.fsm.state().subStateId ?? 'stats.partyList') as StatsSubState;
     backdrop.update(frame, campOpenFrame);
 
+    const showHero = sub === 'stats.partyList' || sub === 'stats.partyOrder';
+    const showGlass = showHero;
+    const showPortrait = sub === 'stats.characterDetail' || sub === 'stats.theurgy' || sub === 'stats.socialStats';
+    const showBgShader = sub === 'stats.theurgy' || sub === 'stats.personaDetail';
+    activeShowHero = showHero;
+
+    const settleFrames = Number(statusParams.StatListInTabFrame ?? 1) * 4 + partyMembers.length * 2;
+    const isSettled =
+      frame - screenEnterFrame > settleFrames &&
+      frame - tabChangeFrame > settleFrames &&
+      frame - subTabEnterFrame > settleFrames &&
+      confirmExitFrame === null &&
+      cancelExitFrame === null;
+    const uiKey = `${sub}|${selectedPartyIndex}|${selectedTheurgyIndex}|${personaShowBackground ? 1 : 0}|${personaViewAffinities ? 1 : 0}|${partyOrderCursor}|${partyOrderSwapSource ?? -1}|${activeBattleOrder.join(',')}|${getKeyHelpGlyphPlatform()}`;
+    if (isSettled && uiKey === lastSteadyUiKey) {
+      if (showHero && statusLogoRotatingMesh) {
+        const elapsedEnter = Math.max(0, frame - screenEnterFrame);
+        const rotDeg =
+          ((elapsedEnter % Number(statusParams.StatListKoshoLogoRotFrame ?? C.fullAngleDeg)) /
+            Math.max(1, Number(statusParams.StatListKoshoLogoRotFrame ?? C.fullAngleDeg))) *
+          C.fullAngleDeg;
+        statusLogoRotatingMesh.rotation.z = THREE.MathUtils.degToRad(rotDeg);
+      }
+      if (showHero && heroStage) {
+        const target = resolveHeroAnimForFrame(frame);
+        if (currentHeroAnim !== target.animId) {
+          currentHeroAnim = target.animId;
+          void heroStage.play(target.animId, target.startFrame);
+        }
+      }
+      compositor.render(frame);
+      return;
+    }
+    lastSteadyUiKey = isSettled ? uiKey : '';
+    statusLogoRotatingMesh = null;
+    clearKeyHelpHitRegions();
+
     clearSceneMeshes(underPolyScene, false);
     clearSceneMeshes(underPlgScene, true);
     clearSceneMeshes(glassMaskScene, false);
@@ -2323,12 +2371,6 @@ export function createStatsScreen(): StatsScreenModule {
     rotBatch.clear();
     overlayBatch.clear();
     guideBatch.clear();
-
-    const showHero = sub === 'stats.partyList' || sub === 'stats.partyOrder';
-    const showGlass = showHero;
-    const showPortrait = sub === 'stats.characterDetail' || sub === 'stats.theurgy' || sub === 'stats.socialStats';
-    const showBgShader = sub === 'stats.theurgy' || sub === 'stats.personaDetail';
-    activeShowHero = showHero;
 
     if (layerBgShader) layerBgShader.visible = showBgShader;
     if (layerStatsUnderPolyScreen) layerStatsUnderPolyScreen.visible = !showHero;

@@ -16,6 +16,7 @@ import {
   createFullscreenQuadGeometry,
   createImageTexture,
   createMesh2D,
+  guardPooledDispose,
   type Compositor,
   type LayerDef,
 } from '../../render/compositor';
@@ -23,7 +24,15 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
-import { drawSpriteWithShadow, getKeyHelpTextureUrls } from '../shared/keyhelp';
+import {
+  clearKeyHelpHitRegions,
+  drawSpriteWithShadow,
+  getKeyHelpGlyphPlatform,
+  getKeyHelpTextureUrls,
+  getPlatformButtonSprite,
+  inferActionForXsxButtonIndex,
+  registerKeyHelpHitRegion,
+} from '../shared/keyhelp';
 import {
   createInitialStock,
   createPolygonGeometry,
@@ -224,6 +233,21 @@ export function createPersonaScreen(): PersonaScreenApi {
 
   const sprBatch = createSpriteBatch();
   const overlayBatch = createSpriteBatch();
+  let lastSteadyUiKey = '';
+  const confettiShardEntries = (M.list.confettiShards ?? []).map((shard) => {
+    const sColor =
+      shard.tint === 'pink'
+        ? (C.shardPink ?? C.selectedRed)
+        : (C.shardOrange ?? C.selectedRed);
+    const sMat = createBasicMaterial2D({ opacity: sColor[3] });
+    setBasicColor(sMat, sColor);
+    const sGeom = createPolygonGeometry(shard.points);
+    return {
+      mesh: createMesh2D(sGeom, sMat, 0, 0, 0),
+      releaseGeom: guardPooledDispose(sGeom),
+      releaseMat: guardPooledDispose(sMat),
+    };
+  });
 
   function clearSceneChildren(scene: THREE.Scene, disposeGeoAndMat: boolean): void {
     while (scene.children.length > 0) {
@@ -507,18 +531,31 @@ export function createPersonaScreen(): PersonaScreenApi {
   }
 
   function drawKeyHelp(items: ReadonlyArray<{ button: number; label: number }>): void {
+    clearKeyHelpHitRegions();
     const kh = M.keyHelp;
     let cursorX = kh.rightEdgeX;
     for (let i = items.length - 1; i >= 0; i -= 1) {
       const item = items[i];
       const lbl = keyhelpLabelFrames[item.label];
-      const btn = keyhelpBtnFrames[item.button];
+      const btn = getPlatformButtonSprite(item.button) ?? keyhelpBtnFrames[item.button];
       if (!lbl || !btn) continue;
 
       const lblW = lbl.width * kh.labelScale;
       const btnW = btn.width * kh.buttonScale;
+      const lblH = lbl.height * kh.labelScale;
+      const btnH = btn.height * kh.buttonScale;
+      const totalW = btnW + kh.buttonLabelGap + lblW;
+      const boxH = Math.max(btnH, lblH);
       const lblCenterX = cursorX - lblW * T.half;
       const btnCenterX = cursorX - lblW - kh.buttonLabelGap - btnW * T.half;
+
+      registerKeyHelpHitRegion(
+        cursorX - totalW,
+        kh.y - boxH * T.half,
+        totalW,
+        boxH,
+        inferActionForXsxButtonIndex(item.button),
+      );
 
       drawSprite(overlayBatch, lbl, {
         x: lblCenterX,
@@ -576,16 +613,9 @@ export function createPersonaScreen(): PersonaScreenApi {
       }
     }
 
-    if (L.confettiShards) {
-      for (const shard of L.confettiShards) {
-        const sColor =
-          shard.tint === 'pink'
-            ? (C.shardPink ?? C.selectedRed)
-            : (C.shardOrange ?? C.selectedRed);
-        const sMat = createBasicMaterial2D({ opacity: sColor[3] });
-        setBasicColor(sMat, sColor);
-        overlayScene.add(createMesh2D(createPolygonGeometry(shard.points), sMat, slideX, 0, 0));
-      }
+    for (const entry of confettiShardEntries) {
+      entry.mesh.position.set(slideX, 0, 0);
+      overlayScene.add(entry.mesh);
     }
 
     const eqCardSpr = campFrames[L.equipCardSpriteIndex];
@@ -1570,27 +1600,34 @@ export function createPersonaScreen(): PersonaScreenApi {
       charaBlitMesh.position.set(xOff, yOff, 0);
     }
 
-    clearSceneChildren(bgPolyScene, false);
-    clearSceneChildren(arcanaWordScene, true);
-    clearSceneChildren(panelScene, true);
-    clearSceneChildren(textScene, true);
-    clearSceneChildren(overlayScene, true);
-    sprBatch.clear();
-    overlayBatch.clear();
+    const settleFrames = Number(personaParams.PersonaInSiroItaFrame ?? 1) * 4;
+    const isSettled = elapsedSub > settleFrames;
+    const stockKey = stock.map((s) => s.personaId).join(',');
+    const uiKey = `${sub}|${selectedIndex}|${equippedIndex}|${confirmChoice}|${stockKey}|${getKeyHelpGlyphPlatform()}`;
+    if (!isSettled || uiKey !== lastSteadyUiKey) {
+      lastSteadyUiKey = isSettled ? uiKey : '';
+      clearSceneChildren(bgPolyScene, false);
+      clearSceneChildren(arcanaWordScene, true);
+      clearSceneChildren(panelScene, true);
+      clearSceneChildren(textScene, true);
+      clearSceneChildren(overlayScene, true);
+      sprBatch.clear();
+      overlayBatch.clear();
 
-    if (isStatusLike) {
-      renderStatus(frame, backgroundVisible);
-    } else {
-      renderList(elapsedSub);
-      if (sub === 'persona.releaseConfirm') {
-        renderReleaseConfirmDialog();
+      if (isStatusLike) {
+        renderStatus(frame, backgroundVisible);
+      } else {
+        renderList(elapsedSub);
+        if (sub === 'persona.releaseConfirm') {
+          renderReleaseConfirmDialog();
+        }
       }
-    }
 
-    clearSceneChildren(sprScene, true);
-    sprScene.add(sprBatch.buildMeshes(resolveUiTexture));
-    const overlaySprites = overlayBatch.buildMeshes(resolveUiTexture);
-    overlayScene.add(overlaySprites);
+      clearSceneChildren(sprScene, true);
+      sprScene.add(sprBatch.buildMeshes(resolveUiTexture));
+      const overlaySprites = overlayBatch.buildMeshes(resolveUiTexture);
+      overlayScene.add(overlaySprites);
+    }
 
     compositor.render(frame);
   }
@@ -1598,14 +1635,19 @@ export function createPersonaScreen(): PersonaScreenApi {
   function dispose(): void {
     unsubFsmTransition?.();
     unsubFsmTransition = null;
+    lastSteadyUiKey = '';
     clearSceneChildren(sprScene, true);
     clearSceneChildren(bgScrimScene, true);
     clearSceneChildren(panelScene, true);
     clearSceneChildren(textScene, true);
     clearSceneChildren(overlayScene, true);
     clearSceneChildren(arcanaWordScene, true);
-    sprBatch.clear();
-    overlayBatch.clear();
+    sprBatch.dispose?.();
+    overlayBatch.dispose?.();
+    for (const entry of confettiShardEntries) {
+      entry.releaseGeom();
+      entry.releaseMat();
+    }
     bgScrimMat.dispose();
     for (const entry of textTextureCache.values()) entry.tex.dispose();
     textTextureCache.clear();

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { meta, params } from '../../../src/generated';
 import {
+  applyBlendState,
   createCompositor,
   resolveBlendState,
   type CompositorRenderer,
@@ -138,5 +139,22 @@ describe('2D layer compositor', () => {
     expect(compositor.getTarget('RT_UI_CampSceneCapture2D')?.stencilBuffer).toBe(true);
 
     compositor.dispose();
+  });
+
+  it('does not increment material.version on repeated identical applyBlendState calls (BUG-PERF-01)', () => {
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.NormalBlending });
+    const spec = resolveBlendState('normal');
+    applyBlendState(mat, spec);
+    const vAfterFirst = mat.version;
+    applyBlendState(mat, spec);
+    applyBlendState(mat, resolveBlendState('mask'));
+    expect(mat.version).toBe(vAfterFirst);
+
+    applyBlendState(mat, resolveBlendState('opaque'));
+    expect(mat.version).toBeGreaterThan(vAfterFirst);
+    const vAfterOpaque = mat.version;
+    applyBlendState(mat, resolveBlendState('opaque'));
+    expect(mat.version).toBe(vAfterOpaque);
+    mat.dispose();
   });
 });

@@ -24,6 +24,7 @@ import {
   createCompositor,
   createImageTexture,
   createMesh2D,
+  guardPooledDispose,
   type Compositor,
   type LayerDef,
 } from '../../render/compositor';
@@ -33,6 +34,14 @@ import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from 
 import { createUimPlayer, type UimDef, type UimPlayer } from '../../render/uim';
 import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
+import {
+  clearKeyHelpHitRegions,
+  getKeyHelpGlyphPlatform,
+  getKeyHelpTextureUrls,
+  getPlatformButtonSprite,
+  inferActionForXsxButtonIndex,
+  registerKeyHelpHitRegion,
+} from '../shared/keyhelp';
 import {
   ACADEMIC_MONTHS,
   buildMonthGridDays,
@@ -108,8 +117,7 @@ function getKeyHelpLabelSprite(idx: number): SpriteDef | undefined {
 }
 
 function getButtonSprite(idx: number): SpriteDef | undefined {
-  const arr = sprites.SPR_UI_Keyhelp_Camp_Button_XSX.frames['0'];
-  return idx >= 0 && idx < arr.length ? arr[idx] : undefined;
+  return getPlatformButtonSprite(idx);
 }
 
 function createTopDownQuad(width: number, height: number): THREE.BufferGeometry {
@@ -192,8 +200,9 @@ function clearSceneMeshes(scene: THREE.Scene): void {
 }
 
 class CalendarTextDrawer {
-  private readonly cache = new Map<string, TextTextureEntry>();
+  private readonly cache = new Map<string, TextTextureEntry & { releaseMat: () => void }>();
   private readonly quad = createTopDownQuad(1, 1);
+  private readonly releaseQuad = guardPooledDispose(this.quad);
 
   draw(
     scene: THREE.Scene,
@@ -273,7 +282,7 @@ class CalendarTextDrawer {
     outline: boolean,
     outlineColor: RgbaTuple,
     outlinePx: number,
-  ): TextTextureEntry {
+  ): TextTextureEntry & { releaseMat: () => void } {
     const m = getCalendarLayout();
     const pad = m.constants.fontPad + (outline ? outlinePx : 0);
     const canvas = document.createElement('canvas');
@@ -284,9 +293,11 @@ class CalendarTextDrawer {
 
     if (!ctx) {
       const tex = new THREE.CanvasTexture(canvas);
+      const fallbackMat = createBasicMaterial2D({ map: tex, opacity: FULL_ALPHA });
       return {
         texture: tex,
-        material: createBasicMaterial2D({ map: tex, opacity: FULL_ALPHA }),
+        material: fallbackMat,
+        releaseMat: guardPooledDispose(fallbackMat),
         width: 1,
         height: 1,
       };
@@ -328,16 +339,16 @@ class CalendarTextDrawer {
     tex.needsUpdate = true;
 
     const mat = createBasicMaterial2D({ map: tex, opacity: color[3] });
-    return { texture: tex, material: mat, width: w, height: h };
+    return { texture: tex, material: mat, releaseMat: guardPooledDispose(mat), width: w, height: h };
   }
 
   dispose(): void {
     for (const entry of this.cache.values()) {
+      entry.releaseMat();
       entry.texture.dispose();
-      entry.material.dispose();
     }
     this.cache.clear();
-    this.quad.dispose();
+    this.releaseQuad();
   }
 }
 
@@ -421,9 +432,8 @@ function collectCalendarTextureUrls(): string[] {
     const fr = getKeyHelpLabelSprite(id);
     if (fr) urls.add(fr.texture);
   }
-  for (const id of [s.btnY, s.btnA]) {
-    const fr = getButtonSprite(id);
-    if (fr) urls.add(fr.texture);
+  for (const u of getKeyHelpTextureUrls()) {
+    urls.add(u);
   }
   return [...urls];
 }
@@ -505,12 +515,13 @@ export function createCalendarScreen(): CalendarScreenModule {
   let waterScene: THREE.Scene | null = null;
   let waterAPlayers: UimPlayer[] = [];
   let waterBPlayers: UimPlayer[] = [];
-  let waterAGeom: THREE.BufferGeometry | null = null;
-  let waterBGeom: THREE.BufferGeometry | null = null;
+  let waterAGeoms: THREE.BufferGeometry[] = [];
+  let waterBGeoms: THREE.BufferGeometry[] = [];
   let waterAMesh: THREE.Mesh | null = null;
   let waterBMesh: THREE.Mesh | null = null;
   let waterAMat: THREE.MeshBasicMaterial | null = null;
   let waterBMat: THREE.MeshBasicMaterial | null = null;
+  let lastSteadyUiKey = '';
 
   let plgScene: THREE.Scene | null = null;
   let monthGeoms = new Map<number, THREE.BufferGeometry>();
@@ -636,10 +647,20 @@ export function createCalendarScreen(): CalendarScreenModule {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    waterAGeom = waterAPlayers[0]?.geometryAt(0) ?? new THREE.BufferGeometry();
-    waterBGeom = waterBPlayers[0]?.geometryAt(0) ?? new THREE.BufferGeometry();
+    waterAGeoms = waterAPlayers.map((p) => {
+      const g = p.geometryAt(0);
+      guardPooledDispose(g);
+      return g;
+    });
+    waterBGeoms = waterBPlayers.map((p) => {
+      const g = p.geometryAt(0);
+      guardPooledDispose(g);
+      return g;
+    });
+    const firstWaterAGeom = waterAGeoms[0] ?? new THREE.BufferGeometry();
+    const firstWaterBGeom = waterBGeoms[0] ?? new THREE.BufferGeometry();
     waterAMesh = createMesh2D(
-      waterAGeom,
+      firstWaterAGeom,
       waterAMat,
       m.constants.logicalWidth * m.constants.half + ofsA.X,
       m.constants.logicalHeight * m.constants.half + ofsA.Y,
@@ -647,7 +668,7 @@ export function createCalendarScreen(): CalendarScreenModule {
     );
     waterAMesh.scale.set(scaleA.X, scaleA.Y, 1);
     waterBMesh = createMesh2D(
-      waterBGeom,
+      firstWaterBGeom,
       waterBMat,
       m.constants.logicalWidth * m.constants.half + ofsB.X,
       m.constants.logicalHeight * m.constants.half + ofsB.Y,
@@ -858,10 +879,14 @@ export function createCalendarScreen(): CalendarScreenModule {
         ];
     const resolved = pairs
       .map((p) => ({
+        btnId: p.btn,
         btnSpr: getButtonSprite(p.btn),
         lblSpr: getKeyHelpLabelSprite(p.lbl),
       }))
-      .filter((p): p is { btnSpr: SpriteDef; lblSpr: SpriteDef } => Boolean(p.btnSpr && p.lblSpr));
+      .filter(
+        (p): p is { btnId: number; btnSpr: SpriteDef; lblSpr: SpriteDef } =>
+          Boolean(p.btnSpr && p.lblSpr),
+      );
 
     let totalW = 0;
     for (let i = 0; i < resolved.length; i++) {
@@ -872,11 +897,21 @@ export function createCalendarScreen(): CalendarScreenModule {
       if (i > 0) totalW += g.gapBetweenEntries;
     }
 
+    clearKeyHelpHitRegions();
     let cx = g.keyhelpRightX - totalW;
     for (const item of resolved) {
+      const btnW = item.btnSpr.width * g.buttonScale;
+      const lblW = item.lblSpr.width * g.labelScale;
       const btnH = item.btnSpr.height * g.buttonScale;
       const lblH = item.lblSpr.height * g.labelScale;
       const btnY = g.keyhelpY + (lblH - btnH) * m.constants.half;
+      registerKeyHelpHitRegion(
+        cx,
+        g.keyhelpY,
+        btnW + g.gapButtonToLabel + lblW,
+        Math.max(btnH, lblH),
+        inferActionForXsxButtonIndex(item.btnId),
+      );
       drawSprite(batch, item.btnSpr, {
         x: cx,
         y: btnY,
@@ -884,7 +919,7 @@ export function createCalendarScreen(): CalendarScreenModule {
         scaleY: g.buttonScale,
         color: white,
       });
-      cx += item.btnSpr.width * g.buttonScale + g.gapButtonToLabel;
+      cx += btnW + g.gapButtonToLabel;
       drawSprite(batch, item.lblSpr, {
         x: cx,
         y: g.keyhelpY,
@@ -892,7 +927,7 @@ export function createCalendarScreen(): CalendarScreenModule {
         scaleY: g.labelScale,
         color: white,
       });
-      cx += item.lblSpr.width * g.labelScale + g.gapBetweenEntries;
+      cx += lblW + g.gapBetweenEntries;
     }
   }
 
@@ -948,6 +983,34 @@ export function createCalendarScreen(): CalendarScreenModule {
 
     const contentAlpha = monthEnterAlpha * switchAlpha;
     const dayAlpha = dayEnterAlpha * switchAlpha;
+
+    const selCell = displayDays[Math.min(selectedDay - 1, displayDays.length - 1)] ?? getSelectedCell();
+    const cursorElapsed =
+      cursorMoveFrame > enterFrame ? Math.max(1, frame - cursorMoveFrame + 1) : Math.max(0, frame - cursorMoveFrame);
+    const cursorT =
+      cursorMoveFrame > enterFrame
+        ? evaluateAnimFrames(ANIM_CURVE_LINEAR, cursorElapsed, 0, cursorMoveFrames + 1)
+        : FULL_ALPHA;
+    const lastJobIdx = Math.max(0, unlockedJobs.length - 1);
+    const lastJobAlpha = evaluateAnimFrames(
+      ANIM_CURVE_ENTER,
+      elapsedEnter,
+      jobInDelay + lastJobIdx * jobStagger,
+      jobInFrame,
+    );
+    const isSettled =
+      monthEnterAlpha >= FULL_ALPHA &&
+      dayEnterAlpha >= FULL_ALPHA &&
+      l1r1Alpha >= FULL_ALPHA &&
+      lastJobAlpha >= FULL_ALPHA &&
+      switchAlpha >= FULL_ALPHA &&
+      switchSlideX === 0 &&
+      cursorT >= FULL_ALPHA;
+    const uiKey = `${monthIndex}|${selectedDay}|${jobInfoOpen}|${selectedJobIndex}|${getKeyHelpGlyphPlatform()}`;
+    if (isSettled && uiKey === lastSteadyUiKey) {
+      return;
+    }
+    lastSteadyUiKey = isSettled ? uiKey : '';
 
     // Update big current month PLG
     if (monthMesh && monthPlgMat) {
@@ -1138,13 +1201,6 @@ export function createCalendarScreen(): CalendarScreenModule {
     }
 
     // Interpolate selected cursor position
-    const selCell = displayDays[Math.min(selectedDay - 1, displayDays.length - 1)] ?? getSelectedCell();
-    const cursorElapsed =
-      cursorMoveFrame > enterFrame ? Math.max(1, frame - cursorMoveFrame + 1) : Math.max(0, frame - cursorMoveFrame);
-    const cursorT =
-      cursorMoveFrame > enterFrame
-        ? evaluateAnimFrames(ANIM_CURVE_LINEAR, cursorElapsed, 0, cursorMoveFrames + 1)
-        : FULL_ALPHA;
     const curCol = prevCursorCol + (selCell.weekdayCol - prevCursorCol) * cursorT;
     const curRow = prevCursorRow + (selCell.row - prevCursorRow) * cursorT;
 
@@ -1564,6 +1620,7 @@ export function createCalendarScreen(): CalendarScreenModule {
       enterFrame = frame;
       monthChangeFrame = frame;
       cursorMoveFrame = frame;
+      lastSteadyUiKey = '';
       if (from.screenId === 'root') {
         monthIndex = defaultMonthIdx;
         prevMonthIndex = defaultMonthIdx;
@@ -1585,6 +1642,7 @@ export function createCalendarScreen(): CalendarScreenModule {
 
     reset(): void {
       hitRegions.clear();
+      lastSteadyUiKey = '';
       monthIndex = defaultMonthIdx;
       prevMonthIndex = defaultMonthIdx;
       selectedDay = fixture.calendar.today;
@@ -1697,11 +1755,11 @@ export function createCalendarScreen(): CalendarScreenModule {
       const wlCount = Math.max(1, rootWater.backdrop.waterLightFrameCount);
       const namiOneFrame = Math.max(1, Number(common.NamiOneFrame ?? 1));
       const wlIndex = Math.floor(elapsedEnter / namiOneFrame) % wlCount;
-      if (waterAPlayers[wlIndex] && waterAGeom) {
-        waterAPlayers[wlIndex].updateGeometryAt(0, waterAGeom);
+      if (waterAMesh && waterAGeoms[wlIndex] && waterAMesh.geometry !== waterAGeoms[wlIndex]) {
+        waterAMesh.geometry = waterAGeoms[wlIndex];
       }
-      if (waterBPlayers[wlIndex] && waterBGeom) {
-        waterBPlayers[wlIndex].updateGeometryAt(0, waterBGeom);
+      if (waterBMesh && waterBGeoms[wlIndex] && waterBMesh.geometry !== waterBGeoms[wlIndex]) {
+        waterBMesh.geometry = waterBGeoms[wlIndex];
       }
 
       renderCalendarContent(frame);

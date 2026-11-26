@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { loadTextureImage } from '../engine/assets';
 import type { ScreenId } from '../engine/fsm';
 import { assets, camera, characters, lookAdjust, materials, measurements, meta } from '../generated';
 import { getPlaygroundState, subscribePlaygroundState } from '../playground/state';
@@ -778,6 +779,84 @@ function createRenderTarget(width: number, height: number, depthBuffer: boolean)
   });
 }
 
+export interface CharacterAssetPool {
+  loadGltf(url: string): Promise<GLTF>;
+  loadTexture(url: string): Promise<THREE.Texture>;
+  prefetchCharacter(id: CharacterId, preferredCostume?: string): Promise<void>;
+  clear(): void;
+}
+
+const sharedGltfLoader = new GLTFLoader();
+const sharedTextureLoader = new THREE.TextureLoader();
+const sharedGltfCache = new Map<string, Promise<GLTF>>();
+const sharedTextureCache = new Map<string, Promise<THREE.Texture>>();
+const sharedLoadedTextures = new Set<THREE.Texture>();
+
+/** Module-level shared 3D GLTF & Texture pool so each character/Persona asset is fetched & parsed at most once. */
+export const characterAssetPool: CharacterAssetPool = {
+  loadGltf(url: string): Promise<GLTF> {
+    let cached = sharedGltfCache.get(url);
+    if (!cached) {
+      cached = sharedGltfLoader.loadAsync(url).catch((err) => {
+        sharedGltfCache.delete(url);
+        throw err;
+      });
+      sharedGltfCache.set(url, cached);
+    }
+    return cached;
+  },
+  loadTexture(url: string): Promise<THREE.Texture> {
+    let cached = sharedTextureCache.get(url);
+    if (!cached) {
+      cached = loadTextureImage(url)
+        .then((img) => {
+          if (img) {
+            const tex = new THREE.Texture(img);
+            tex.flipY = false;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.needsUpdate = true;
+            sharedLoadedTextures.add(tex);
+            return tex;
+          }
+          return sharedTextureLoader.loadAsync(url).then((tex) => {
+            tex.flipY = false;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.needsUpdate = true;
+            sharedLoadedTextures.add(tex);
+            return tex;
+          });
+        })
+        .catch((err) => {
+          sharedTextureCache.delete(url);
+          throw err;
+        });
+      sharedTextureCache.set(url, cached);
+    }
+    return cached;
+  },
+  async prefetchCharacter(id: CharacterId, preferredCostume?: string): Promise<void> {
+    const desc = getCharacterDescriptor(id, preferredCostume);
+    const urls = new Set<string>([desc.meshes[desc.masterMeshName].url]);
+    for (const partName of desc.partMeshNames) {
+      const def = desc.meshes[partName];
+      if (def) urls.add(def.url);
+    }
+    await Promise.all([...urls].map((u) => characterAssetPool.loadGltf(u)));
+  },
+  clear(): void {
+    sharedGltfCache.clear();
+    sharedTextureCache.clear();
+    for (const tex of sharedLoadedTextures) {
+      tex.dispose();
+    }
+    sharedLoadedTextures.clear();
+  },
+};
+
 export function createCharaStage(
   renderer: THREE.WebGLRenderer,
   initialScreenId: ScreenId,
@@ -805,12 +884,7 @@ export function createCharaStage(
   const outputTarget = createRenderTarget(width, height, false);
 
   const solidWhiteTex = createSolidTexture();
-  const gltfLoader = new GLTFLoader();
-  const textureLoader = new THREE.TextureLoader();
-  const gltfCache = new Map<string, Promise<GLTF>>();
-  const textureCache = new Map<string, Promise<THREE.Texture>>();
   const managedMaterials = new Set<THREE.Material>();
-  const loadedTextures = new Set<THREE.Texture>();
 
   const postQuadGeom = new THREE.PlaneGeometry(2, 2);
   const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -888,29 +962,11 @@ export function createCharaStage(
   );
 
   function loadGltfCached(url: string): Promise<GLTF> {
-    let cached = gltfCache.get(url);
-    if (!cached) {
-      cached = gltfLoader.loadAsync(url);
-      gltfCache.set(url, cached);
-    }
-    return cached;
+    return characterAssetPool.loadGltf(url);
   }
 
   function loadTextureCached(url: string): Promise<THREE.Texture> {
-    let cached = textureCache.get(url);
-    if (!cached) {
-      cached = textureLoader.loadAsync(url).then((tex) => {
-        tex.flipY = false;
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.needsUpdate = true;
-        loadedTextures.add(tex);
-        return tex;
-      });
-      textureCache.set(url, cached);
-    }
-    return cached;
+    return characterAssetPool.loadTexture(url);
   }
 
   function resolveLightDirection(screenId: ScreenId): THREE.Vector3 {
@@ -1675,10 +1731,6 @@ export function createCharaStage(
       mat.dispose();
     }
     managedMaterials.clear();
-    for (const tex of loadedTextures) {
-      tex.dispose();
-    }
-    loadedTextures.clear();
   }
 
   const unsubPlayground = subscribePlaygroundState((pgState) => {

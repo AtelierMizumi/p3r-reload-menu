@@ -17,7 +17,11 @@ import {
   type LayerDef,
 } from '../../render/compositor';
 import { createMaterial } from '../../render/materials';
-import { createUimPlayer, type UimDef, type UimPlayer } from '../../render/uim';
+import {
+  createPooledUimGeometry,
+  createUimPlayer,
+  type UimDef,
+} from '../../render/uim';
 import { getPlaygroundState, subscribePlaygroundState } from '../../playground/state';
 import type { CharacterThemeToken } from '../../playground/theme';
 
@@ -158,17 +162,17 @@ function createVerticalGradientGeometry(
   return geom;
 }
 
-function buildWaterLightPlayers(prefix: string, count: number): UimPlayer[] {
+function collectWaterLightDefs(prefix: string, count: number): UimDef[] {
   const uimMap = uim as Record<string, UimDef>;
-  const players: UimPlayer[] = [];
+  const defs: UimDef[] = [];
   for (let i = 0; i < count; i++) {
     const key = `${prefix}_${String(i).padStart(PAD_WIDTH, '0')}`;
     const def = uimMap[key];
     if (def) {
-      players.push(createUimPlayer(def));
+      defs.push(def);
     }
   }
-  return players;
+  return defs;
 }
 
 /** Create the shared Camp backdrop pipeline: Monochrome field -> GradA/B -> Wave -> WaterLight_a/b -> Hologram. */
@@ -228,7 +232,12 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
 
   const wavePlayer = createUimPlayer(uim.UIM_UI_Camp_In);
   const loopPlayer = createUimPlayer(uim.UIM_UI_Camp_Loop_L);
-  const waveGeom = wavePlayer.geometryAt(0);
+  const cScale = rootMeas.backdrop.waveColorScale;
+  const wAlpha = rootMeas.backdrop.waveOpacity;
+  const wavePool = createPooledUimGeometry(
+    [uim.UIM_UI_Camp_In, uim.UIM_UI_Camp_Loop_L],
+    [cScale, cScale, cScale, wAlpha],
+  );
   const waveMat = createMaterial('MM_UI_Camp_Wave', {
     blending: THREE.AdditiveBlending,
     depthTest: false,
@@ -245,13 +254,13 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       rootMeas.backdrop.waveOpacity,
     );
   }
-  const waveMesh = createMesh2D(waveGeom, waveMat, meta.logicalWidth / 2, meta.logicalHeight / 2, 0);
+  const waveMesh = createMesh2D(wavePool.geometry, waveMat, meta.logicalWidth / 2, meta.logicalHeight / 2, 0);
   waveMesh.scale.set(1, -1, 1);
   waveScene.add(waveMesh);
 
   const wlCount = rootMeas.backdrop.waterLightFrameCount;
-  const waterAPlayers = buildWaterLightPlayers(`${config.waterLightPrefix}_a`, wlCount);
-  const waterBPlayers = buildWaterLightPlayers(`${config.waterLightPrefix}_b`, wlCount);
+  const waterAPool = createPooledUimGeometry(collectWaterLightDefs(`${config.waterLightPrefix}_a`, wlCount));
+  const waterBPool = createPooledUimGeometry(collectWaterLightDefs(`${config.waterLightPrefix}_b`, wlCount));
 
   const colA = common[`Nami${config.screenKey}AColor`] as ParamColor;
   const ofsA = common[`Nami${config.screenKey}AOfsPos`] as ParamVec2;
@@ -288,10 +297,8 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     side: THREE.DoubleSide,
   });
 
-  const waterAGeom = waterAPlayers[0]?.geometryAt(0) ?? new THREE.BufferGeometry();
-  const waterBGeom = waterBPlayers[0]?.geometryAt(0) ?? new THREE.BufferGeometry();
   const waterAMesh = createMesh2D(
-    waterAGeom,
+    waterAPool.geometry,
     waterAMat,
     meta.logicalWidth / 2 + ofsA.X,
     meta.logicalHeight / 2 + ofsA.Y,
@@ -301,7 +308,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   waterAScene.add(waterAMesh);
 
   const waterBMesh = createMesh2D(
-    waterBGeom,
+    waterBPool.geometry,
     waterBMat,
     meta.logicalWidth / 2 + ofsB.X,
     meta.logicalHeight / 2 + ofsB.Y,
@@ -505,33 +512,16 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
 
     waveMat.uniforms.u_Time.value = timeSec;
     if (elapsedCamp < wavePlayer.frameCount) {
-      wavePlayer.updateGeometryAt(elapsedCamp, waveGeom);
+      wavePool.setDefAndFrame(0, elapsedCamp);
     } else {
       const loopFrame = (elapsedCamp - wavePlayer.frameCount) % Math.max(1, loopPlayer.frameCount);
-      loopPlayer.updateGeometryAt(loopFrame, waveGeom);
-    }
-    const waveColors = waveGeom.getAttribute('color') as THREE.BufferAttribute | undefined;
-    if (waveColors) {
-      const cScale = rootMeas.backdrop.waveColorScale;
-      const wAlpha = rootMeas.backdrop.waveOpacity;
-      const arr = waveColors.array as Float32Array;
-      for (let i = 0; i < arr.length; i += COLOR_STRIDE) {
-        arr[i] = cScale;
-        arr[i + 1] = cScale;
-        arr[i + 2] = cScale;
-        arr[i + 3] = wAlpha;
-      }
-      waveColors.needsUpdate = true;
+      wavePool.setDefAndFrame(1, loopFrame);
     }
 
     const namiOneFrame = Math.max(1, Number(common.NamiOneFrame ?? 1));
     const wlIndex = Math.floor(elapsedCamp / namiOneFrame) % Math.max(1, wlCount);
-    if (waterAPlayers[wlIndex]) {
-      waterAPlayers[wlIndex].updateGeometryAt(0, waterAGeom);
-    }
-    if (waterBPlayers[wlIndex]) {
-      waterBPlayers[wlIndex].updateGeometryAt(0, waterBGeom);
-    }
+    waterAPool.setDefAndFrame(wlIndex, 0);
+    waterBPool.setDefAndFrame(wlIndex, 0);
 
     const holoCycle = Math.max(1, holoRow.Holog_Frame ?? 1);
     holoMat.uniforms.u_TransitionRate_Holo.value = (elapsedCamp % holoCycle) / holoCycle;
@@ -684,9 +674,9 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     monoQuad.dispose();
     gradAGeom.dispose();
     gradBGeom.dispose();
-    waveGeom.dispose();
-    waterAGeom.dispose();
-    waterBGeom.dispose();
+    wavePool.geometry.dispose();
+    waterAPool.geometry.dispose();
+    waterBPool.geometry.dispose();
     holoQuad.dispose();
     waterBlurHQuad.dispose();
     waterBlurVQuad.dispose();

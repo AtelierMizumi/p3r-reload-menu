@@ -27,6 +27,7 @@ import {
   createFullscreenQuadGeometry,
   createImageTexture,
   createMesh2D,
+  guardPooledDispose,
   type Compositor,
   type LayerDef,
 } from '../../render/compositor';
@@ -34,7 +35,15 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
-import { drawKeyHelpBar, drawSpriteWithShadow, getKeyHelpTextureUrls } from '../shared/keyhelp';
+import {
+  clearKeyHelpHitRegions,
+  drawKeyHelpBar,
+  drawSpriteWithShadow,
+  getKeyHelpGlyphPlatform,
+  getKeyHelpTextureUrls,
+  getPlatformButtonSprite,
+  registerKeyHelpHitRegion,
+} from '../shared/keyhelp';
 
 export type EquipSlotKey = 'weapon' | 'armor' | 'footwear' | 'accessory' | 'outfit';
 
@@ -751,6 +760,16 @@ export function createEquipScreen(): EquipScreenModule {
 
   const sprBatch = createSpriteBatch();
   const overlayBatch = createSpriteBatch();
+  let lastSteadyUiKey = '';
+  const releaseShardRedMat = guardPooledDispose(shardRedMat);
+  const releaseShardBlueMat = guardPooledDispose(shardBlueMat);
+  const equipShardEntries = (EQUIP_MEAS.chara.shards ?? []).map((shard) => {
+    const geom = createPolygonGeometry(shard.points);
+    const releaseGeom = guardPooledDispose(geom);
+    const mat = shard.tint === 'red' ? shardRedMat : shardBlueMat;
+    const mesh = createMesh2D(geom, mat);
+    return { mesh, releaseGeom };
+  });
 
   function clearSceneChildren(scene: THREE.Scene, disposeGeoAndMat: boolean): void {
     while (scene.children.length > 0) {
@@ -1078,6 +1097,7 @@ export function createEquipScreen(): EquipScreenModule {
       drawSpriteWithShadow(batch, lineSpr, { x: g.lineX, y: g.lineY, scaleX: g.lineScaleX, scaleY: g.lineScaleY, color: LINEAR_WHITE }, guideShadow);
     }
 
+    clearKeyHelpHitRegions();
     const baseEntries = [
       { button: 'B' as const, label: 'confirm' as const },
       { button: 'A' as const, label: 'back' as const },
@@ -1086,11 +1106,11 @@ export function createEquipScreen(): EquipScreenModule {
 
     if (sub === 'equip.itemList') {
       const m = ROOT_MEAS.keyhelp;
-      const btnB = keyhelpButtonFrames[m.buttonBIndex];
+      const btnB = getPlatformButtonSprite('B') ?? keyhelpButtonFrames[m.buttonBIndex];
       const lblConfirm = keyhelpLabelFrames[m.confirmSpriteIndex];
-      const btnA = keyhelpButtonFrames[m.buttonAIndex];
+      const btnA = getPlatformButtonSprite('A') ?? keyhelpButtonFrames[m.buttonAIndex];
       const lblBack = keyhelpLabelFrames[m.backSpriteIndex];
-      const btnY = keyhelpButtonFrames[m.buttonYIndex];
+      const btnY = getPlatformButtonSprite('Y') ?? keyhelpButtonFrames[m.buttonYIndex];
       const lblCompare = keyhelpLabelFrames[EQUIP_MEAS.sprites.keyhelpCompare];
 
       if (btnB && lblConfirm && btnA && lblBack && btnY && lblCompare) {
@@ -1109,6 +1129,7 @@ export function createEquipScreen(): EquipScreenModule {
         const lblH = lblCompare.height * m.labelScale;
         const yOffsetBtn = (lblH - btnH) * HALF;
 
+        registerKeyHelpHitRegion(startX, g.keyhelpY, compW, Math.max(btnH, lblH), 'detail');
         drawSprite(batch, btnY, {
           x: startX,
           y: g.keyhelpY + yOffsetBtn,
@@ -1972,32 +1993,40 @@ export function createEquipScreen(): EquipScreenModule {
     const slideDist = Number(equipParams.EquipInCharaEquipDist);
     const slideX = (1 - siroT) * slideDist;
 
-    sprBatch.clear();
-    overlayBatch.clear();
-    clearSceneChildren(textScene, true);
+    const settleFrames = Number(equipParams.EquipInSiroItaFrame ?? 1) * 3;
+    const isSettled = siroT >= 1 && elapsedSub > settleFrames;
+    const eqSnapshot = Array.from(equippedByChar.entries())
+      .map(([cid, rec]) => `${cid}:${rec.weapon},${rec.armor},${rec.footwear},${rec.accessory},${rec.outfit}`)
+      .join(';');
+    const uiKey = `${sub}|${partyIndex}|${slotIndex}|${itemIndex}|${getKeyHelpGlyphPlatform()}|${eqSnapshot}`;
+    if (!isSettled || uiKey !== lastSteadyUiKey) {
+      lastSteadyUiKey = isSettled ? uiKey : '';
+      sprBatch.clear();
+      overlayBatch.clear();
+      clearSceneChildren(textScene, true);
 
-    if (sub === 'equip.partyList') {
-      renderPartyList(slideX);
-    } else if (sub === 'equip.slotSelect') {
-      renderSlotSelect(elapsedSub, frame);
-    } else if (sub === 'equip.itemList') {
-      renderItemList(false, frame);
-    } else {
-      renderItemList(true, frame);
-    }
-
-    drawGuideAndKeyHelp(overlayBatch, sub);
-
-    clearSceneChildren(sprScene, true);
-    sprScene.add(sprBatch.buildMeshes(resolveUiTexture));
-    clearSceneChildren(overlayScene, true);
-    if ((sub === 'equip.slotSelect' || sub === 'equip.itemList') && EQUIP_MEAS.chara.shards) {
-      for (const shard of EQUIP_MEAS.chara.shards) {
-        const mat = shard.tint === 'red' ? shardRedMat : shardBlueMat;
-        overlayScene.add(createMesh2D(createPolygonGeometry(shard.points), mat));
+      if (sub === 'equip.partyList') {
+        renderPartyList(slideX);
+      } else if (sub === 'equip.slotSelect') {
+        renderSlotSelect(elapsedSub, frame);
+      } else if (sub === 'equip.itemList') {
+        renderItemList(false, frame);
+      } else {
+        renderItemList(true, frame);
       }
+
+      drawGuideAndKeyHelp(overlayBatch, sub);
+
+      clearSceneChildren(sprScene, true);
+      sprScene.add(sprBatch.buildMeshes(resolveUiTexture));
+      clearSceneChildren(overlayScene, true);
+      if (sub === 'equip.slotSelect' || sub === 'equip.itemList') {
+        for (const entry of equipShardEntries) {
+          overlayScene.add(entry.mesh);
+        }
+      }
+      overlayScene.add(overlayBatch.buildMeshes(resolveUiTexture));
     }
-    overlayScene.add(overlayBatch.buildMeshes(resolveUiTexture));
 
     compositor.render(frame);
   }
@@ -2028,8 +2057,13 @@ export function createEquipScreen(): EquipScreenModule {
     clearSceneChildren(sprScene, true);
     clearSceneChildren(overlayScene, true);
     clearSceneChildren(textScene, true);
-    sprBatch.clear();
-    overlayBatch.clear();
+    sprBatch.dispose?.();
+    overlayBatch.dispose?.();
+    for (const entry of equipShardEntries) {
+      entry.releaseGeom();
+    }
+    releaseShardRedMat();
+    releaseShardBlueMat();
     for (const entry of textTextureCache.values()) {
       entry.tex.dispose();
     }

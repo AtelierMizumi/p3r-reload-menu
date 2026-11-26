@@ -1,4 +1,4 @@
-import { input as generatedInput } from '../generated';
+import { input as generatedInput, measurements } from '../generated';
 import type { Clock } from './clock';
 
 export type Action = string;
@@ -28,6 +28,12 @@ export interface InputSource {
 
 export interface InputOptions {
   target?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null;
+  /** Optional canvas element to strictly isolate pointer, wheel, and contextmenu events. */
+  canvasElement?: EventTarget | null;
+  /** Minimum pointer movement in CSS pixels required before emitting hover/device change. */
+  pointerDeadzonePx?: number;
+  /** Use Web PC Binding overrides (defaults to true in realtime mode, false in deterministic replay). */
+  desktopPcBindings?: boolean;
   getGamepads?: () => ArrayLike<Gamepad | null>;
   actionAliases?: Record<string, string>;
   /** Maps client (viewport) pixels to logical 1920x1080 coordinates. */
@@ -35,10 +41,9 @@ export interface InputOptions {
 }
 
 /**
- * PC ergonomic keys layered on top of the UE bindings (UE raw keys stay intact for replay).
- * `E` is deliberately absent: UE binds it to PM_OPTION, which persona/stats consume as `option`.
+ * Deterministic Replay fallback aliases layered on top of raw UE bindings.
  */
-const PC_KEY_ALIASES: ReadonlyArray<{ key: string; action: string }> = [
+const REPLAY_PC_KEY_ALIASES: ReadonlyArray<{ key: string; action: string }> = [
   { key: 'ArrowUp', action: 'up' },
   { key: 'ArrowDown', action: 'down' },
   { key: 'ArrowLeft', action: 'left' },
@@ -52,6 +57,29 @@ const PC_KEY_ALIASES: ReadonlyArray<{ key: string; action: string }> = [
   { key: '[', action: 'prevSubTab' },
   { key: ']', action: 'nextSubTab' },
 ];
+
+/**
+ * Ergonomic Desktop PC Bindings active in Realtime Mode (ADR 0007 / Deviation D5).
+ * Removes raw UE debug traps (`SpaceBar -> cancel`, `E -> option`, `Z -> prevTab`).
+ */
+const REALTIME_DESKTOP_KEY_ALIASES: ReadonlyArray<{ tokens: readonly string[]; action: string }> = [
+  { tokens: ['w', 'keyw', 'arrowup'], action: 'up' },
+  { tokens: ['s', 'keys', 'arrowdown'], action: 'down' },
+  { tokens: ['a', 'keya', 'arrowleft'], action: 'left' },
+  { tokens: ['d', 'keyd', 'arrowright'], action: 'right' },
+  { tokens: ['enter', 'numpadenter', ' ', 'space', 'spacebar', 'l', 'keyl'], action: 'confirm' },
+  { tokens: ['escape', 'backspace'], action: 'cancel' },
+  { tokens: ['q', 'keyq'], action: 'prevTab' },
+  { tokens: ['e', 'keye', 'tab', 'm', 'keym'], action: 'nextTab' },
+  { tokens: ['f', 'keyf', 'o', 'keyo'], action: 'detail' },
+  { tokens: ['r', 'keyr'], action: 'option' },
+  { tokens: ['z', 'keyz', '[', 'bracketleft'], action: 'prevSubTab' },
+  { tokens: ['c', 'keyc', ']', 'bracketright'], action: 'nextSubTab' },
+  { tokens: ['v', 'keyv', 'k', 'keyk'], action: 'bgToggle' },
+];
+
+/** Raw UE keys suppressed in Realtime Mode so Desktop PC Bindings do not double-fire conflicting actions. */
+const REALTIME_SUPPRESSED_UE_KEYS = new Set(['SpaceBar', 'E', 'Z']);
 
 // Standard W3C Gamepad button indices (Xbox layout per Spec R2), aligned to UE Gamepad_* names.
 const STANDARD_GAMEPAD_BUTTON_KEYS = [
@@ -78,6 +106,13 @@ const SPECIAL_KEYBOARD_ALIASES: Record<string, string[]> = {
   Comma: [',', 'Comma'],
   Period: ['.', 'Period'],
 };
+
+function getDefaultDeadzonePx(): number {
+  const meas = measurements['root-layout'] as
+    | { readonly runtime?: { readonly pointerDeadzonePx?: number } }
+    | undefined;
+  return meas?.runtime?.pointerDeadzonePx ?? 4;
+}
 
 function buildReverseAliases(aliases: Record<string, string>): Map<string, string> {
   const reverse = new Map<string, string>();
@@ -135,6 +170,14 @@ export function createInput(
   const reverseAliases = buildReverseAliases(aliases);
   const initialDelay = Math.max(1, repeat.keyLockFrame);
   const repeatInterval = Math.max(1, repeat.listCursorSlideFrame);
+  const desktopPcMode = options.desktopPcBindings ?? clock.mode === 'realtime';
+  const deadzonePx =
+    options.pointerDeadzonePx !== undefined
+      ? options.pointerDeadzonePx
+      : clock.mode === 'realtime'
+        ? getDefaultDeadzonePx()
+        : 0;
+  const canvasElement = options.canvasElement ?? null;
 
   const listeners = new Set<(a: Action) => void>();
   const heldKeyboard = new Map<string, HeldState>();
@@ -144,6 +187,7 @@ export function createInput(
   let lockedUntilFrame = 0;
   // Starts as gamepad to match the XSX glyph default; the first keyboard/pointer event switches it.
   let activeDevice: InputDevice = 'gamepad';
+  let pointerAnchorClient: { x: number; y: number } | null = null;
   const deviceListeners = new Set<(d: InputDevice) => void>();
   const pointerListeners = new Set<(p: PointerInput) => void>();
   const toLogical = options.toLogical ?? ((cx: number, cy: number) => ({ x: cx, y: cy }));
@@ -180,14 +224,33 @@ export function createInput(
     emit(action);
   }
 
+  const desktopOverrideTokens = new Set<string>(
+    REALTIME_DESKTOP_KEY_ALIASES.flatMap((entry) => entry.tokens),
+  );
+
   // Build keyboard lookup table from extracted bindings.
   const keyboardEntries: KeyboardBindingEntry[] = [];
   for (const rows of Object.values(bindings.keyboard ?? {})) {
     for (const row of rows) {
       if ('action' in row && typeof row.key === 'string') {
+        const rowTokens = normalizeUeKeyTokens(row.key);
+        if (desktopPcMode) {
+          let overridden = REALTIME_SUPPRESSED_UE_KEYS.has(row.key);
+          if (!overridden) {
+            for (const tok of rowTokens) {
+              if (desktopOverrideTokens.has(tok)) {
+                overridden = true;
+                break;
+              }
+            }
+          }
+          if (overridden) {
+            continue;
+          }
+        }
         keyboardEntries.push({
           action: toCanonicalAction(row.action),
-          keyTokens: normalizeUeKeyTokens(row.key),
+          keyTokens: rowTokens,
           shift: Boolean(row.shift),
           ctrl: Boolean(row.ctrl),
           alt: Boolean(row.alt),
@@ -197,15 +260,28 @@ export function createInput(
     }
   }
 
-  for (const alias of PC_KEY_ALIASES) {
-    keyboardEntries.push({
-      action: toCanonicalAction(alias.action),
-      keyTokens: new Set([alias.key.toLowerCase()]),
-      shift: false,
-      ctrl: false,
-      alt: false,
-      cmd: false,
-    });
+  if (desktopPcMode) {
+    for (const entry of REALTIME_DESKTOP_KEY_ALIASES) {
+      keyboardEntries.push({
+        action: toCanonicalAction(entry.action),
+        keyTokens: new Set(entry.tokens),
+        shift: false,
+        ctrl: false,
+        alt: false,
+        cmd: false,
+      });
+    }
+  } else {
+    for (const alias of REPLAY_PC_KEY_ALIASES) {
+      keyboardEntries.push({
+        action: toCanonicalAction(alias.action),
+        keyTokens: new Set([alias.key.toLowerCase()]),
+        shift: false,
+        ctrl: false,
+        alt: false,
+        cmd: false,
+      });
+    }
   }
 
   // Build gamepad button lookup from extracted bindings.
@@ -223,7 +299,7 @@ export function createInput(
   function matchKeyboardActions(ev: KeyboardEvent, checkModifiers: boolean): Action[] {
     const keyToken = typeof ev.key === 'string' ? ev.key.toLowerCase() : '';
     const codeToken = typeof ev.code === 'string' ? ev.code.toLowerCase() : '';
-    const matched: Action[] = [];
+    const matched = new Set<Action>();
     for (const entry of keyboardEntries) {
       if (!entry.keyTokens.has(keyToken) && !entry.keyTokens.has(codeToken)) {
         continue;
@@ -238,9 +314,15 @@ export function createInput(
           continue;
         }
       }
-      matched.push(entry.action);
+      matched.add(entry.action);
     }
-    return matched;
+    return [...matched];
+  }
+
+  function isPointerEventOnCanvas(ev: Event): boolean {
+    if (!canvasElement) return true;
+    if (!ev.target) return true;
+    return ev.target === canvasElement;
   }
 
   const onKeyDown = (ev: Event): void => {
@@ -281,21 +363,44 @@ export function createInput(
   }
 
   const onPointerMove = (ev: Event): void => {
+    if (!isPointerEventOnCanvas(ev)) return;
     const pev = ev as PointerEvent;
+    const cx = pev.clientX ?? 0;
+    const cy = pev.clientY ?? 0;
+
+    if (deadzonePx > 0) {
+      if (pointerAnchorClient === null) {
+        pointerAnchorClient = { x: cx, y: cy };
+        const moveMag = Math.hypot(pev.movementX ?? 0, pev.movementY ?? 0);
+        if (moveMag < deadzonePx) {
+          return;
+        }
+      } else {
+        const dist = Math.hypot(cx - pointerAnchorClient.x, cy - pointerAnchorClient.y);
+        if (dist < deadzonePx) {
+          return;
+        }
+        pointerAnchorClient = { x: cx, y: cy };
+      }
+    }
+
     setDevice('kbm');
-    const p = toLogical(pev.clientX, pev.clientY);
+    const p = toLogical(cx, cy);
     emitPointer({ type: 'move', x: p.x, y: p.y });
   };
 
   const onPointerDown = (ev: Event): void => {
+    if (!isPointerEventOnCanvas(ev)) return;
     const pev = ev as PointerEvent;
     if (typeof pev.button === 'number' && pev.button !== 0) return;
+    pointerAnchorClient = { x: pev.clientX ?? 0, y: pev.clientY ?? 0 };
     setDevice('kbm');
     const p = toLogical(pev.clientX, pev.clientY);
     emitPointer({ type: 'down', x: p.x, y: p.y });
   };
 
   const onContextMenu = (ev: Event): void => {
+    if (!isPointerEventOnCanvas(ev)) return;
     ev.preventDefault();
     setDevice('kbm');
     tryEmit('cancel');
@@ -304,6 +409,7 @@ export function createInput(
   // Trackpads fire dozens of wheel events per gesture: allow one list step per cursor-slide interval.
   let lastWheelStepFrame = Number.NEGATIVE_INFINITY;
   const onWheel = (ev: Event): void => {
+    if (!isPointerEventOnCanvas(ev)) return;
     const wev = ev as WheelEvent;
     ev.preventDefault();
     setDevice('kbm');
@@ -432,6 +538,7 @@ export function createInput(
 
   function reset(): void {
     lockedUntilFrame = 0;
+    pointerAnchorClient = null;
     heldKeyboard.clear();
     heldGamepad.clear();
     prevGamepadPressed.clear();

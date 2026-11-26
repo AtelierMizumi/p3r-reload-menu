@@ -40,7 +40,12 @@ import {
 import { createUimPlayer } from '../../render/uim';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
-import { drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
+import {
+  clearKeyHelpHitRegions,
+  drawKeyHelpBar,
+  getKeyHelpGlyphPlatform,
+  getKeyHelpTextureUrls,
+} from '../shared/keyhelp';
 
 export type SkillFocusMode = 'party' | 'skill' | 'target';
 
@@ -693,6 +698,7 @@ export function createSkillScreen(): SkillScreenModule {
   const panelBatch = createSpriteBatch();
   const listBatch = createSpriteBatch();
   const guideBatch = createSpriteBatch();
+  let lastSteadyUiKey = '';
 
   function clearSceneMeshes(scene: THREE.Scene, disposeMaterials = true): void {
     while (scene.children.length > 0) {
@@ -1195,6 +1201,21 @@ export function createSkillScreen(): SkillScreenModule {
     // Gun reflection loop timing (referenced for future subtle overlay calibration)
     const gunFrame = elapsedEnter % Math.max(1, gunLoopPlayer.frameCount);
     gunLoopPlayer.updateGeometryAt(gunFrame, gunLoopGeom);
+
+    const settleFrames =
+      Number(skillParams.SkillPartyWait ?? 0) +
+      partyMembers.length * Number(skillParams.SkillPartyInterval ?? 1) +
+      Number(skillParams.SkillPartyFrame ?? 1) +
+      4;
+    const isSettled = elapsedEnter > settleFrames && frame - focusChangeFrame > settleFrames;
+    const hpSpKey = partyMembers.map((m) => `${m.hp}/${m.sp}`).join(',');
+    const uiKey = `${focusMode}|${selectedPartyIndex}|${selectedSkillIndex}|${selectedTargetIndex}|${hpSpKey}|${getKeyHelpGlyphPlatform()}`;
+    if (isSettled && uiKey === lastSteadyUiKey) {
+      compositor.render(frame);
+      return;
+    }
+    lastSteadyUiKey = isSettled ? uiKey : '';
+    clearKeyHelpHitRegions();
 
     // 3. Party List (9 non-NAVI party members)
     clearSceneMeshes(polyUnderScene, false);

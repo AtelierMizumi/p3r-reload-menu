@@ -176,6 +176,17 @@ export function mountPlaygroundDrawer(onChanged?: () => void): () => void {
     toggleBtn.textContent = collapsed ? 'Show' : 'Hide';
   });
 
+  // Isolate drawer HTML controls from window/canvas pointer, wheel, and contextmenu handlers.
+  for (const evName of ['pointerdown', 'pointerup', 'pointermove', 'wheel'] as const) {
+    container.addEventListener(evName, (e) => {
+      e.stopPropagation();
+    });
+  }
+  container.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+
   const unsub = subscribePlaygroundState(syncUi);
   syncUi();
   document.body.appendChild(container);

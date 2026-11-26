@@ -49,7 +49,7 @@ test.describe('App shell & replay API', () => {
     expect(afterResize.next.frame).toBe(258);
   });
 
-  test('scales backing buffer by DPR 2 in realtime mode and forces DPR 1 in deterministic replay', async ({
+  test('caps backing buffer at native 1920x1080 DPR 1 in both realtime and deterministic replay modes on HiDPI displays', async ({
     browser,
   }) => {
     const ctxRealtime = await browser.newContext({
@@ -69,9 +69,9 @@ test.describe('App shell & replay API', () => {
       };
     });
     expect(realtimeInfo.state.mode).toBe('realtime');
-    expect(realtimeInfo.state.dpr).toBe(2);
-    expect(realtimeInfo.width).toBe(1920 * 2);
-    expect(realtimeInfo.height).toBe(1080 * 2);
+    expect(realtimeInfo.state.dpr).toBe(1);
+    expect(realtimeInfo.width).toBe(1920);
+    expect(realtimeInfo.height).toBe(1080);
     await ctxRealtime.close();
 
     const ctxReplay = await browser.newContext({

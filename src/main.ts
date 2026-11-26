@@ -53,6 +53,9 @@ const bootReady = app.ready.then(async () => {
       await api.seek(replayId, targetFrame);
     }
   }
+  if (mode === 'realtime' && 'serviceWorker' in navigator) {
+    void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  }
 });
 
 api = createReplayApi(app, bootReady);

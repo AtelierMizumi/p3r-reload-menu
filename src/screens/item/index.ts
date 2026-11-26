@@ -15,6 +15,7 @@ import {
   createFullscreenQuadGeometry,
   createImageTexture,
   createMesh2D,
+  guardPooledDispose,
   type Compositor,
   type LayerDef,
 } from '../../render/compositor';
@@ -22,7 +23,14 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
-import { drawKeyHelpBar, drawSpriteWithShadow, getKeyHelpTextureUrls } from '../shared/keyhelp';
+import {
+  clearKeyHelpHitRegions,
+  drawKeyHelpBar,
+  drawSpriteWithShadow,
+  getKeyHelpGlyphPlatform,
+  getKeyHelpTextureUrls,
+  getPlatformButtonSprite,
+} from '../shared/keyhelp';
 import {
   buildInitialItemTabs,
   buildPartyMembers,
@@ -329,13 +337,36 @@ export function createItemScreen(): ItemScreenModule {
   const partyRoleBatch = createSpriteBatch();
   const listSpriteBatch = createSpriteBatch();
   const overlayBatch = createSpriteBatch();
+  const portraitMatCache = new Map<string, THREE.ShaderMaterial>();
+  let lastSteadyUiKey = '';
+  const itemShardEntries = (ITEM_MEAS.hero.shards ?? []).map((shard) => {
+    const sc =
+      shard.tint === 'pink'
+        ? (ITEM_MEAS.colors.shardPink ?? ITEM_MEAS.colors.white)
+        : (ITEM_MEAS.colors.shardOrange ?? ITEM_MEAS.colors.white);
+    const sMat = createBasicMaterial2D({ opacity: sc[3] });
+    setBasicColor(sMat, sc);
+    const sGeom = createPolygonQuadGeometry(shard.points);
+    return {
+      mesh: createMesh2D(sGeom, sMat, 0, 0, 0),
+      releaseGeom: guardPooledDispose(sGeom),
+      releaseMat: guardPooledDispose(sMat),
+    };
+  });
 
   function resolveUiTexture(url: string): THREE.Texture | null {
     return uiTextures.get(url) ?? null;
   }
 
-  function createPortraitMaterial(tex: THREE.Texture | null): THREE.Material {
-    return new THREE.ShaderMaterial({
+  function createPortraitMaterial(tex: THREE.Texture | null, url: string): THREE.Material {
+    const cached = portraitMatCache.get(url);
+    if (cached) {
+      if (cached.uniforms.uMap.value !== tex) {
+        cached.uniforms.uMap.value = tex;
+      }
+      return cached;
+    }
+    const mat = new THREE.ShaderMaterial({
       uniforms: {
         uMap: { value: tex },
       },
@@ -347,6 +378,9 @@ export function createItemScreen(): ItemScreenModule {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
+    guardPooledDispose(mat);
+    portraitMatCache.set(url, mat);
+    return mat;
   }
 
   function ensureUiTextures(): Promise<void> {
@@ -906,7 +940,7 @@ export function createItemScreen(): ItemScreenModule {
       });
     }
 
-    const lbSpr = xsxButtonFrames[t.lbSpriteIndex];
+    const lbSpr = getPlatformButtonSprite(t.lbSpriteIndex) ?? xsxButtonFrames[t.lbSpriteIndex];
     if (lbSpr) {
       drawSprite(overlayBatch, lbSpr, {
         x: t.lbX + tabOffsetX,
@@ -916,7 +950,7 @@ export function createItemScreen(): ItemScreenModule {
         color: LINEAR_WHITE,
       });
     }
-    const rbSpr = xsxButtonFrames[t.rbSpriteIndex];
+    const rbSpr = getPlatformButtonSprite(t.rbSpriteIndex) ?? xsxButtonFrames[t.rbSpriteIndex];
     if (rbSpr) {
       drawSprite(overlayBatch, rbSpr, {
         x: t.rbX + tabOffsetX,
@@ -1275,6 +1309,7 @@ export function createItemScreen(): ItemScreenModule {
       );
     }
 
+    clearKeyHelpHitRegions();
     drawKeyHelpBar(overlayBatch, [
       { button: 'B', label: 'confirm' },
       { button: 'A', label: 'back' },
@@ -1419,14 +1454,6 @@ export function createItemScreen(): ItemScreenModule {
     const tabOffsetX = (1 - tabT) * -inDist;
     const listOffsetX = (1 - listT) * -inDist;
 
-    disposeSceneMeshes(bgPlgScene);
-    topWhiteMesh.position.set(siroOffsetX, 0, 0);
-    bgPlgScene.add(topWhiteMesh);
-    if (itemPlgMesh) {
-      bgPlgScene.add(itemPlgMesh);
-      itemPlgMesh.position.set(ITEM_MEAS.titlePlg.x + (1 - siroT) * inDist, ITEM_MEAS.titlePlg.y, 0);
-    }
-
     if (charaStage) {
       const targetAnim = elapsedEnter < ITEM_MEAS.hero.startAnimFrames ? HERO_ANIM_START : HERO_ANIM_LOOP;
       if (currentHeroAnim !== targetAnim) {
@@ -1444,47 +1471,61 @@ export function createItemScreen(): ItemScreenModule {
       charaBlitMesh.position.set(ITEM_MEAS.hero.offsetX + ox, ITEM_MEAS.hero.offsetY + oy, 0);
     }
 
-    partyBarBatch.clear();
-    partyPortraitBatch.clear();
-    partyRoleBatch.clear();
-    partyRoleBatch.clear();
-    listSpriteBatch.clear();
-    overlayBatch.clear();
-
-    disposeSceneMeshes(partyBarScene);
-    disposeSceneMeshes(partyPortraitScene);
-    disposeSceneMeshes(partyTextScene);
-    disposeSceneMeshes(listCursorScene);
-    disposeSceneMeshes(listSpriteScene);
-    disposeSceneMeshes(listTextScene);
-    disposeSceneMeshes(overlayScene);
-    disposeSceneMeshes(dialogScene);
-
-    const selectedItem = renderItemList(frame, listOffsetX);
-    if (ITEM_MEAS.hero.shards) {
-      for (const shard of ITEM_MEAS.hero.shards) {
-        const sc =
-          shard.tint === 'pink'
-            ? (ITEM_MEAS.colors.shardPink ?? ITEM_MEAS.colors.white)
-            : (ITEM_MEAS.colors.shardOrange ?? ITEM_MEAS.colors.white);
-        const sMat = createBasicMaterial2D({ opacity: sc[3] });
-        setBasicColor(sMat, sc);
-        listCursorScene.add(createMesh2D(createPolygonQuadGeometry(shard.points), sMat, 0, 0, 0));
+    const slideElapsed = Math.max(0, frame - cursorSlideStartFrame);
+    const settleFrames = TEN * 3;
+    const isSettled =
+      siroT >= 1 &&
+      tabT >= 1 &&
+      listT >= 1 &&
+      silT >= 1 &&
+      elapsedEnter > settleFrames &&
+      slideElapsed > settleFrames;
+    const activeQty = getActiveList()[selectedIndex]?.quantity ?? 0;
+    const partyHpSpKey = partyMembers.map((p) => `${p.hp}/${p.sp}`).join(',');
+    const uiKey = `${subState}|${activeTabIndex}|${selectedIndex}|${scrollOffset}|${targetListPos}|${confirmChoice}|${activeQty}|${partyHpSpKey}|${getKeyHelpGlyphPlatform()}`;
+    if (!isSettled || uiKey !== lastSteadyUiKey) {
+      lastSteadyUiKey = isSettled ? uiKey : '';
+      disposeSceneMeshes(bgPlgScene);
+      topWhiteMesh.position.set(siroOffsetX, 0, 0);
+      bgPlgScene.add(topWhiteMesh);
+      if (itemPlgMesh) {
+        bgPlgScene.add(itemPlgMesh);
+        itemPlgMesh.position.set(ITEM_MEAS.titlePlg.x + (1 - siroT) * inDist, ITEM_MEAS.titlePlg.y, 0);
       }
-    }
-    renderPartyPanel(subState, selectedItem);
-    renderTabsHeader(tabOffsetX);
-    renderInfoAndHelp(subState, selectedItem);
 
-    if (subState === 'item.confirmDialog') {
-      renderConfirmDialog(selectedItem);
-    }
+      partyBarBatch.clear();
+      partyPortraitBatch.clear();
+      partyRoleBatch.clear();
+      listSpriteBatch.clear();
+      overlayBatch.clear();
 
-    partyBarScene.add(partyBarBatch.buildMeshes(resolveUiTexture));
-    partyPortraitScene.add(partyPortraitBatch.buildMeshes(resolveUiTexture, createPortraitMaterial));
-    partyTextScene.add(partyRoleBatch.buildMeshes(resolveUiTexture));
-    listSpriteScene.add(listSpriteBatch.buildMeshes(resolveUiTexture));
-    overlayScene.add(overlayBatch.buildMeshes(resolveUiTexture));
+      disposeSceneMeshes(partyBarScene);
+      disposeSceneMeshes(partyPortraitScene);
+      disposeSceneMeshes(partyTextScene);
+      disposeSceneMeshes(listCursorScene);
+      disposeSceneMeshes(listSpriteScene);
+      disposeSceneMeshes(listTextScene);
+      disposeSceneMeshes(overlayScene);
+      disposeSceneMeshes(dialogScene);
+
+      const selectedItem = renderItemList(frame, listOffsetX);
+      for (const entry of itemShardEntries) {
+        listCursorScene.add(entry.mesh);
+      }
+      renderPartyPanel(subState, selectedItem);
+      renderTabsHeader(tabOffsetX);
+      renderInfoAndHelp(subState, selectedItem);
+
+      if (subState === 'item.confirmDialog') {
+        renderConfirmDialog(selectedItem);
+      }
+
+      partyBarScene.add(partyBarBatch.buildMeshes(resolveUiTexture));
+      partyPortraitScene.add(partyPortraitBatch.buildMeshes(resolveUiTexture, createPortraitMaterial));
+      partyTextScene.add(partyRoleBatch.buildMeshes(resolveUiTexture));
+      listSpriteScene.add(listSpriteBatch.buildMeshes(resolveUiTexture));
+      overlayScene.add(overlayBatch.buildMeshes(resolveUiTexture));
+    }
 
     // Keep unused tabSwitchFrame referenced for deterministic timing inspection
     void tabSwitchFrame;

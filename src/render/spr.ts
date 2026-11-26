@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { SpriteFrame } from '../generated/sprites';
 import { unpackRgbaU32, type RgbaTuple } from './color';
+import { guardPooledDispose } from './compositor';
 
 export { unpackRgbaU32 } from './color';
 
@@ -27,11 +28,25 @@ export interface SpriteDrawRecord {
 }
 
 interface TextureBucket {
-  positions: number[];
-  uvs: number[];
-  colors: number[];
-  indices: number[];
+  vertexCount: number;
+  indexCount: number;
+  vertexCapacity: number;
+  indexCapacity: number;
+  posArr: Float32Array;
+  uvArr: Float32Array;
+  colArr: Float32Array;
+  idxArr: Uint32Array;
+  posAttr: THREE.BufferAttribute | null;
+  uvAttr: THREE.BufferAttribute | null;
+  colAttr: THREE.BufferAttribute | null;
+  idxAttr: THREE.BufferAttribute | null;
   geometry: THREE.BufferGeometry | null;
+  releaseGeometry: (() => void) | null;
+  defaultMaterial: THREE.MeshBasicMaterial | null;
+  releaseMaterial: (() => void) | null;
+  mesh: THREE.Mesh | null;
+  active: boolean;
+  dirty: boolean;
 }
 
 export interface SpriteBatch {
@@ -43,11 +58,19 @@ export interface SpriteBatch {
     materialFactory?: (tex: THREE.Texture | null, url: string) => THREE.Material,
   ): THREE.Group;
   clear(): void;
+  dispose?(): void;
 }
 
 const VERTEX_STRIDE = 3;
 const UV_STRIDE = 2;
 const COLOR_STRIDE = 4;
+const CORNERS_PER_QUAD = 4;
+const INDICES_PER_QUAD = 4 + 2;
+const HALF = 1 / 2;
+
+const tmpVec = new THREE.Vector3();
+const tmpRot = new THREE.Matrix4();
+const tmpScale = new THREE.Matrix4();
 
 /** Compute a 2D affine matrix (translation * Z-rotation * scale) in screen-space coordinates. */
 export function computeTransformMatrix2D(xf: Transform2D): THREE.Matrix4 {
@@ -57,9 +80,9 @@ export function computeTransformMatrix2D(xf: Transform2D): THREE.Matrix4 {
   const z = xf.z ?? 0;
 
   const mat = new THREE.Matrix4();
-  const rot = new THREE.Matrix4().makeRotationZ(rad);
-  const scale = new THREE.Matrix4().makeScale(sx, sy, 1);
-  mat.makeTranslation(xf.x, xf.y, z).multiply(rot).multiply(scale);
+  tmpRot.makeRotationZ(rad);
+  tmpScale.makeScale(sx, sy, 1);
+  mat.makeTranslation(xf.x, xf.y, z).multiply(tmpRot).multiply(tmpScale);
   return mat;
 }
 
@@ -85,6 +108,33 @@ function bilerpRgba(
   ];
 }
 
+function ensureStagingCapacity(bucket: TextureBucket, addVertices: number, addIndices: number): void {
+  const reqVerts = bucket.vertexCount + addVertices;
+  const reqIndices = bucket.indexCount + addIndices;
+
+  if (reqVerts > bucket.posArr.length / VERTEX_STRIDE) {
+    const nextCap = Math.max(reqVerts, (bucket.posArr.length / VERTEX_STRIDE) * 2);
+    const nextPos = new Float32Array(nextCap * VERTEX_STRIDE);
+    nextPos.set(bucket.posArr.subarray(0, bucket.vertexCount * VERTEX_STRIDE));
+    bucket.posArr = nextPos;
+
+    const nextUv = new Float32Array(nextCap * UV_STRIDE);
+    nextUv.set(bucket.uvArr.subarray(0, bucket.vertexCount * UV_STRIDE));
+    bucket.uvArr = nextUv;
+
+    const nextCol = new Float32Array(nextCap * COLOR_STRIDE);
+    nextCol.set(bucket.colArr.subarray(0, bucket.vertexCount * COLOR_STRIDE));
+    bucket.colArr = nextCol;
+  }
+
+  if (reqIndices > bucket.idxArr.length) {
+    const nextIdxCap = Math.max(reqIndices, bucket.idxArr.length * 2);
+    const nextIdx = new Uint32Array(nextIdxCap);
+    nextIdx.set(bucket.idxArr.subarray(0, bucket.indexCount));
+    bucket.idxArr = nextIdx;
+  }
+}
+
 function pushQuad(
   bucket: TextureBucket,
   x0: number,
@@ -101,7 +151,9 @@ function pushQuad(
   cBR: RgbaTuple,
   mat: THREE.Matrix4,
 ): void {
-  const baseIndex = bucket.positions.length / VERTEX_STRIDE;
+  ensureStagingCapacity(bucket, CORNERS_PER_QUAD, INDICES_PER_QUAD);
+
+  const baseIndex = bucket.vertexCount;
   const corners: Array<[number, number, number, number, RgbaTuple]> = [
     [x0, y0, u0, v0, cTL],
     [x1, y0, u1, v0, cTR],
@@ -109,25 +161,85 @@ function pushQuad(
     [x1, y1, u1, v1, cBR],
   ];
 
-  const vec = new THREE.Vector3();
-  for (const [lx, ly, u, v, col] of corners) {
-    vec.set(lx, ly, 0).applyMatrix4(mat);
-    bucket.positions.push(vec.x, vec.y, vec.z);
-    bucket.uvs.push(u, v);
-    bucket.colors.push(col[0], col[1], col[2], col[3]);
+  for (let i = 0; i < CORNERS_PER_QUAD; i += 1) {
+    const [lx, ly, u, v, col] = corners[i];
+    tmpVec.set(lx, ly, 0).applyMatrix4(mat);
+    const vIdx = baseIndex + i;
+    const pBase = vIdx * VERTEX_STRIDE;
+    bucket.posArr[pBase] = tmpVec.x;
+    bucket.posArr[pBase + 1] = tmpVec.y;
+    bucket.posArr[pBase + 2] = tmpVec.z;
+
+    const uBase = vIdx * UV_STRIDE;
+    bucket.uvArr[uBase] = u;
+    bucket.uvArr[uBase + 1] = v;
+
+    const cBase = vIdx * COLOR_STRIDE;
+    bucket.colArr[cBase] = col[0];
+    bucket.colArr[cBase + 1] = col[1];
+    bucket.colArr[cBase + 2] = col[2];
+    bucket.colArr[cBase + 3] = col[3];
   }
 
-  bucket.indices.push(
-    baseIndex,
-    baseIndex + 1,
-    baseIndex + 2,
-    baseIndex + 2,
-    baseIndex + 1,
-    baseIndex + 3,
-  );
+  const iBase = bucket.indexCount;
+  bucket.idxArr[iBase] = baseIndex;
+  bucket.idxArr[iBase + 1] = baseIndex + 1;
+  bucket.idxArr[iBase + 2] = baseIndex + 2;
+  bucket.idxArr[iBase + 3] = baseIndex + 2;
+  bucket.idxArr[iBase + 4] = baseIndex + 1;
+  bucket.idxArr[iBase + 4 + 1] = baseIndex + 3;
+
+  bucket.vertexCount += CORNERS_PER_QUAD;
+  bucket.indexCount += INDICES_PER_QUAD;
+  bucket.active = true;
+  bucket.dirty = true;
 }
 
-/** Create an empty 2D sprite batch that groups quads by texture URL. */
+function updateActiveBounds(bucket: TextureBucket, geom: THREE.BufferGeometry): void {
+  const count = bucket.vertexCount;
+  if (!geom.boundingBox) {
+    geom.boundingBox = new THREE.Box3();
+  }
+  if (!geom.boundingSphere) {
+    geom.boundingSphere = new THREE.Sphere();
+  }
+  if (count <= 0) {
+    geom.boundingBox.makeEmpty();
+    geom.boundingSphere.center.set(0, 0, 0);
+    geom.boundingSphere.radius = 0;
+    return;
+  }
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let minZ = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  let maxZ = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < count; i += 1) {
+    const p = i * VERTEX_STRIDE;
+    const x = bucket.posArr[p];
+    const y = bucket.posArr[p + 1];
+    const z = bucket.posArr[p + 2];
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (z < minZ) minZ = z;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+    if (z > maxZ) maxZ = z;
+  }
+  geom.boundingBox.min.set(minX, minY, minZ);
+  geom.boundingBox.max.set(maxX, maxY, maxZ);
+  const cx = (minX + maxX) * HALF;
+  const cy = (minY + maxY) * HALF;
+  const cz = (minZ + maxZ) * HALF;
+  geom.boundingSphere.center.set(cx, cy, cz);
+  const dx = maxX - cx;
+  const dy = maxY - cy;
+  const dz = maxZ - cz;
+  geom.boundingSphere.radius = Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+/** Create an empty 2D sprite batch that groups quads by texture URL and reuses dynamic GPU VBOs. */
 export function createSpriteBatch(): SpriteBatch {
   const draws: SpriteDrawRecord[] = [];
   const buckets = new Map<string, TextureBucket>();
@@ -135,36 +247,119 @@ export function createSpriteBatch(): SpriteBatch {
   function getOrCreateBucket(texture: string): TextureBucket {
     let bucket = buckets.get(texture);
     if (!bucket) {
-      bucket = { positions: [], uvs: [], colors: [], indices: [], geometry: null };
+      bucket = {
+        vertexCount: 0,
+        indexCount: 0,
+        vertexCapacity: 0,
+        indexCapacity: 0,
+        posArr: new Float32Array(0),
+        uvArr: new Float32Array(0),
+        colArr: new Float32Array(0),
+        idxArr: new Uint32Array(0),
+        posAttr: null,
+        uvAttr: null,
+        colAttr: null,
+        idxAttr: null,
+        geometry: null,
+        releaseGeometry: null,
+        defaultMaterial: null,
+        releaseMaterial: null,
+        mesh: null,
+        active: false,
+        dirty: false,
+      };
       buckets.set(texture, bucket);
     }
-    bucket.geometry = null;
     return bucket;
+  }
+
+  function syncBucketGeometry(bucket: TextureBucket): THREE.BufferGeometry {
+    const needRealloc =
+      !bucket.geometry ||
+      bucket.vertexCount > bucket.vertexCapacity ||
+      bucket.indexCount > bucket.indexCapacity;
+
+    if (needRealloc) {
+      bucket.releaseGeometry?.();
+      const vCap = Math.max(bucket.vertexCount, bucket.vertexCapacity * 2);
+      const iCap = Math.max(bucket.indexCount, bucket.indexCapacity * 2);
+      bucket.vertexCapacity = vCap;
+      bucket.indexCapacity = iCap;
+
+      const gpuPos = new Float32Array(vCap * VERTEX_STRIDE);
+      gpuPos.set(bucket.posArr.subarray(0, bucket.vertexCount * VERTEX_STRIDE));
+      const gpuUv = new Float32Array(vCap * UV_STRIDE);
+      gpuUv.set(bucket.uvArr.subarray(0, bucket.vertexCount * UV_STRIDE));
+      const gpuCol = new Float32Array(vCap * COLOR_STRIDE);
+      gpuCol.set(bucket.colArr.subarray(0, bucket.vertexCount * COLOR_STRIDE));
+      const gpuIdx = new Uint32Array(iCap);
+      gpuIdx.set(bucket.idxArr.subarray(0, bucket.indexCount));
+
+      bucket.posAttr = new THREE.BufferAttribute(gpuPos, VERTEX_STRIDE);
+      bucket.posAttr.setUsage(THREE.DynamicDrawUsage);
+      bucket.uvAttr = new THREE.BufferAttribute(gpuUv, UV_STRIDE);
+      bucket.uvAttr.setUsage(THREE.DynamicDrawUsage);
+      bucket.colAttr = new THREE.BufferAttribute(gpuCol, COLOR_STRIDE);
+      bucket.colAttr.setUsage(THREE.DynamicDrawUsage);
+      bucket.idxAttr = new THREE.BufferAttribute(gpuIdx, 1);
+      bucket.idxAttr.setUsage(THREE.DynamicDrawUsage);
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', bucket.posAttr);
+      geom.setAttribute('uv', bucket.uvAttr);
+      geom.setAttribute('color', bucket.colAttr);
+      geom.setIndex(bucket.idxAttr);
+      geom.setDrawRange(0, bucket.indexCount);
+      updateActiveBounds(bucket, geom);
+      bucket.releaseGeometry = guardPooledDispose(geom);
+      bucket.geometry = geom;
+      if (bucket.mesh) {
+        bucket.mesh.geometry = geom;
+      }
+      bucket.dirty = false;
+      return geom;
+    }
+
+    const geom = bucket.geometry!;
+    if (bucket.dirty && bucket.posAttr && bucket.uvAttr && bucket.colAttr && bucket.idxAttr) {
+      const gpuPos = bucket.posAttr.array as Float32Array;
+      const gpuUv = bucket.uvAttr.array as Float32Array;
+      const gpuCol = bucket.colAttr.array as Float32Array;
+      const gpuIdx = bucket.idxAttr.array as Uint32Array;
+
+      gpuPos.set(bucket.posArr.subarray(0, bucket.vertexCount * VERTEX_STRIDE));
+      gpuUv.set(bucket.uvArr.subarray(0, bucket.vertexCount * UV_STRIDE));
+      gpuCol.set(bucket.colArr.subarray(0, bucket.vertexCount * COLOR_STRIDE));
+      gpuIdx.set(bucket.idxArr.subarray(0, bucket.indexCount));
+
+      // Zero trailing unused vertices so computeBoundingBox() never reads stale upper slots
+      if (bucket.vertexCount < bucket.vertexCapacity && bucket.vertexCount > 0) {
+        const lastX = bucket.posArr[(bucket.vertexCount - 1) * VERTEX_STRIDE];
+        const lastY = bucket.posArr[(bucket.vertexCount - 1) * VERTEX_STRIDE + 1];
+        const lastZ = bucket.posArr[(bucket.vertexCount - 1) * VERTEX_STRIDE + 2];
+        for (let v = bucket.vertexCount; v < bucket.vertexCapacity; v += 1) {
+          const p = v * VERTEX_STRIDE;
+          gpuPos[p] = lastX;
+          gpuPos[p + 1] = lastY;
+          gpuPos[p + 2] = lastZ;
+        }
+      }
+
+      bucket.posAttr.needsUpdate = true;
+      bucket.uvAttr.needsUpdate = true;
+      bucket.colAttr.needsUpdate = true;
+      bucket.idxAttr.needsUpdate = true;
+      geom.setDrawRange(0, bucket.indexCount);
+      updateActiveBounds(bucket, geom);
+      bucket.dirty = false;
+    }
+    return geom;
   }
 
   function getGeometry(texture: string): THREE.BufferGeometry | undefined {
     const bucket = buckets.get(texture);
-    if (!bucket) return undefined;
-    if (!bucket.geometry) {
-      const geom = new THREE.BufferGeometry();
-      geom.setAttribute(
-        'position',
-        new THREE.Float32BufferAttribute(new Float32Array(bucket.positions), VERTEX_STRIDE),
-      );
-      geom.setAttribute(
-        'uv',
-        new THREE.Float32BufferAttribute(new Float32Array(bucket.uvs), UV_STRIDE),
-      );
-      geom.setAttribute(
-        'color',
-        new THREE.Float32BufferAttribute(new Float32Array(bucket.colors), COLOR_STRIDE),
-      );
-      geom.setIndex(new THREE.Uint32BufferAttribute(new Uint32Array(bucket.indices), 1));
-      geom.computeBoundingBox();
-      geom.computeBoundingSphere();
-      bucket.geometry = geom;
-    }
-    return bucket.geometry;
+    if (!bucket || !bucket.active || bucket.indexCount === 0) return undefined;
+    return syncBucketGeometry(bucket);
   }
 
   function buildMeshes(
@@ -172,16 +367,20 @@ export function createSpriteBatch(): SpriteBatch {
     materialFactory?: (tex: THREE.Texture | null, url: string) => THREE.Material,
   ): THREE.Group {
     const group = new THREE.Group();
-    for (const url of buckets.keys()) {
-      const geom = getGeometry(url);
-      if (!geom) continue;
+    for (const [url, bucket] of buckets.entries()) {
+      if (!bucket.active || bucket.indexCount === 0) continue;
+      const geom = syncBucketGeometry(bucket);
       const tex = resolveTexture(url);
       if (tex) {
         tex.flipY = false;
       }
-      const mat = materialFactory
-        ? materialFactory(tex, url)
-        : new THREE.MeshBasicMaterial({
+
+      let mat: THREE.Material;
+      if (materialFactory) {
+        mat = materialFactory(tex, url);
+      } else {
+        if (!bucket.defaultMaterial) {
+          bucket.defaultMaterial = new THREE.MeshBasicMaterial({
             map: tex,
             vertexColors: true,
             transparent: true,
@@ -189,9 +388,26 @@ export function createSpriteBatch(): SpriteBatch {
             depthWrite: false,
             side: THREE.DoubleSide,
           });
-      const mesh = new THREE.Mesh(geom, mat);
-      mesh.name = url;
-      group.add(mesh);
+          bucket.releaseMaterial = guardPooledDispose(bucket.defaultMaterial);
+        } else if (bucket.defaultMaterial.map !== tex) {
+          const prevWasNull = bucket.defaultMaterial.map === null;
+          bucket.defaultMaterial.map = tex;
+          if (prevWasNull !== (tex === null)) {
+            bucket.defaultMaterial.needsUpdate = true;
+          }
+        }
+        mat = bucket.defaultMaterial;
+      }
+
+      if (!bucket.mesh) {
+        bucket.mesh = new THREE.Mesh(geom, mat);
+        bucket.mesh.name = url;
+        bucket.mesh.frustumCulled = false;
+      } else {
+        bucket.mesh.geometry = geom;
+        bucket.mesh.material = mat;
+      }
+      group.add(bucket.mesh);
     }
     return group;
   }
@@ -199,7 +415,18 @@ export function createSpriteBatch(): SpriteBatch {
   function clear(): void {
     draws.length = 0;
     for (const bucket of buckets.values()) {
-      bucket.geometry?.dispose();
+      bucket.vertexCount = 0;
+      bucket.indexCount = 0;
+      bucket.active = false;
+      bucket.dirty = true;
+    }
+  }
+
+  function dispose(): void {
+    draws.length = 0;
+    for (const bucket of buckets.values()) {
+      bucket.releaseGeometry?.();
+      bucket.releaseMaterial?.();
     }
     buckets.clear();
   }
@@ -207,12 +434,12 @@ export function createSpriteBatch(): SpriteBatch {
   const batch: SpriteBatch = {
     draws,
     getGeometry,
-    getTextures: () => [...buckets.keys()],
+    getTextures: () => [...buckets.entries()].filter(([, b]) => b.active).map(([k]) => k),
     buildMeshes,
     clear,
+    dispose,
   };
 
-  // Expose internal bucket helper via Symbol-free non-enumerable or WeakMap
   BATCH_BUCKETS.set(batch, getOrCreateBucket);
   return batch;
 }

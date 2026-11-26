@@ -184,4 +184,76 @@ describe('pointer layer (BUG-INPUT-01)', () => {
     source.dispose();
     clock.dispose();
   });
+
+  it('applies Desktop PC bindings in realtime mode (Space confirm, Q/E tabs, R option, Z/C subtabs, V bgToggle) without Space=cancel trap', () => {
+    const target = new SyntheticEventTarget();
+    const clock = createClock('realtime', meta.fps);
+    const source = createInput(generatedInput.bindings, generatedInput.repeat, clock, {
+      target: target as unknown as Window,
+      getGamepads: () => [],
+    });
+    const emitted: string[] = [];
+    source.on((a) => emitted.push(a));
+
+    const pairs: Array<[string, string, string]> = [
+      [' ', 'Space', 'confirm'],
+      ['Enter', 'Enter', 'confirm'],
+      ['Escape', 'Escape', 'cancel'],
+      ['Backspace', 'Backspace', 'cancel'],
+      ['q', 'KeyQ', 'prevTab'],
+      ['e', 'KeyE', 'nextTab'],
+      ['f', 'KeyF', 'detail'],
+      ['r', 'KeyR', 'option'],
+      ['z', 'KeyZ', 'prevSubTab'],
+      ['c', 'KeyC', 'nextSubTab'],
+      ['v', 'KeyV', 'bgToggle'],
+    ];
+    for (const [k, code, expected] of pairs) {
+      emitted.length = 0;
+      target.dispatch('keydown', key(k, code));
+      target.dispatch('keyup', key(k, code));
+      expect(emitted, `${k} (${code})`).toEqual([expected]);
+    }
+    source.dispose();
+    clock.dispose();
+  });
+
+  it('enforces >= 4px pointer movement deadzone and canvasElement isolation', () => {
+    const target = new SyntheticEventTarget();
+    const clock = createClock('realtime', meta.fps);
+    const fakeCanvas = { id: 'p3r-canvas' } as unknown as EventTarget;
+    const fakeDrawer = { id: 'p3r-playground-drawer' } as unknown as EventTarget;
+    const source = createInput(generatedInput.bindings, generatedInput.repeat, clock, {
+      target: target as unknown as Window,
+      canvasElement: fakeCanvas,
+      pointerDeadzonePx: 4,
+      getGamepads: () => [],
+    });
+    const actions: string[] = [];
+    const points: Array<{ type: string; x: number; y: number }> = [];
+    source.on((a) => actions.push(a));
+    source.onPointer((p) => points.push(p));
+
+    // Events targeting #p3r-playground-drawer are ignored completely
+    target.dispatch('pointerdown', { target: fakeDrawer, clientX: 100, clientY: 100, button: 0 });
+    target.dispatch('contextmenu', { target: fakeDrawer, preventDefault: () => undefined });
+    target.dispatch('wheel', { target: fakeDrawer, deltaY: 100, preventDefault: () => undefined });
+    expect(actions).toEqual([]);
+    expect(points).toEqual([]);
+    expect(source.getActiveDevice()).toBe('gamepad');
+
+    // Sub-4px jitter on canvas does not steal device or emit move
+    target.dispatch('pointermove', { target: fakeCanvas, clientX: 200, clientY: 200, movementX: 1, movementY: 0 });
+    target.dispatch('pointermove', { target: fakeCanvas, clientX: 202, clientY: 201, movementX: 2, movementY: 1 });
+    expect(points).toEqual([]);
+    expect(source.getActiveDevice()).toBe('gamepad');
+
+    // >= 4px movement switches device to kbm and emits move
+    target.dispatch('pointermove', { target: fakeCanvas, clientX: 206, clientY: 200, movementX: 4, movementY: -1 });
+    expect(points).toEqual([{ type: 'move', x: 206, y: 200 }]);
+    expect(source.getActiveDevice()).toBe('kbm');
+
+    source.dispose();
+    clock.dispose();
+  });
 });

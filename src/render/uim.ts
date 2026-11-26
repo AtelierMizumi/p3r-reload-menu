@@ -65,6 +65,102 @@ function buildStaticAttributes(def: UimDef, geom: THREE.BufferGeometry): void {
   geom.setIndex(new THREE.Uint16BufferAttribute(new Uint16Array(def.indices), 1));
 }
 
+export interface PooledUimGeometry {
+  readonly geometry: THREE.BufferGeometry;
+  setDefAndFrame(defIndex: number, frame: number): void;
+}
+
+/**
+ * Allocate a single persistent DynamicDrawUsage BufferGeometry sized for the maximum vertex/index
+ * count across `defs` so switching between UIM sequence frames updates existing VBOs via
+ * `gl.bufferSubData` with zero `gl.createBuffer` or `gl.deleteBuffer` churn.
+ */
+export function createPooledUimGeometry(
+  defs: readonly UimDef[],
+  colorRgba: readonly [number, number, number, number] = [1, 1, 1, 1],
+): PooledUimGeometry {
+  let maxVerts = 1;
+  let maxIndices = 3;
+  let hasUv = false;
+  for (const d of defs) {
+    if (d.vertexNum > maxVerts) maxVerts = d.vertexNum;
+    if (d.indices.length > maxIndices) maxIndices = d.indices.length;
+    if (d.hasUv) hasUv = true;
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  const posArr = new Float32Array(maxVerts * POSITION_STRIDE);
+  const posAttr = new THREE.Float32BufferAttribute(posArr, POSITION_STRIDE);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('position', posAttr);
+
+  let uvArr: Float32Array | null = null;
+  let uvAttr: THREE.Float32BufferAttribute | null = null;
+  if (hasUv) {
+    uvArr = new Float32Array(maxVerts * UV_STRIDE);
+    uvAttr = new THREE.Float32BufferAttribute(uvArr, UV_STRIDE);
+    uvAttr.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('uv', uvAttr);
+  }
+
+  const colArr = new Float32Array(maxVerts * COLOR_STRIDE);
+  for (let v = 0; v < maxVerts; v++) {
+    const base = v * COLOR_STRIDE;
+    colArr[base] = colorRgba[0];
+    colArr[base + 1] = colorRgba[1];
+    colArr[base + 2] = colorRgba[2];
+    colArr[base + 3] = colorRgba[3];
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colArr, COLOR_STRIDE));
+
+  const idxArr = new Uint16Array(maxIndices);
+  const idxAttr = new THREE.Uint16BufferAttribute(idxArr, 1);
+  idxAttr.setUsage(THREE.DynamicDrawUsage);
+  geometry.setIndex(idxAttr);
+  geometry.setDrawRange(0, 0);
+
+  let lastDefIdx = -1;
+  let lastFrame = -1;
+
+  function setDefAndFrame(defIndex: number, frame: number): void {
+    const def = defs[defIndex];
+    if (!def) {
+      geometry.setDrawRange(0, 0);
+      return;
+    }
+    if (defIndex === lastDefIdx && frame === lastFrame) {
+      return;
+    }
+    if (defIndex !== lastDefIdx) {
+      idxArr.fill(0);
+      idxArr.set(def.indices, 0);
+      idxAttr.needsUpdate = true;
+      geometry.setDrawRange(0, def.indices.length);
+
+      if (uvArr && uvAttr) {
+        uvArr.fill(0);
+        if (def.hasUv) {
+          for (let v = 0; v < def.vertexNum; v++) {
+            uvArr[v * UV_STRIDE] = def.geomVertices[v * GEOM_UV_STRIDE + 2];
+            uvArr[v * UV_STRIDE + 1] = def.geomVertices[v * GEOM_UV_STRIDE + 3];
+          }
+        }
+        uvAttr.needsUpdate = true;
+      }
+      lastDefIdx = defIndex;
+    }
+    evaluateFramePositions(def, frame, posArr);
+    posAttr.needsUpdate = true;
+    lastFrame = frame;
+  }
+
+  if (defs.length > 0) {
+    setDefAndFrame(0, 0);
+  }
+
+  return { geometry, setDefAndFrame };
+}
+
 /** Create a UIM animated mesh player that evaluates vertex deformations per frame. */
 export function createUimPlayer(def: UimDef): UimPlayer {
   function geometryAt(frame: number): THREE.BufferGeometry {

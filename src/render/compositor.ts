@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { meta } from '../generated';
+import type { RgbaTuple } from './color';
 
 export type BlendMode =
   | 'normal'
@@ -53,6 +54,334 @@ export interface Compositor {
   getLayerOrder(): string[];
   getTarget(name: string): THREE.WebGLRenderTarget | undefined;
   dispose(): void;
+}
+
+const POSITION_STRIDE = 3;
+const UV_STRIDE = 2;
+const COLOR_STRIDE = 4;
+
+/**
+ * Guard a pooled Three.js resource so transient scene cleanup helpers calling
+ * `.dispose()` do not destroy GPU VBOs or shader programs mid-session.
+ * Returns the original `dispose` callback for final teardown.
+ */
+export function guardPooledDispose<T extends { dispose(): void }>(resource: T): () => void {
+  const realDispose = resource.dispose.bind(resource);
+  resource.dispose = () => {
+    // No-op while pooled; released via returned callback in owner dispose().
+  };
+  return realDispose;
+}
+
+export interface FramePolyPool {
+  beginFrame(): void;
+  acquirePolygon(
+    points: readonly number[],
+    matOrLinearColor: THREE.Material | RgbaTuple,
+    x?: number,
+    y?: number,
+    z?: number,
+    uvCoords?: readonly number[],
+  ): THREE.Mesh;
+  acquireTexturedQuad(
+    width: number,
+    height: number,
+    texture: THREE.Texture,
+    opacity?: number,
+    x?: number,
+    y?: number,
+    offsetX?: number,
+    offsetY?: number,
+    angleRad?: number,
+    tintLinear?: RgbaTuple,
+  ): THREE.Mesh;
+  dispose(): void;
+}
+
+interface PolySlot {
+  vertexCap: number;
+  indexCap: number;
+  posArr: Float32Array;
+  uvArr: Float32Array;
+  colArr: Float32Array;
+  idxArr: Uint16Array;
+  posAttr: THREE.BufferAttribute;
+  uvAttr: THREE.BufferAttribute;
+  colAttr: THREE.BufferAttribute;
+  idxAttr: THREE.BufferAttribute;
+  geom: THREE.BufferGeometry;
+  solidMat: THREE.MeshBasicMaterial;
+  texMat: THREE.MeshBasicMaterial;
+  mesh: THREE.Mesh;
+  releaseGeom: () => void;
+  releaseSolidMat: () => void;
+  releaseTexMat: () => void;
+}
+
+function createPolySlot(initialVerts: number, initialIndices: number): PolySlot {
+  const vertexCap = Math.max(4, initialVerts);
+  const indexCap = Math.max(3, initialIndices);
+  const posArr = new Float32Array(vertexCap * POSITION_STRIDE);
+  const uvArr = new Float32Array(vertexCap * UV_STRIDE);
+  const colArr = new Float32Array(vertexCap * COLOR_STRIDE);
+  const idxArr = new Uint16Array(indexCap);
+
+  const posAttr = new THREE.BufferAttribute(posArr, POSITION_STRIDE);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  const uvAttr = new THREE.BufferAttribute(uvArr, UV_STRIDE);
+  uvAttr.setUsage(THREE.DynamicDrawUsage);
+  const colAttr = new THREE.BufferAttribute(colArr, COLOR_STRIDE);
+  colAttr.setUsage(THREE.DynamicDrawUsage);
+  const idxAttr = new THREE.BufferAttribute(idxArr, 1);
+  idxAttr.setUsage(THREE.DynamicDrawUsage);
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', posAttr);
+  geom.setAttribute('uv', uvAttr);
+  geom.setAttribute('color', colAttr);
+  geom.setIndex(idxAttr);
+
+  const solidMat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const texMat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const releaseGeom = guardPooledDispose(geom);
+  const releaseSolidMat = guardPooledDispose(solidMat);
+  const releaseTexMat = guardPooledDispose(texMat);
+  const mesh = new THREE.Mesh(geom, solidMat);
+  mesh.frustumCulled = false;
+
+  return {
+    vertexCap,
+    indexCap,
+    posArr,
+    uvArr,
+    colArr,
+    idxArr,
+    posAttr,
+    uvAttr,
+    colAttr,
+    idxAttr,
+    geom,
+    solidMat,
+    texMat,
+    mesh,
+    releaseGeom,
+    releaseSolidMat,
+    releaseTexMat,
+  };
+}
+
+function ensurePolySlotCapacity(slot: PolySlot, neededVerts: number, neededIndices: number): void {
+  if (neededVerts > slot.vertexCap || neededIndices > slot.indexCap) {
+    slot.releaseGeom();
+    const nextVerts = Math.max(neededVerts, slot.vertexCap * 2);
+    const nextIdx = Math.max(neededIndices, slot.indexCap * 2);
+    slot.vertexCap = nextVerts;
+    slot.indexCap = nextIdx;
+    slot.posArr = new Float32Array(nextVerts * POSITION_STRIDE);
+    slot.uvArr = new Float32Array(nextVerts * UV_STRIDE);
+    slot.colArr = new Float32Array(nextVerts * COLOR_STRIDE);
+    slot.idxArr = new Uint16Array(nextIdx);
+    slot.posAttr = new THREE.BufferAttribute(slot.posArr, POSITION_STRIDE);
+    slot.posAttr.setUsage(THREE.DynamicDrawUsage);
+    slot.uvAttr = new THREE.BufferAttribute(slot.uvArr, UV_STRIDE);
+    slot.uvAttr.setUsage(THREE.DynamicDrawUsage);
+    slot.colAttr = new THREE.BufferAttribute(slot.colArr, COLOR_STRIDE);
+    slot.colAttr.setUsage(THREE.DynamicDrawUsage);
+    slot.idxAttr = new THREE.BufferAttribute(slot.idxArr, 1);
+    slot.idxAttr.setUsage(THREE.DynamicDrawUsage);
+    slot.geom = new THREE.BufferGeometry();
+    slot.geom.setAttribute('position', slot.posAttr);
+    slot.geom.setAttribute('uv', slot.uvAttr);
+    slot.geom.setAttribute('color', slot.colAttr);
+    slot.geom.setIndex(slot.idxAttr);
+    slot.releaseGeom = guardPooledDispose(slot.geom);
+    slot.mesh.geometry = slot.geom;
+  }
+}
+
+/** Create a per-screen reusable 2D polygon and textured quad mesh pool (`0` per-frame VBO alloc/delete). */
+export function createFramePolyPool(): FramePolyPool {
+  const slots: PolySlot[] = [];
+  let cursor = 0;
+
+  function nextSlot(verts: number, indices: number): PolySlot {
+    let slot = slots[cursor];
+    if (!slot) {
+      slot = createPolySlot(verts, indices);
+      slots.push(slot);
+    } else {
+      ensurePolySlotCapacity(slot, verts, indices);
+    }
+    cursor += 1;
+    return slot;
+  }
+
+  function beginFrame(): void {
+    cursor = 0;
+  }
+
+  function acquirePolygon(
+    points: readonly number[],
+    matOrLinearColor: THREE.Material | RgbaTuple,
+    x = 0,
+    y = 0,
+    z = 0,
+    uvCoords?: readonly number[],
+  ): THREE.Mesh {
+    const vertCount = Math.floor(points.length / 2);
+    const triCount = Math.max(0, vertCount - 2);
+    const indexCount = triCount * POSITION_STRIDE;
+    const slot = nextSlot(vertCount, indexCount);
+
+    const isMat = matOrLinearColor instanceof THREE.Material;
+    const col: RgbaTuple = isMat ? [1, 1, 1, 1] : matOrLinearColor;
+
+    for (let i = 0; i < vertCount; i += 1) {
+      const pBase = i * POSITION_STRIDE;
+      slot.posArr[pBase] = points[i * 2] ?? 0;
+      slot.posArr[pBase + 1] = points[i * 2 + 1] ?? 0;
+      slot.posArr[pBase + 2] = 0;
+
+      const uBase = i * UV_STRIDE;
+      slot.uvArr[uBase] = uvCoords ? (uvCoords[uBase] ?? 0) : 0;
+      slot.uvArr[uBase + 1] = uvCoords ? (uvCoords[uBase + 1] ?? 0) : 0;
+
+      const cBase = i * COLOR_STRIDE;
+      slot.colArr[cBase] = col[0];
+      slot.colArr[cBase + 1] = col[1];
+      slot.colArr[cBase + 2] = col[2];
+      slot.colArr[cBase + 3] = col[3];
+    }
+
+    let wIdx = 0;
+    for (let i = 1; i + 1 < vertCount; i += 1) {
+      slot.idxArr[wIdx] = 0;
+      slot.idxArr[wIdx + 1] = i;
+      slot.idxArr[wIdx + 2] = i + 1;
+      wIdx += POSITION_STRIDE;
+    }
+
+    slot.posAttr.needsUpdate = true;
+    slot.uvAttr.needsUpdate = true;
+    slot.colAttr.needsUpdate = true;
+    slot.idxAttr.needsUpdate = true;
+    slot.geom.setDrawRange(0, indexCount);
+
+    slot.mesh.material = isMat ? matOrLinearColor : slot.solidMat;
+    slot.mesh.position.set(x, y, z);
+    slot.mesh.rotation.set(0, 0, 0);
+    slot.mesh.scale.set(1, 1, 1);
+    slot.mesh.visible = indexCount > 0;
+    return slot.mesh;
+  }
+
+  function acquireTexturedQuad(
+    width: number,
+    height: number,
+    texture: THREE.Texture,
+    opacity = 1,
+    x = 0,
+    y = 0,
+    offsetX = 0,
+    offsetY = 0,
+    angleRad = 0,
+    tintLinear: RgbaTuple = [1, 1, 1, 1],
+  ): THREE.Mesh {
+    const quadVerts = 4;
+    const quadIndices = 4 + 2;
+    const slot = nextSlot(quadVerts, quadIndices);
+
+    const x0 = offsetX;
+    const y0 = offsetY;
+    const x1 = offsetX + width;
+    const y1 = offsetY + height;
+
+    slot.posArr[0] = x0;
+    slot.posArr[1] = y0;
+    slot.posArr[2] = 0;
+    slot.posArr[3] = x1;
+    slot.posArr[4] = y0;
+    slot.posArr[3 + 2] = 0;
+    slot.posArr[3 + 3] = x0;
+    slot.posArr[3 + 4] = y1;
+    slot.posArr[4 + 4] = 0;
+    slot.posArr[4 + 4 + 1] = x1;
+    slot.posArr[4 + 4 + 2] = y1;
+    slot.posArr[4 + 4 + 3] = 0;
+
+    slot.uvArr[0] = 0;
+    slot.uvArr[1] = 0;
+    slot.uvArr[2] = 1;
+    slot.uvArr[3] = 0;
+    slot.uvArr[4] = 0;
+    slot.uvArr[4 + 1] = 1;
+    slot.uvArr[4 + 2] = 1;
+    slot.uvArr[4 + 3] = 1;
+
+    for (let i = 0; i < quadVerts; i += 1) {
+      const cBase = i * COLOR_STRIDE;
+      slot.colArr[cBase] = tintLinear[0];
+      slot.colArr[cBase + 1] = tintLinear[1];
+      slot.colArr[cBase + 2] = tintLinear[2];
+      slot.colArr[cBase + 3] = tintLinear[3];
+    }
+
+    slot.idxArr[0] = 0;
+    slot.idxArr[1] = 1;
+    slot.idxArr[2] = 2;
+    slot.idxArr[3] = 2;
+    slot.idxArr[4] = 1;
+    slot.idxArr[4 + 1] = 3;
+
+    slot.posAttr.needsUpdate = true;
+    slot.uvAttr.needsUpdate = true;
+    slot.colAttr.needsUpdate = true;
+    slot.idxAttr.needsUpdate = true;
+    slot.geom.setDrawRange(0, quadIndices);
+
+    const hadMap = slot.texMat.map !== null;
+    slot.texMat.map = texture;
+    slot.texMat.opacity = opacity;
+    if (!hadMap) {
+      slot.texMat.needsUpdate = true;
+    }
+
+    slot.mesh.material = slot.texMat;
+    slot.mesh.position.set(x, y, 0);
+    slot.mesh.rotation.set(0, 0, angleRad);
+    slot.mesh.scale.set(1, 1, 1);
+    slot.mesh.visible = true;
+    return slot.mesh;
+  }
+
+  function dispose(): void {
+    for (const slot of slots) {
+      slot.releaseGeom();
+      slot.releaseSolidMat();
+      slot.releaseTexMat();
+    }
+    slots.length = 0;
+    cursor = 0;
+  }
+
+  return {
+    beginFrame,
+    acquirePolygon,
+    acquireTexturedQuad,
+    dispose,
+  };
 }
 
 /** Map a P3R UI blend mode or mask/stencil pass to Three.js blending and stencil settings. */
@@ -126,16 +455,26 @@ export function resolveBlendState(mode: BlendMode, stencilRef = 1): BlendStateSp
   }
 }
 
-/** Apply a resolved blend and stencil state to a Three.js Material. */
+/** Apply a resolved blend and stencil state to a Three.js Material, triggering program update ONLY on shader-relevant changes. */
 export function applyBlendState(material: THREE.Material, spec: BlendStateSpec): void {
-  material.blending = spec.blending;
-  material.transparent = spec.blending !== THREE.NoBlending;
+  const nextTransparent = spec.blending !== THREE.NoBlending;
+  let programChanged = false;
+  if (material.blending !== spec.blending) {
+    material.blending = spec.blending;
+    programChanged = true;
+  }
+  if (material.transparent !== nextTransparent) {
+    material.transparent = nextTransparent;
+    programChanged = true;
+  }
   material.stencilWrite = spec.stencilWrite;
   material.stencilFunc = spec.stencilFunc;
   material.stencilRef = spec.stencilRef;
   material.stencilZPass = spec.stencilZPass;
   material.colorWrite = spec.colorWrite;
-  material.needsUpdate = true;
+  if (programChanged) {
+    material.needsUpdate = true;
+  }
 }
 
 function applySceneBlendMode(scene: THREE.Scene, mode: BlendMode, stencilRef?: number): void {
