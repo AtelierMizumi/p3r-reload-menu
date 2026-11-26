@@ -3,6 +3,11 @@
   "footageId": "4d6x1CIgLSc",
   "frames": [6661, 7007],
   "notes": "Calibrated measurements for Camp Calendar screen (calendar.monthGrid, UNVERIFIED-VISUAL calendar.jobInfo) from 4d6x1CIgLSc frames 6675, 6730, 6771, 6785, 6800, 6815, 6830, 6845, 7004, MI_UI_Camp_Calendar_BG, DT_CampCalendarEditParameterDataTable, DT_UILayout_CampCalendarTextCollision, PLG_UI_Camp, and SPR_UI_Camp.",
+  "fonts": {
+    "primary": "FOT-SkipPro-E",
+    "fallback": "Font_FOT-SkipStd-E",
+    "bumper": "Amrys-Medium"
+  },
   "constants": {
     "half": 0.5,
     "logicalWidth": 1920,

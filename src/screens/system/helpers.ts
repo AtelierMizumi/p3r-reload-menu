@@ -25,6 +25,14 @@ export interface SystemLayoutMeasurement {
     readonly visibleSaveLoadSlots: number;
     readonly totalSaveSlots: number;
     readonly maxMoonPhase: number;
+    readonly rewindYear: number;
+    readonly rewindMonth: number;
+    readonly saveIncrementSeconds: number;
+    readonly soundStepUnit: number;
+    readonly defaultMasterVolume: number;
+    readonly defaultBgmVolume: number;
+    readonly defaultSeVolume: number;
+    readonly defaultUnfocusedDucking: number;
     readonly difficultyIndexMap: Record<string, number>;
     readonly weekdayIndexMap: Record<string, number>;
     readonly timeOfDayIndexMap: Record<string, number>;
@@ -121,6 +129,8 @@ export interface SystemLayoutMeasurement {
   readonly systemTop: {
     readonly menuGroupOrigin: { readonly x: number; readonly y: number };
     readonly menuSelectedScale: number;
+    readonly hitMaxHeight: number;
+    readonly itemOffsetY: Record<string, number>;
     readonly blueArc: { readonly x: number; readonly y: number; readonly scale: number };
     readonly whiteArc: { readonly x: number; readonly y: number; readonly scale: number };
     readonly systemPlg: { readonly x: number; readonly y: number; readonly scale: number };
@@ -274,6 +284,11 @@ export interface SystemLayoutMeasurement {
       readonly textYOffset: number;
       readonly fontSize: number;
       readonly valueX: number;
+      readonly sliderX: number;
+      readonly sliderWidth: number;
+      readonly sliderHeight: number;
+      readonly sliderYOffset: number;
+      readonly sliderValueX: number;
       readonly detailPillRightX: number;
       readonly maxWidth: number;
     };
@@ -345,6 +360,20 @@ export interface SystemLayoutMeasurement {
       readonly shadowOffsetX?: number;
       readonly shadowOffsetY?: number;
     };
+  };
+  readonly readingModal: {
+    readonly cardX: number;
+    readonly cardY: number;
+    readonly cardW: number;
+    readonly cardH: number;
+    readonly padding: number;
+    readonly stripeHeight: number;
+    readonly dividerOffsetY: number;
+    readonly dividerHeight: number;
+    readonly bodyOffsetY: number;
+    readonly titleFontSize: number;
+    readonly bodyFontSize: number;
+    readonly lineHeight: number;
   };
   readonly saveLoadRewind: {
     readonly topWhiteWedgeVertices: readonly number[];
@@ -648,7 +677,7 @@ export interface SystemTextCache {
   dispose(): void;
 }
 
-function resolveDirectFontFamily(fontId: string): string {
+export function resolveDirectFontFamily(fontId: string): string {
   const faces = fonts.faces as Record<string, { readonly family?: string } | undefined>;
   const assetsMap = fonts.assets as Record<
     string,
@@ -667,7 +696,13 @@ function resolveDirectFontFamily(fontId: string): string {
     asset?.compositeFont?.DefaultTypeface?.Fonts?.[0]?.Font?.LocalFontFaceAsset?.ObjectName ?? '';
   const match = /FontFace'([^']+)'/.exec(objName);
   const faceKey = match?.[1] ?? fontId.replace(/^Font_/, '').replace(/_Font$/, '');
-  return faces[faceKey]?.family ?? faces[fontId]?.family ?? faceKey;
+  return (
+    faces[faceKey]?.family ??
+    faces[fontId]?.family ??
+    faces['FOT-SkipPro-E']?.family ??
+    faces['Font_FOT-SkipStd-E']?.family ??
+    'sans-serif'
+  );
 }
 
 function buildDirectGlyphRun(

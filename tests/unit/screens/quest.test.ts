@@ -1,13 +1,20 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { P3RApp } from '../../../src/app';
 import { createClock } from '../../../src/engine/clock';
 import { createMenuMachine } from '../../../src/engine/fsm';
 import { menuGraph, meta } from '../../../src/generated';
+import { cssFontFamily } from '../../../src/render/fontCss';
 import { createQuestScreen } from '../../../src/screens/quest';
 import {
   buildMissingPersonEntries,
   buildRequestEntries,
+  formatQuestDetailContent,
+  getQuestLayout,
   parseMissingHelpSections,
   parseQuestHelpSections,
+  resolveQuestFontFamily,
   sortQuestEntries,
 } from '../../../src/screens/quest/data';
 
@@ -127,5 +134,76 @@ describe('quest screen FSM and action handling', () => {
     expect(screen.onAction?.('cancel', 4986)).toBe(false);
     fsm.dispatch('cancel');
     expect(fsm.state().subStateId).toBe('root.idle');
+  });
+
+  it('preserves missingPersons tab across quest.detail (even via direct FSM dispatch), renders Missing Person details, and supports Z/C/R sort actions', () => {
+    expect(resolveQuestFontFamily()).toBe('FOT-SkipPro-E');
+    expect(cssFontFamily(resolveQuestFontFamily())).toBe('"FOT-SkipPro-E", sans-serif');
+    const repoRoot = resolve(__dirname, '../../..');
+    for (const rel of [
+      'src/screens/quest/index.ts',
+      'src/screens/quest/data.ts',
+      'data/measurements/quest-layout.json',
+    ]) {
+      const content = readFileSync(resolve(repoRoot, rel), 'utf8');
+      expect(content).not.toMatch(/(?<![-\w])serif\b|Georgia|Times New Roman|FOT-ModeMinA/i);
+    }
+
+    const layout = getQuestLayout();
+    expect(layout.colors.rowSelectedWhite[0]).toBeGreaterThan(0.95);
+    expect(layout.colors.rowSelectedText[0]).toBeLessThan(0.1);
+
+    const screen = createQuestScreen();
+    const clock = createClock('deterministic', meta.fps);
+    const fsm = createMenuMachine(menuGraph, clock);
+    screen.setContext?.({ fsm } as unknown as P3RApp);
+
+    fsm.setState('quest.requests', 4360);
+    screen.enter({ screenId: 'root', subStateId: 'root.idle', enteredAt: 0, frame: 4360 }, 4360);
+
+    // Cycle sort via Desktop PC / Gamepad actions: prevSubTab (Z), nextSubTab (C), option (R)
+    expect(screen.getDebugState().sortMode).toBe('no');
+    expect(screen.onAction?.('prevSubTab', 4370)).toBe(true);
+    expect(screen.getDebugState().sortMode).toBe('status');
+    expect(screen.onAction?.('nextSubTab', 4375)).toBe(true);
+    expect(screen.getDebugState().sortMode).toBe('no');
+    expect(screen.onAction?.('option', 4380)).toBe(true);
+    expect(screen.getDebugState().sortMode).toBe('status');
+    expect(screen.onAction?.('option', 4385)).toBe(true);
+    expect(screen.getDebugState().sortMode).toBe('no');
+
+    // Switch to Missing Persons (Tab 2) and select Yoshimi Miyama (MIS_003, index 5)
+    expect(screen.onAction?.('nextTab', 4513)).toBe(false);
+    fsm.dispatch('nextTab');
+    expect(fsm.state().subStateId).toBe('quest.missingPersons');
+    for (let i = 0; i < 5; i++) {
+      screen.onAction?.('down', 4600 + i);
+    }
+    expect(screen.getDebugState().activeTab).toBe('missingPersons');
+    expect(screen.getDebugState().selectedQuestId).toBe('MIS_003');
+
+    const missingEntries = sortQuestEntries(buildMissingPersonEntries(), 'no');
+    const selectedMissing = missingEntries[5];
+    const detailCopy = formatQuestDetailContent(selectedMissing);
+    expect(detailCopy.title).toContain('Yoshimi Miyama');
+    expect(detailCopy.metaLine).toContain('7/6');
+    expect(detailCopy.metaLine).toContain('Rescued');
+    expect(detailCopy.body).toContain('24 years old');
+    expect(detailCopy.body).toContain('pub');
+    expect(detailCopy.reward).toContain('Reward:');
+    expect(detailCopy.body).not.toContain('800 Shadows');
+
+    // Even if FSM transitions directly to quest.detail, activeTab MUST stay missingPersons
+    fsm.dispatch('detail');
+    expect(fsm.state().subStateId).toBe('quest.detail');
+    expect(screen.getDebugState().detailOpen).toBe(true);
+    expect(screen.getDebugState().activeTab).toBe('missingPersons');
+    expect(screen.getDebugState().selectedQuestId).toBe('MIS_003');
+
+    // Pressing cancel on quest.detail transitions FSM back to quest.missingPersons (Tab 2 preserved!)
+    expect(screen.onAction?.('cancel', 4750)).toBe(true);
+    expect(fsm.state().subStateId).toBe('quest.missingPersons');
+    expect(screen.getDebugState().detailOpen).toBe(false);
+    expect(screen.getDebugState().activeTab).toBe('missingPersons');
   });
 });

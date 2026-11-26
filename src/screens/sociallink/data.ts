@@ -1,4 +1,4 @@
-import { assets, fixture, measurements, text } from '../../generated';
+import { assets, fixture, fonts, measurements, text } from '../../generated';
 import { rgbTupleToStyle, type RgbaTuple } from '../../render/color';
 import type { KeyHelpEntry } from '../shared/keyhelp';
 
@@ -27,6 +27,11 @@ export interface SocialLinkMeasurement {
   readonly id: string;
   readonly footageId: string;
   readonly frames: readonly [number, number];
+  readonly fonts?: {
+    readonly primary: string;
+    readonly fallback: string;
+    readonly bumper: string;
+  };
   readonly screen: {
     readonly width: number;
     readonly height: number;
@@ -195,6 +200,7 @@ export interface SocialLinkMeasurement {
     readonly communityNameX: number;
     readonly communityNameY: number;
     readonly communityNameFontSize: number;
+    readonly communityNameMaxWidth: number;
     readonly whiteCardTopY: number;
     readonly whiteCardBottomY: number;
     readonly whiteCardRightTopX: number;
@@ -258,6 +264,8 @@ export interface SocialLinkMeasurement {
     readonly profileNameX: number;
     readonly profileNameY: number;
     readonly profileNameScale: number;
+    readonly profileNameMaxWidth: number;
+    readonly profileNameFontSize: number;
     readonly profileBoxTopLeftX: number;
     readonly profileBoxTopRightX: number;
     readonly profileBoxTopY: number;
@@ -269,6 +277,10 @@ export interface SocialLinkMeasurement {
     readonly profileDescMaxWidth: number;
     readonly profileDescFontSize: number;
     readonly profileDescLineHeight: number;
+    readonly heroOffsetX: number;
+    readonly heroOffsetY: number;
+    readonly heroCameraOffsetY: number;
+    readonly heroCameraOffsetZ: number;
     readonly enterDetailFrames: number;
     readonly enterBustupFrames: number;
     readonly bustupChangeFrames: number;
@@ -302,6 +314,13 @@ export interface SocialLinkMeasurement {
 }
 
 export const SL_MEAS = measurements['sociallink-layout'] as unknown as SocialLinkMeasurement;
+
+export function resolveSocialLinkFontFamily(): string {
+  const faces = fonts.faces as Record<string, { readonly family?: string } | undefined>;
+  const primaryKey = SL_MEAS.fonts?.primary ?? 'FOT-SkipPro-E';
+  const fallbackKey = SL_MEAS.fonts?.fallback ?? 'Font_FOT-SkipStd-E';
+  return faces[primaryKey]?.family ?? faces[fallbackKey]?.family ?? 'sans-serif';
+}
 
 export interface SocialLinkMember {
   readonly name: string;

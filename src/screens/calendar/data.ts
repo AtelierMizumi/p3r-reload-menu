@@ -1,10 +1,15 @@
-import { fixture, measurements, text } from '../../generated';
+import { fixture, fonts, measurements, text } from '../../generated';
 import type { RgbaTuple } from '../../render/color';
 
 export interface CalendarLayoutMeasurement {
   readonly id: string;
   readonly footageId: string;
   readonly frames: readonly [number, number];
+  readonly fonts?: {
+    readonly primary: string;
+    readonly fallback: string;
+    readonly bumper: string;
+  };
   readonly constants: {
     readonly half: number;
     readonly logicalWidth: number;
@@ -293,6 +298,15 @@ interface RawStringRow {
 /** Return the calibrated calendar layout measurement document. */
 export function getCalendarLayout(): CalendarLayoutMeasurement {
   return measurements['calendar-layout'] as CalendarLayoutMeasurement;
+}
+
+/** Resolve the primary geometric Camp Sans font family for Calendar UI text. */
+export function resolveCalendarFontFamily(): string {
+  const m = getCalendarLayout();
+  const faces = fonts.faces as Record<string, { readonly family?: string } | undefined>;
+  const primaryKey = m.fonts?.primary ?? 'FOT-SkipPro-E';
+  const fallbackKey = m.fonts?.fallback ?? 'Font_FOT-SkipStd-E';
+  return faces[primaryKey]?.family ?? faces[fallbackKey]?.family ?? 'sans-serif';
 }
 
 function buildAcademicMonths(): readonly AcademicMonthEntry[] {

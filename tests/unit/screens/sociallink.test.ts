@@ -1,12 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createClock } from '../../../src/engine/clock';
 import { createMenuMachine } from '../../../src/engine/fsm';
-import { fixture, menuGraph } from '../../../src/generated';
+import { fixture, menuGraph, plg, sprites } from '../../../src/generated';
+import { cssFontFamily } from '../../../src/render/fontCss';
 import { createSocialLinkScreen, type SocialLinkStateSnapshot } from '../../../src/screens/sociallink';
 import {
+  SL_MEAS,
   formatProfileDescription,
   resolveOutlineText,
   resolveSocialLinkEntries,
+  resolveSocialLinkFontFamily,
 } from '../../../src/screens/sociallink/data';
 
 describe('socialLink data helpers', () => {
@@ -148,5 +153,45 @@ describe('createSocialLinkScreen', () => {
 
     fsm.dispatch('cancel');
     expect(fsm.state().subStateId).toBe('root.idle');
+  });
+
+  it('keeps < L / R > clear of SOCIAL LINK PLG, constrains Mitsuru bio heading clear of portrait border, frames Makoto cleanly, and uses Camp Sans', () => {
+    expect(resolveSocialLinkFontFamily()).toBe('FOT-SkipPro-E');
+    expect(cssFontFamily(resolveSocialLinkFontFamily())).toBe('"FOT-SkipPro-E", sans-serif');
+    const repoRoot = resolve(__dirname, '../../..');
+    for (const rel of [
+      'src/screens/sociallink/index.ts',
+      'src/screens/sociallink/data.ts',
+      'data/measurements/sociallink-layout.json',
+    ]) {
+      const content = readFileSync(resolve(repoRoot, rel), 'utf8');
+      expect(content).not.toMatch(/(?<![-\w])serif\b|Georgia|Times New Roman|FOT-ModeMinA/i);
+    }
+
+    const d = SL_MEAS.detail;
+    const commuShape = plg.PLG_UI_Camp.shapes.find((s) => s.name === SL_MEAS.plg.commuTitle)!;
+    let maxPlgY = -Infinity;
+    for (let i = 0; i < commuShape.vertices.length; i += 3) {
+      maxPlgY = Math.max(maxPlgY, commuShape.vertices[i + 1]);
+    }
+    const commuBottomY = d.commuPlgY + maxPlgY * d.commuPlgScaleY;
+    const chevSpr = sprites.SPR_UI_Camp.frames['0'][SL_MEAS.sprites.chevronFilled];
+    const chevTopY = d.chevronY - (chevSpr.height * d.chevronScale) * 0.5;
+    const bumperTopY = d.bumperY - d.bumperFontSize * 0.5;
+    expect(chevTopY).toBeGreaterThan(commuBottomY);
+    expect(bumperTopY).toBeGreaterThan(commuBottomY);
+
+    // Bio heading (e.g. Mitsuru Kirijo sprite 837, width 660) stays inside profileNameMaxWidth and clear of right portrait border
+    const mitsuruSpr = sprites.SPR_UI_Camp.frames['0'][837];
+    const effectiveScale = Math.min(d.profileNameScale, d.profileNameMaxWidth / mitsuruSpr.width);
+    const nameRightX = d.profileNameX + mitsuruSpr.width * effectiveScale;
+    const nameBottomY = d.profileNameY + mitsuruSpr.height * effectiveScale;
+    expect(d.profileNameMaxWidth).toBeGreaterThan(0);
+    expect(nameRightX).toBeLessThanOrEqual(1500);
+    expect(nameBottomY).toBeLessThan(d.profileDescY);
+
+    // Makoto 3D framing offsets on socialLink.detail prevent top-center nose cropping
+    expect(d.heroOffsetY).toBeGreaterThan(0);
+    expect(d.heroCameraOffsetY).toBeGreaterThan(0);
   });
 });

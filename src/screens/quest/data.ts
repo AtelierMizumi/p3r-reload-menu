@@ -1,4 +1,4 @@
-import { fixture, measurements, text } from '../../generated';
+import { fixture, fonts, measurements, text } from '../../generated';
 
 export type QuestTab = 'requests' | 'missingPersons';
 export type QuestSortMode = 'no' | 'status';
@@ -143,18 +143,37 @@ export interface QuestLayoutData {
     readonly tabChangeFrame: number;
     readonly sortFrame: number;
   };
+  readonly fonts?: {
+    readonly primary: string;
+    readonly fallback: string;
+  };
   readonly detail: {
     readonly cardX: number;
     readonly cardY: number;
     readonly cardW: number;
     readonly cardH: number;
     readonly padding: number;
+    readonly headingOffsetY: number;
+    readonly titleOffsetY: number;
+    readonly metaOffsetY: number;
+    readonly bodyOffsetY: number;
+    readonly rewardOffsetY: number;
     readonly titleFontSize: number;
+    readonly metaFontSize: number;
     readonly bodyFontSize: number;
+    readonly padPx: number;
+    readonly titleRightMargin: number;
     readonly starCount: number;
     readonly starGap: number;
     readonly starY: number;
   };
+}
+
+export interface QuestDetailContent {
+  readonly title: string;
+  readonly metaLine: string;
+  readonly body: string;
+  readonly reward: string;
 }
 
 export interface QuestListItem {
@@ -220,6 +239,73 @@ interface FixtureQuestEntry {
 
 export function getQuestLayout(): QuestLayoutData {
   return measurements['quest-layout'] as QuestLayoutData;
+}
+
+export function resolveQuestFontFamily(): string {
+  const m = getQuestLayout();
+  const faces = fonts.faces as Record<string, { readonly family?: string } | undefined>;
+  const primaryKey = m.fonts?.primary ?? 'FOT-SkipPro-E';
+  const fallbackKey = m.fonts?.fallback ?? 'Font_FOT-SkipStd-E';
+  return faces[primaryKey]?.family ?? faces[fallbackKey]?.family ?? 'sans-serif';
+}
+
+const QUEST_STATUS_LABELS: Record<string, string> = {
+  QUEST_AVAILABLE: 'Available',
+  QUEST_IN_PROGRESS: 'In Progress',
+  QUEST_REPORT: 'Report',
+  QUEST_DONE: 'Completed',
+  QUEST_EXPIRED: 'Expired',
+  MISSING_SEARCHING: 'Searching',
+  MISSING_RESCUED: 'Rescued',
+  MISSING_DISCONTINUED: 'Discontinued',
+  MISSING_UNKNOWN: 'Unknown',
+};
+
+export function formatQuestStatusText(statusId: string): string {
+  return QUEST_STATUS_LABELS[statusId] ?? statusId;
+}
+
+export function formatQuestDetailContent(item: QuestListItem): QuestDetailContent {
+  const { padWidth3 } = getQuestLayout().constants;
+  const noPadded = String(Math.max(0, item.questNo)).padStart(padWidth3, '0');
+  const statusLabel = formatQuestStatusText(item.statusId);
+  const deadlineLabel =
+    item.deadlineMonth > 0 && item.deadlineDay > 0
+      ? `${item.deadlineMonth}/${item.deadlineDay}`
+      : 'None';
+
+  if (item.kind === 'requests') {
+    const title = item.titleText
+      ? `Request #${noPadded} — ${item.titleText}`
+      : `Request #${noPadded}`;
+    const body = [item.detailText, item.taskText ? `Objective: ${item.taskText}` : '']
+      .filter(Boolean)
+      .join('\n\n');
+    return {
+      title,
+      metaLine: `Status: ${statusLabel}   |   Deadline: ${deadlineLabel}`,
+      body,
+      reward: item.rewardText ? `Reward: ${item.rewardText}` : '',
+    };
+  }
+
+  const title = item.titleText
+    ? `Missing Person #${noPadded} — ${item.titleText}`
+    : `Missing Person #${noPadded}`;
+  const body = [
+    item.ageText ? `Age: ${item.ageText}` : '',
+    item.sexText ? `Sex: ${item.sexText}` : '',
+    item.jobText ? `Occupation: ${item.jobText}` : '',
+    item.lastSightedText ? `Last Sighted: ${item.lastSightedText}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return {
+    title,
+    metaLine: `Status: ${statusLabel}   |   Rescue Limit: ${deadlineLabel}`,
+    body,
+    reward: item.rewardText ? `Reward: ${item.rewardText}` : '',
+  };
 }
 
 function getItemNameTables(): readonly (readonly string[] | undefined)[] {

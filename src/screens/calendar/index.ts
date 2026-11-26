@@ -17,6 +17,7 @@ import {
   uim,
 } from '../../generated';
 import { rgbTupleToStyle, type RgbaTuple } from '../../render/color';
+import { cssFontFamily } from '../../render/fontCss';
 import {
   create2DCamera,
   create2DScene,
@@ -49,6 +50,7 @@ import {
   findAcademicMonthIndex,
   formatSelectedDateLabel,
   getCalendarLayout,
+  resolveCalendarFontFamily,
   type CalendarDayCell,
   type CalendarJobEntry,
 } from './data';
@@ -64,6 +66,7 @@ const ZERO_ALPHA = 0;
 export interface CalendarDebugState {
   readonly subState: SubStateId;
   readonly monthIndex: number;
+  readonly displayedMonthIndex: number;
   readonly year: number;
   readonly month: number;
   readonly selectedDay: number;
@@ -267,8 +270,7 @@ class CalendarTextDrawer {
   }
 
   private resolvePrimaryFontFamily(): string {
-    const faces = fonts.faces as Record<string, { family?: string } | undefined>;
-    return faces['FOT-SkipPro-E']?.family ?? faces['FOT-SkipStd-E']?.family ?? 'sans-serif';
+    return resolveCalendarFontFamily();
   }
 
   private renderEntry(
@@ -289,7 +291,7 @@ class CalendarTextDrawer {
     const ctx = canvas.getContext('2d');
     const weight = bold ? 'bold ' : '';
     const style = italic ? 'italic ' : '';
-    const fontSpec = `${style}${weight}${fontSize}px "${family}", sans-serif`;
+    const fontSpec = `${style}${weight}${fontSize}px ${cssFontFamily(family)}`;
 
     if (!ctx) {
       const tex = new THREE.CanvasTexture(canvas);
@@ -931,6 +933,41 @@ export function createCalendarScreen(): CalendarScreenModule {
     }
   }
 
+  function computeDisplayedMonthTransition(frame: number): {
+    readonly displayMonthIndex: number;
+    readonly switchAlpha: number;
+    readonly switchSlideX: number;
+  } {
+    if (jobInfoOpen) {
+      return { displayMonthIndex: monthIndex, switchAlpha: FULL_ALPHA, switchSlideX: 0 };
+    }
+    const m = getCalendarLayout();
+    const dtSwitch = Math.max(0, frame - monthChangeFrame);
+    const swOut = Math.max(1, getCalParamFrame('Edit_Month_Change_Fade_Out_Frame'));
+    const swInDelay = swOut + 2 + getCalParamFrame('Edit_Month_Change_Fade_In_Delay');
+    const swIn = Math.max(1, getCalParamFrame('Edit_Month_Change_Fade_In_Frame'));
+    if (monthChangeFrame <= enterFrame) {
+      return { displayMonthIndex: monthIndex, switchAlpha: FULL_ALPHA, switchSlideX: 0 };
+    }
+    if (dtSwitch < swOut) {
+      const tOut = (dtSwitch + 1) / swOut;
+      return {
+        displayMonthIndex: prevMonthIndex,
+        switchAlpha: Math.max(ZERO_ALPHA, FULL_ALPHA - tOut),
+        switchSlideX: -m.header.monthSwitchSlidePx * tOut,
+      };
+    }
+    if (dtSwitch < swInDelay) {
+      return { displayMonthIndex: monthIndex, switchAlpha: ZERO_ALPHA, switchSlideX: 0 };
+    }
+    const tIn = evaluateAnimFrames(ANIM_CURVE_LINEAR, dtSwitch, swInDelay, swIn);
+    return {
+      displayMonthIndex: monthIndex,
+      switchAlpha: tIn,
+      switchSlideX: m.header.monthSwitchSlidePx * (FULL_ALPHA - tIn),
+    };
+  }
+
   function renderCalendarContent(frame: number): void {
     const m = getCalendarLayout();
     const c = m.constants;
@@ -953,28 +990,8 @@ export function createCalendarScreen(): CalendarScreenModule {
     const dayEnterAlpha = evaluateAnimFrames(ANIM_CURVE_ENTER, elapsedEnter, dayInDelay, dayInFrame);
     const l1r1Alpha = evaluateAnimFrames(ANIM_CURVE_ENTER, elapsedEnter, l1r1InDelay, l1r1InFrame);
 
-    // Month switch crossfade + horizontal slide (fade out prevMonth -> gap -> fade in currentMonth)
-    const dtSwitch = Math.max(0, frame - monthChangeFrame);
-    const swOut = Math.max(1, getCalParamFrame('Edit_Month_Change_Fade_Out_Frame'));
-    const swInDelay = swOut + 2 + getCalParamFrame('Edit_Month_Change_Fade_In_Delay');
-    const swIn = Math.max(1, getCalParamFrame('Edit_Month_Change_Fade_In_Frame'));
-    let switchAlpha = FULL_ALPHA;
-    let switchSlideX = 0;
-    let displayMonthIndex = monthIndex;
-    if (monthChangeFrame > enterFrame) {
-      if (dtSwitch < swOut) {
-        displayMonthIndex = prevMonthIndex;
-        const tOut = (dtSwitch + 1) / swOut;
-        switchAlpha = Math.max(ZERO_ALPHA, FULL_ALPHA - tOut);
-        switchSlideX = -m.header.monthSwitchSlidePx * tOut;
-      } else if (dtSwitch < swInDelay) {
-        switchAlpha = ZERO_ALPHA;
-      } else {
-        const tIn = evaluateAnimFrames(ANIM_CURVE_LINEAR, dtSwitch, swInDelay, swIn);
-        switchAlpha = tIn;
-        switchSlideX = m.header.monthSwitchSlidePx * (FULL_ALPHA - tIn);
-      }
-    }
+    // Month switch crossfade + horizontal slide (settled immediately while jobInfo modal is open)
+    const { displayMonthIndex, switchAlpha, switchSlideX } = computeDisplayedMonthTransition(frame);
     const displayEntry = ACADEMIC_MONTHS[displayMonthIndex] ?? entry;
     const displayDays =
       displayMonthIndex === monthIndex
@@ -1156,7 +1173,8 @@ export function createCalendarScreen(): CalendarScreenModule {
       });
     }
 
-    const bumperFam = fonts.faces['Amrys-Medium']?.family ?? 'sans-serif';
+    const fontFaces = fonts.faces as Record<string, { readonly family?: string } | undefined>;
+    const bumperFam = fontFaces[m.fonts?.bumper ?? 'Amrys-Medium']?.family ?? 'sans-serif';
     textDrawer.draw(textScene!, {
       text: 'L',
       x: m.header.bumperLeftX,
@@ -1617,11 +1635,14 @@ export function createCalendarScreen(): CalendarScreenModule {
     },
 
     enter(from: MenuState, frame: number): void {
-      enterFrame = frame;
-      monthChangeFrame = frame;
-      cursorMoveFrame = frame;
+      const sub = appRef?.fsm.state().subStateId;
       lastSteadyUiKey = '';
-      if (from.screenId === 'root') {
+      if (from.screenId !== 'calendar') {
+        enterFrame = frame;
+        monthChangeFrame = frame;
+        cursorMoveFrame = frame;
+      }
+      if (from.screenId === 'root' && sub !== 'calendar.jobInfo') {
         monthIndex = defaultMonthIdx;
         prevMonthIndex = defaultMonthIdx;
         selectedDay = fixture.calendar.today;
@@ -1771,9 +1792,12 @@ export function createCalendarScreen(): CalendarScreenModule {
       refreshMonthDays();
       const entry = ACADEMIC_MONTHS[monthIndex] ?? ACADEMIC_MONTHS[0];
       const cell = getSelectedCell();
+      const currentFrame = appRef?.clock?.frame ?? Math.max(enterFrame, monthChangeFrame);
+      const { displayMonthIndex } = computeDisplayedMonthTransition(currentFrame);
       return {
         subState: appRef?.fsm.state().subStateId ?? (jobInfoOpen ? 'calendar.jobInfo' : 'calendar.monthGrid'),
         monthIndex,
+        displayedMonthIndex: displayMonthIndex,
         year: entry.year,
         month: entry.month,
         selectedDay,
