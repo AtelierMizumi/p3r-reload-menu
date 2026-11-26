@@ -82,3 +82,21 @@ describe('2D animated mesh primitive (UIM)', () => {
     expect(wlGeom.getIndex()!.count).toBe(wlDef.indexNum);
   });
 });
+
+describe('UIM updateGeometryAt topology (BUG-SHADE-01 part 3)', () => {
+  it('rebuilds index and uv when a shared target switches to a def with equal vertexNum but different indices', () => {
+    const base = uim.UIM_UI_Camp_In;
+    const defA = { ...base, indices: new Uint16Array(base.indices) };
+    const reversed = new Uint16Array(base.indices.length);
+    for (let i = 0; i < base.indices.length; i++) reversed[i] = base.indices[base.indices.length - 1 - i];
+    const defB = { ...base, indices: reversed };
+
+    const playerA = createUimPlayer(defA);
+    const playerB = createUimPlayer(defB);
+    const target = playerA.geometryAt(0);
+    playerB.updateGeometryAt(0, target);
+
+    const idx = target.getIndex()!.array as Uint16Array;
+    expect(Array.from(idx.slice(0, 8))).toEqual(Array.from(reversed.slice(0, 8)));
+  });
+});

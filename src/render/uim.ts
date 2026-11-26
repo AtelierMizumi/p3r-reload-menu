@@ -73,18 +73,22 @@ export function createUimPlayer(def: UimDef): UimPlayer {
     evaluateFramePositions(def, frame, positions);
     geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, POSITION_STRIDE));
     buildStaticAttributes(def, geom);
+    geom.userData.uimSource = def;
     geom.computeBoundingBox();
     geom.computeBoundingSphere();
     return geom;
   }
 
   function updateGeometryAt(frame: number, target: THREE.BufferGeometry): THREE.BufferGeometry {
-    let posAttr = target.getAttribute('position') as THREE.BufferAttribute | undefined;
-    if (!posAttr || posAttr.count !== def.vertexNum) {
+    const posAttr = target.getAttribute('position') as THREE.BufferAttribute | undefined;
+    // Equal vertexNum is not enough: a target last built from another def has different indices/uvs.
+    const sameSource = target.userData.uimSource === def;
+    if (!posAttr || posAttr.count !== def.vertexNum || !sameSource) {
       const positions = new Float32Array(def.vertexNum * POSITION_STRIDE);
       evaluateFramePositions(def, frame, positions);
       target.setAttribute('position', new THREE.Float32BufferAttribute(positions, POSITION_STRIDE));
       buildStaticAttributes(def, target);
+      target.userData.uimSource = def;
     } else {
       evaluateFramePositions(def, frame, posAttr.array as Float32Array);
       posAttr.needsUpdate = true;
