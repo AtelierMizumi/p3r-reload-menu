@@ -180,6 +180,10 @@ export function createPersonaScreen(): PersonaScreenApi {
   setBasicColor(dialogBgMat, C.dialogBg);
   const blackMat = createBasicMaterial2D({ opacity: 1 });
   setBasicColor(blackMat, C.black);
+  const pillNavyMat = createBasicMaterial2D({ opacity: C.listArcanaPillBg[3] });
+  setBasicColor(pillNavyMat, C.listArcanaPillBg);
+  const pillSelMat = createBasicMaterial2D({ opacity: 1 });
+  setBasicColor(pillSelMat, C.listSelectedArcanaPill);
   const equipFlashMat = createBasicMaterial2D({ opacity: C.equipFlashWhite[3] });
   setBasicColor(equipFlashMat, C.equipFlashWhite);
   const bgScrimMat = createBasicMaterial2D({ opacity: 1 });
@@ -238,6 +242,42 @@ export function createPersonaScreen(): PersonaScreenApi {
         });
       }
     }
+  }
+
+  function createPersonaCapsuleGeometry(
+    cx: number,
+    cy: number,
+    width: number,
+    height: number,
+    radius: number,
+    leftSquare = false,
+  ): THREE.BufferGeometry {
+    const half = 1 / 2;
+    const r = Math.max(0, Math.min(radius, width * half, height * half));
+    const x0 = cx - (leftSquare ? 0 : width * half);
+    const x1 = x0 + width;
+    const y0 = cy - (leftSquare ? 0 : height * half);
+    const y1 = y0 + height;
+    const shape = new THREE.Shape();
+    if (leftSquare) {
+      shape.moveTo(x0, y0);
+      shape.lineTo(x1 - r, y0);
+      shape.quadraticCurveTo(x1, y0, x1, y0 + r);
+      shape.lineTo(x1, y1 - r);
+      shape.quadraticCurveTo(x1, y1, x1 - r, y1);
+      shape.lineTo(x0, y1);
+    } else {
+      shape.moveTo(x0 + r, y0);
+      shape.lineTo(x1 - r, y0);
+      shape.quadraticCurveTo(x1, y0, x1, y0 + r);
+      shape.lineTo(x1, y1 - r);
+      shape.quadraticCurveTo(x1, y1, x1 - r, y1);
+      shape.lineTo(x0 + r, y1);
+      shape.quadraticCurveTo(x0, y1, x0, y1 - r);
+      shape.lineTo(x0, y0 + r);
+      shape.quadraticCurveTo(x0, y0, x0 + r, y0);
+    }
+    return new THREE.ShapeGeometry(shape, 4);
   }
 
   function resolveUiTexture(url: string): THREE.Texture | null {
@@ -323,10 +363,10 @@ export function createPersonaScreen(): PersonaScreenApi {
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
         { id: 'persona-bg-scrim', target: null, blendMode: 'multiply', scene: bgScrimScene, camera: cam },
-        { id: 'persona-arcana-word', target: null, blendMode: 'normal', scene: arcanaWordScene, camera: cam },
         { id: 'persona-bg-poly', target: null, blendMode: 'normal', scene: bgPolyScene, camera: cam },
         { id: 'persona-watermark', target: null, blendMode: 'normal', scene: watermarkScene, camera: cam },
         { id: 'persona-chara3d', target: null, blendMode: 'normal', scene: charaScene, camera: cam },
+        { id: 'persona-arcana-word', target: null, blendMode: 'normal', scene: arcanaWordScene, camera: cam },
         { id: 'persona-panels', target: null, blendMode: 'normal', scene: panelScene, camera: cam },
         { id: 'persona-sprites', target: null, blendMode: 'normal', scene: sprScene, camera: cam },
         { id: 'persona-text', target: null, blendMode: 'normal', scene: textScene, camera: cam },
@@ -536,6 +576,18 @@ export function createPersonaScreen(): PersonaScreenApi {
       }
     }
 
+    if (L.confettiShards) {
+      for (const shard of L.confettiShards) {
+        const sColor =
+          shard.tint === 'pink'
+            ? (C.shardPink ?? C.selectedRed)
+            : (C.shardOrange ?? C.selectedRed);
+        const sMat = createBasicMaterial2D({ opacity: sColor[3] });
+        setBasicColor(sMat, sColor);
+        overlayScene.add(createMesh2D(createPolygonGeometry(shard.points), sMat, slideX, 0, 0));
+      }
+    }
+
     const eqCardSpr = campFrames[L.equipCardSpriteIndex];
     const pillSpr = campFrames[L.pillSpriteIndex];
     const lvSpr = campFrames[L.lvSpriteIndex];
@@ -550,6 +602,7 @@ export function createPersonaScreen(): PersonaScreenApi {
       const ry = L.rowStartY + i * L.rowStepY + extraY;
 
       if (isSelected) {
+        const barRadius = L.selectedBarCornerRadius ?? 0;
         panelScene.add(
           createMesh2D(
             createRectGeometry(L.selectedBarX, ry + L.selectedRedOffsetY, L.selectedBarWidth, L.selectedRedHeight),
@@ -561,7 +614,16 @@ export function createPersonaScreen(): PersonaScreenApi {
         );
         panelScene.add(
           createMesh2D(
-            createRectGeometry(L.selectedBarX, ry + L.selectedBarYOffset, L.selectedBarWidth, L.selectedBarHeight),
+            barRadius > 0
+              ? createPersonaCapsuleGeometry(
+                  L.selectedBarX,
+                  ry + L.selectedBarYOffset,
+                  L.selectedBarWidth,
+                  L.selectedBarHeight,
+                  barRadius,
+                  true,
+                )
+              : createRectGeometry(L.selectedBarX, ry + L.selectedBarYOffset, L.selectedBarWidth, L.selectedBarHeight),
             whiteMat,
             slideX,
             0,
@@ -583,7 +645,24 @@ export function createPersonaScreen(): PersonaScreenApi {
         });
       }
 
-      if (pillSpr) {
+      if (L.pillWidth !== undefined && L.pillHeight !== undefined) {
+        panelScene.add(
+          createMesh2D(
+            createPersonaCapsuleGeometry(
+              L.pillX,
+              ry,
+              L.pillWidth,
+              L.pillHeight,
+              L.pillCornerRadius ?? 0,
+              false,
+            ),
+            isSelected ? pillSelMat : pillNavyMat,
+            slideX,
+            0,
+            0,
+          ),
+        );
+      } else if (pillSpr) {
         drawSprite(sprBatch, pillSpr, {
           x: L.pillX + slideX,
           y: ry,

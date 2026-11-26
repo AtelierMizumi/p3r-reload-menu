@@ -522,6 +522,7 @@ uniform float uToon2Softness;
 uniform float uPaintIntensity;
 uniform float uIsSilhouette;
 uniform float uIsFillOnly;
+uniform float uIsPersona;
 uniform float uItemSilMode;
 uniform vec3 uGradColorA;
 uniform vec3 uGradColorB;
@@ -614,7 +615,14 @@ void main() {
       ? uFillColor * celTint
       : mix(shadowSample, litSample, litBand);
     vec3 tinted = mix(baseColor, baseColor * uEnvFillColor, uPaintIntensity * 0.18);
-    finalColor = clamp(tinted + uRimColor * fresnel * 0.04, 0.0, 1.0);
+    if (uIsPersona > 0.5) {
+      vec3 emissiveWarm = max(texSample.rgb - vec3(0.28, 0.08, 0.08), vec3(0.0));
+      vec3 boosted = tinted * 1.18 + vec3(0.045, 0.04, 0.07) * texSample.rgb + emissiveWarm * 0.42;
+      vec3 personaRim = mix(uRimColor, vec3(0.84, 0.88, 1.0), 0.65);
+      finalColor = clamp(boosted + personaRim * fresnel * 0.36, 0.0, 1.0);
+    } else {
+      finalColor = clamp(tinted + uRimColor * fresnel * 0.04, 0.0, 1.0);
+    }
   }
 
   gl_FragColor = vec4(finalColor, 1.0);
@@ -1010,6 +1018,7 @@ export function createCharaStage(
         uPaintIntensity: { value: getScalarFromParams(scalars, 'PaintIntensity_TS', QUARTER) },
         uIsSilhouette: { value: isSilhouette ? 1 : 0 },
         uIsFillOnly: { value: isFillOnly ? 1 : 0 },
+        uIsPersona: { value: personaEnv ? 1 : 0 },
         uItemSilMode: { value: renderMode === 'itemSilhouette' ? 1 : 0 },
         uGradColorA: {
           value: new THREE.Color(

@@ -8,9 +8,11 @@
     "black": [0.0, 0.0, 0.0, 1.0],
     "titlePlgGrey": [0.824, 0.824, 0.824, 1.0],
     "selectedRed": [0.99, 0.0, 0.0, 1.0],
-    "listTextCyan": [0.06, 0.95, 1.0, 1.0],
-    "listArcanaPillBg": [0.015, 0.055, 0.36, 0.84],
+    "listTextCyan": [0.14, 0.95, 1.0, 1.0],
+    "listArcanaPillBg": [0.015, 0.055, 0.36, 0.88],
     "listSelectedArcanaPill": [0.0, 0.95, 1.0, 1.0],
+    "shardPink": [0.92, 0.24, 0.56, 0.78],
+    "shardOrange": [0.98, 0.45, 0.22, 0.75],
     "arcanaWordCyan": [0.16, 0.78, 0.98, 0.75],
     "backdropMultiplyScrim": [0.16, 0.32, 0.88, 1.0],
     "guideShadow": [0.0, 0.04, 0.16, 0.65],
@@ -38,7 +40,7 @@
     "primary": "FOT-SkipPro-E"
   },
   "wedges": {
-    "listTopWhiteWedge": [0, 0, 1295, 0, 0, 399],
+    "listTopWhiteWedge": [0, 0, 1280, 0, 0, 255],
     "statusRightCyanWedge": [1920, 495, 1920, 1080, 1055, 1080]
   },
   "titlePlg": {
@@ -72,6 +74,7 @@
     "selectedTextShiftX": 28,
     "selectedBarX": 0,
     "selectedBarWidth": 886,
+    "selectedBarCornerRadius": 8,
     "selectedBarYOffset": -30,
     "selectedBarHeight": 62,
     "selectedRedHeight": 7,
@@ -83,6 +86,9 @@
     "equipCardAngleDeg": -8,
     "pillSpriteIndex": 602,
     "pillX": 220,
+    "pillWidth": 164,
+    "pillHeight": 38,
+    "pillCornerRadius": 12,
     "pillScaleX": 0.68,
     "pillScaleY": 0.84,
     "arcanaSpriteBase": 94,
@@ -122,7 +128,13 @@
     "lineScaleX": 0.3,
     "lineScaleY": 0.45,
     "shadowOffsetX": 2,
-    "shadowOffsetY": 2
+    "shadowOffsetY": 2,
+    "confettiShards": [
+      { "points": [1014, 594, 1042, 608, 1028, 634, 1002, 618], "tint": "pink" },
+      { "points": [960, 622, 992, 636, 974, 658, 946, 642], "tint": "orange" },
+      { "points": [718, 912, 742, 926, 730, 944, 708, 930], "tint": "orange" },
+      { "points": [774, 932, 816, 956, 796, 1012, 760, 984], "tint": "pink" }
+    ]
   },
   "status": {
     "bannerAngleDeg": -11.45,

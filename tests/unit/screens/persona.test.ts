@@ -182,6 +182,14 @@ describe('Camp Persona Screen Module (persona.list, persona.status, statusBackgr
     expect(fsm.state().subStateId).toBe('persona.list');
     screen.enter(makeState('persona.list', 1571), 1571);
     expect(screen.getStockCount()).toBe(fixture.personas.length - 1);
+
+    const pMeas = measurements['persona-layout'] as {
+      wedges: { listTopWhiteWedge: readonly number[] };
+      list: { pillWidth?: number; pillCornerRadius?: number; confettiShards?: readonly unknown[] };
+    };
+    expect(pMeas.wedges.listTopWhiteWedge[5]).toBeLessThan(280);
+    expect(pMeas.list.pillCornerRadius).toBeGreaterThan(0);
+    expect((pMeas.list.confettiShards ?? []).length).toBeGreaterThan(0);
     clock.dispose();
   });
 });

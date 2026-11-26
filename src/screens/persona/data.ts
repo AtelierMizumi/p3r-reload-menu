@@ -20,6 +20,8 @@ export interface PersonaMeasurements {
     readonly listTextCyan: RgbaTuple;
     readonly listArcanaPillBg: RgbaTuple;
     readonly listSelectedArcanaPill: RgbaTuple;
+    readonly shardPink?: RgbaTuple;
+    readonly shardOrange?: RgbaTuple;
     readonly arcanaWordCyan: RgbaTuple;
     readonly backdropMultiplyScrim: RgbaTuple;
     readonly guideShadow: RgbaTuple;
@@ -81,6 +83,7 @@ export interface PersonaMeasurements {
     readonly selectedTextShiftX: number;
     readonly selectedBarX: number;
     readonly selectedBarWidth: number;
+    readonly selectedBarCornerRadius?: number;
     readonly selectedBarYOffset: number;
     readonly selectedBarHeight: number;
     readonly selectedRedHeight: number;
@@ -92,6 +95,9 @@ export interface PersonaMeasurements {
     readonly equipCardAngleDeg: number;
     readonly pillSpriteIndex: number;
     readonly pillX: number;
+    readonly pillWidth?: number;
+    readonly pillHeight?: number;
+    readonly pillCornerRadius?: number;
     readonly pillScaleX: number;
     readonly pillScaleY: number;
     readonly arcanaSpriteBase: number;
@@ -132,6 +138,10 @@ export interface PersonaMeasurements {
     readonly lineScaleY: number;
     readonly shadowOffsetX: number;
     readonly shadowOffsetY: number;
+    readonly confettiShards?: ReadonlyArray<{
+      readonly points: readonly number[];
+      readonly tint: 'pink' | 'orange';
+    }>;
   };
   readonly status: {
     readonly bannerAngleDeg: number;
