@@ -1,6 +1,7 @@
 import { measurements, meta, sprites } from '../../generated';
 import type { RgbaTuple } from '../../render/color';
 import { drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
+import type { InputDevice } from '../../engine/input';
 
 export type KeyHelpButtonId = 'B' | 'A' | 'X' | 'Y';
 export type KeyHelpLabelId = 'confirm' | 'close' | 'back' | 'party' | 'stats';
@@ -39,8 +40,26 @@ function getKeyHelpLayout(): RootLayoutMeasurement {
   return measurements['root-layout'] as RootLayoutMeasurement;
 }
 
+export type GlyphPlatform = 'XSX' | 'Win64';
+
+let glyphPlatform: GlyphPlatform = 'XSX';
+
+/** Select the platform glyph sheet used by every KeyHelp bar drawn after this call. */
+export function setKeyHelpGlyphPlatform(platform: GlyphPlatform): void {
+  glyphPlatform = platform;
+}
+
+/** Keyboard/mouse input shows the Win64 glyph set; gamepad input shows the XSX set. */
+export function glyphPlatformForDevice(device: InputDevice): GlyphPlatform {
+  return device === 'kbm' ? 'Win64' : 'XSX';
+}
+
 function getButtonSprite(button: KeyHelpButtonId, metrics: KeyHelpMetrics): SpriteDef {
-  const frames = sprites.SPR_UI_Keyhelp_Camp_Button_XSX.frames['0'];
+  const sheet =
+    glyphPlatform === 'Win64'
+      ? sprites.SPR_UI_Keyhelp_Camp_Button_Win64
+      : sprites.SPR_UI_Keyhelp_Camp_Button_XSX;
+  const frames = sheet.frames['0'];
   const idxMap: Record<KeyHelpButtonId, number> = {
     B: metrics.buttonBIndex,
     A: metrics.buttonAIndex,
@@ -124,5 +143,6 @@ export function getKeyHelpTextureUrls(): string[] {
   return [
     ...sprites.SPR_UI_Keyhelp_Camp.textures,
     ...sprites.SPR_UI_Keyhelp_Camp_Button_XSX.textures,
+    ...sprites.SPR_UI_Keyhelp_Camp_Button_Win64.textures,
   ];
 }

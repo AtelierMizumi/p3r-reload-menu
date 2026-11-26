@@ -5,6 +5,7 @@ import { rgbTupleToStyle, type RgbaTuple } from '../../render/color';
 import { createMesh2D } from '../../render/compositor';
 import { buildPlgMesh } from '../../render/plg';
 import type { GlyphPosition, GlyphRun } from '../../render/text';
+import { cssFontFamily } from '../../render/fontCss';
 
 export interface SystemLayoutMeasurement {
   readonly constants: {
@@ -539,7 +540,7 @@ function renderWrappedGlyphRun(
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.font = `${run.fontSize}px "${run.fontFamily}"`;
+    ctx.font = `${run.fontSize}px ${cssFontFamily(run.fontFamily)}`;
     ctx.textBaseline = 'top';
     ctx.fillStyle = rgbTupleToStyle(color);
     ctx.globalAlpha = Math.min(1, Math.max(0, color[3]));
@@ -631,7 +632,7 @@ function buildDirectGlyphRun(
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.font = `${fontSize}px "${fontFamily}"`;
+    ctx.font = `${fontSize}px ${cssFontFamily(fontFamily)}`;
   }
   const italicOffset = italic ? fonts.styles.ItalicOffset : 0;
   const lineHeight = fontSize;

@@ -6,8 +6,20 @@ export type Action = string;
 export type InputBindings = typeof generatedInput.bindings;
 export type InputRepeatConfig = typeof generatedInput.repeat;
 
+export type InputDevice = 'kbm' | 'gamepad';
+
+export interface PointerInput {
+  type: 'move' | 'down';
+  /** Logical 1920x1080 coordinates (via InputOptions.toLogical). */
+  x: number;
+  y: number;
+}
+
 export interface InputSource {
   on(cb: (a: Action) => void): () => void;
+  onDeviceChange(cb: (d: InputDevice) => void): () => void;
+  onPointer(cb: (p: PointerInput) => void): () => void;
+  getActiveDevice(): InputDevice;
   inject(a: Action): void;
   lock(frames: number): void;
   reset(): void;
@@ -18,7 +30,28 @@ export interface InputOptions {
   target?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null;
   getGamepads?: () => ArrayLike<Gamepad | null>;
   actionAliases?: Record<string, string>;
+  /** Maps client (viewport) pixels to logical 1920x1080 coordinates. */
+  toLogical?: (clientX: number, clientY: number) => { x: number; y: number };
 }
+
+/**
+ * PC ergonomic keys layered on top of the UE bindings (UE raw keys stay intact for replay).
+ * `E` is deliberately absent: UE binds it to PM_OPTION, which persona/stats consume as `option`.
+ */
+const PC_KEY_ALIASES: ReadonlyArray<{ key: string; action: string }> = [
+  { key: 'ArrowUp', action: 'up' },
+  { key: 'ArrowDown', action: 'down' },
+  { key: 'ArrowLeft', action: 'left' },
+  { key: 'ArrowRight', action: 'right' },
+  { key: 'Enter', action: 'confirm' },
+  { key: 'Escape', action: 'cancel' },
+  { key: 'Backspace', action: 'cancel' },
+  { key: 'q', action: 'prevTab' },
+  { key: 'Tab', action: 'nextTab' },
+  { key: 'f', action: 'detail' },
+  { key: '[', action: 'prevSubTab' },
+  { key: ']', action: 'nextSubTab' },
+];
 
 // Standard W3C Gamepad button indices (Xbox layout per Spec R2), aligned to UE Gamepad_* names.
 const STANDARD_GAMEPAD_BUTTON_KEYS = [
@@ -89,6 +122,9 @@ interface HeldState {
   nextRepeatFrame: number;
 }
 
+// Non-passive so preventDefault() on wheel is honoured (Chrome treats window wheel listeners as passive by default).
+const WHEEL_LISTENER_OPTIONS: AddEventListenerOptions = { passive: false };
+
 export function createInput(
   bindings: InputBindings,
   repeat: InputRepeatConfig,
@@ -106,6 +142,21 @@ export function createInput(
   const prevGamepadPressed = new Map<string, boolean>();
 
   let lockedUntilFrame = 0;
+  // Starts as gamepad to match the XSX glyph default; the first keyboard/pointer event switches it.
+  let activeDevice: InputDevice = 'gamepad';
+  const deviceListeners = new Set<(d: InputDevice) => void>();
+  const pointerListeners = new Set<(p: PointerInput) => void>();
+  const toLogical = options.toLogical ?? ((cx: number, cy: number) => ({ x: cx, y: cy }));
+
+  function setDevice(next: InputDevice): void {
+    if (next === activeDevice) return;
+    activeDevice = next;
+    for (const cb of [...deviceListeners]) cb(next);
+  }
+
+  function emitPointer(p: PointerInput): void {
+    for (const cb of [...pointerListeners]) cb(p);
+  }
 
   function toCanonicalAction(rawOrLogical: string): Action {
     return reverseAliases.get(rawOrLogical) ?? rawOrLogical;
@@ -146,6 +197,17 @@ export function createInput(
     }
   }
 
+  for (const alias of PC_KEY_ALIASES) {
+    keyboardEntries.push({
+      action: toCanonicalAction(alias.action),
+      keyTokens: new Set([alias.key.toLowerCase()]),
+      shift: false,
+      ctrl: false,
+      alt: false,
+      cmd: false,
+    });
+  }
+
   // Build gamepad button lookup from extracted bindings.
   const gamepadButtonActions = new Map<string, Action[]>();
   for (const rows of Object.values(bindings.gamepad ?? {})) {
@@ -183,8 +245,10 @@ export function createInput(
 
   const onKeyDown = (ev: Event): void => {
     const kev = ev as KeyboardEvent;
-    if (kev.repeat || isLocked()) return;
+    setDevice('kbm');
     const actions = matchKeyboardActions(kev, true);
+    if (actions.length > 0) kev.preventDefault();
+    if (kev.repeat || isLocked()) return;
     for (const action of actions) {
       if (!heldKeyboard.has(action)) {
         heldKeyboard.set(action, { nextRepeatFrame: clock.frame + initialDelay });
@@ -196,6 +260,7 @@ export function createInput(
   const onKeyUp = (ev: Event): void => {
     const kev = ev as KeyboardEvent;
     const actions = matchKeyboardActions(kev, false);
+    if (actions.length > 0) kev.preventDefault();
     for (const action of actions) {
       heldKeyboard.delete(action);
     }
@@ -214,6 +279,42 @@ export function createInput(
       }
     }
   }
+
+  const onPointerMove = (ev: Event): void => {
+    const pev = ev as PointerEvent;
+    setDevice('kbm');
+    const p = toLogical(pev.clientX, pev.clientY);
+    emitPointer({ type: 'move', x: p.x, y: p.y });
+  };
+
+  const onPointerDown = (ev: Event): void => {
+    const pev = ev as PointerEvent;
+    setDevice('kbm');
+    const p = toLogical(pev.clientX, pev.clientY);
+    emitPointer({ type: 'down', x: p.x, y: p.y });
+  };
+
+  const onContextMenu = (ev: Event): void => {
+    ev.preventDefault();
+    setDevice('kbm');
+    tryEmit('cancel');
+  };
+
+  // Trackpads fire dozens of wheel events per gesture: allow one list step per cursor-slide interval.
+  let lastWheelStepFrame = Number.NEGATIVE_INFINITY;
+  const onWheel = (ev: Event): void => {
+    const wev = ev as WheelEvent;
+    ev.preventDefault();
+    setDevice('kbm');
+    if (clock.frame - lastWheelStepFrame < repeatInterval) return;
+    if (wev.deltaY > 0) {
+      lastWheelStepFrame = clock.frame;
+      tryEmit('down');
+    } else if (wev.deltaY < 0) {
+      lastWheelStepFrame = clock.frame;
+      tryEmit('up');
+    }
+  };
 
   const onGamepadConnected = (ev: Event): void => {
     const gev = ev as GamepadEvent;
@@ -241,6 +342,10 @@ export function createInput(
     target.addEventListener('keyup', onKeyUp);
     target.addEventListener('gamepadconnected', onGamepadConnected);
     target.addEventListener('gamepaddisconnected', onGamepadDisconnected);
+    target.addEventListener('pointermove', onPointerMove);
+    target.addEventListener('pointerdown', onPointerDown);
+    target.addEventListener('contextmenu', onContextMenu);
+    target.addEventListener('wheel', onWheel, WHEEL_LISTENER_OPTIONS);
   }
 
   function pollGamepads(frame: number): void {
@@ -269,6 +374,7 @@ export function createInput(
         prevGamepadPressed.set(stateKey, pressed);
 
         if (pressed && !wasPressed) {
+          setDevice('gamepad');
           if (!isLocked()) {
             for (const action of mappedActions) {
               const heldKey = `${stateKey}:${action}`;
@@ -337,6 +443,24 @@ export function createInput(
     };
   }
 
+  function onDeviceChange(cb: (d: InputDevice) => void): () => void {
+    deviceListeners.add(cb);
+    return () => {
+      deviceListeners.delete(cb);
+    };
+  }
+
+  function onPointer(cb: (p: PointerInput) => void): () => void {
+    pointerListeners.add(cb);
+    return () => {
+      pointerListeners.delete(cb);
+    };
+  }
+
+  function getActiveDevice(): InputDevice {
+    return activeDevice;
+  }
+
   function dispose(): void {
     unsubClock();
     if (target) {
@@ -344,13 +468,22 @@ export function createInput(
       target.removeEventListener('keyup', onKeyUp);
       target.removeEventListener('gamepadconnected', onGamepadConnected);
       target.removeEventListener('gamepaddisconnected', onGamepadDisconnected);
+      target.removeEventListener('pointermove', onPointerMove);
+      target.removeEventListener('pointerdown', onPointerDown);
+      target.removeEventListener('contextmenu', onContextMenu);
+      target.removeEventListener('wheel', onWheel);
     }
     listeners.clear();
+    deviceListeners.clear();
+    pointerListeners.clear();
     reset();
   }
 
   return {
     on,
+    onDeviceChange,
+    onPointer,
+    getActiveDevice,
     inject,
     lock,
     reset,

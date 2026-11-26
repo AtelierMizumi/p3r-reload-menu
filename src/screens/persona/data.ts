@@ -432,8 +432,8 @@ const AFFINITY_KEYS = [
 
 /** Look up font family name from generated fonts table. */
 export function resolveFontFamily(): string {
-  const rec = (fonts as unknown as Record<string, { family?: string; name?: string }>)[PERSONA_MEAS.fonts.primary];
-  return rec?.family ?? rec?.name ?? 'sans-serif';
+  const faces = fonts.faces as Record<string, { family?: string } | undefined>;
+  return faces[PERSONA_MEAS.fonts.primary]?.family ?? 'sans-serif';
 }
 
 /** Resolve Persona localized name from DatPersonaNameDataAsset. */

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
-import { loadTextureImage } from '../../engine/assets';
+import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
 import type { Action } from '../../engine/input';
 import { assets, meta, plg, sprites } from '../../generated';
@@ -1947,6 +1947,7 @@ export function createSystemScreen(): SystemScreenModule {
       syncFromFsm();
       ensurePipeline();
       await Promise.all([
+        loadBootFonts(),
         backdrop?.preload(),
         ensureAssetsLoaded(),
         ensureCharaReady(),

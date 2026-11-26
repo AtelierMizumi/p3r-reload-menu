@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
+import { createRetryableOnce } from '../../engine/preload';
 import type { MenuState, SubStateId } from '../../engine/fsm';
 import type { Action } from '../../engine/input';
 import {
@@ -441,8 +442,32 @@ function buildMonthPlgGeometries(): Map<number, THREE.BufferGeometry> {
 /** Create the Camp Calendar screen module (`calendar.monthGrid` and `UNVERIFIED-VISUAL` `calendar.jobInfo`). */
 export function createCalendarScreen(): CalendarScreenModule {
   let appRef: P3RApp | null = null;
-  let preloaded = false;
   let disposed = false;
+  const preloadOnce = createRetryableOnce(async () => {
+    setupRenderObjects();
+    if (backdrop) {
+      await backdrop.preload();
+    }
+    const urls = collectCalendarTextureUrls();
+    const failed: string[] = [];
+    await Promise.all([
+      loadBootFonts(),
+      ...urls.map(async (url) => {
+        if (textures.has(url)) return;
+        try {
+          const img = await loadTextureImage(url);
+          if (img) textures.set(url, createImageTexture(img, false));
+        } catch {
+          failed.push(url);
+        }
+      }),
+    ]);
+    bindBgMaterialTextures();
+    // Throw so the retryable wrapper does not latch; the next preload refetches only the missing URLs.
+    if (failed.length > 0) {
+      throw new Error(`calendar preload: ${failed.length} texture(s) failed`);
+    }
+  });
 
   const defaultMonthIdx = findAcademicMonthIndex(fixture.calendar.year, fixture.calendar.month);
   let monthIndex = defaultMonthIdx;
@@ -1442,27 +1467,9 @@ export function createCalendarScreen(): CalendarScreenModule {
       appRef = app;
     },
 
-    async preload(_subStateId: SubStateId): Promise<void> {
-      if (preloaded || !appRef) return;
-      preloaded = true;
-      setupRenderObjects();
-      if (backdrop) {
-        await backdrop.preload();
-      }
-      const urls = collectCalendarTextureUrls();
-      await Promise.all([
-        loadBootFonts(),
-        ...urls.map(async (url) => {
-          if (textures.has(url)) return;
-          try {
-            const img = await loadTextureImage(url);
-            if (img) textures.set(url, createImageTexture(img, false));
-          } catch {
-            // Optional sheet omitted in unit test environment
-          }
-        }),
-      ]);
-      bindBgMaterialTextures();
+    preload(_subStateId: SubStateId): Promise<void> {
+      if (!appRef) return Promise.resolve();
+      return preloadOnce();
     },
 
     enter(from: MenuState, frame: number): void {

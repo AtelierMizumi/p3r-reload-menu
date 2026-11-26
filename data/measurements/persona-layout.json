@@ -35,7 +35,7 @@
     "equipFlashWhite": [1.0, 1.0, 1.0, 0.88]
   },
   "fonts": {
-    "primary": "Font_FOT-SkipPro-E"
+    "primary": "FOT-SkipPro-E"
   },
   "wedges": {
     "listTopWhiteWedge": [0, 0, 1295, 0, 0, 399],

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
-import { loadTextureImage } from '../../engine/assets';
+import { loadBootFonts, loadTextureImage } from '../../engine/assets';
+import { cssFontFamily } from '../../render/fontCss';
 import type { MenuState, SubStateId } from '../../engine/fsm';
 import type { Action } from '../../engine/input';
 import {
@@ -963,7 +964,7 @@ export function createEquipScreen(): EquipScreenModule {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    const fontDecl = `${italic ? 'italic bold ' : ''}${fontSize}px "${fam}"`;
+    const fontDecl = `${italic ? 'italic bold ' : ''}${fontSize}px ${cssFontFamily(fam)}`;
     ctx.font = fontDecl;
     const metrics = ctx.measureText(str);
     const pad = C.textCanvasPad;
@@ -1744,6 +1745,7 @@ export function createEquipScreen(): EquipScreenModule {
   async function preload(_subStateId: SubStateId): Promise<void> {
     ensurePipeline();
     await Promise.all([
+      loadBootFonts(),
       backdrop?.preload() ?? Promise.resolve(),
       ensureUiTextures(),
       ensureCharaStageReady(),

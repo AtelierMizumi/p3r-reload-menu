@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest';
+import { input as generatedInput, meta } from '../../src/generated';
+import { createClock } from '../../src/engine/clock';
+import { createInput } from '../../src/engine/input';
+
+class SyntheticEventTarget {
+  private listeners = new Map<string, Set<(ev: unknown) => void>>();
+
+  addEventListener(type: string, cb: (ev: unknown) => void): void {
+    let set = this.listeners.get(type);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(type, set);
+    }
+    set.add(cb);
+  }
+
+  removeEventListener(type: string, cb: (ev: unknown) => void): void {
+    this.listeners.get(type)?.delete(cb);
+  }
+
+  dispatch(type: string, ev: unknown): void {
+    for (const cb of [...(this.listeners.get(type) ?? [])]) {
+      cb(ev);
+    }
+  }
+}
+
+function key(k: string, code = k) {
+  let prevented = false;
+  return {
+    key: k,
+    code,
+    repeat: false,
+    shiftKey: false,
+    ctrlKey: false,
+    altKey: false,
+    metaKey: false,
+    preventDefault: () => {
+      prevented = true;
+    },
+    get defaultPrevented() {
+      return prevented;
+    },
+  };
+}
+
+function setup() {
+  const target = new SyntheticEventTarget();
+  const clock = createClock('deterministic', meta.fps);
+  const source = createInput(generatedInput.bindings, generatedInput.repeat, clock, {
+    target: target as unknown as Window,
+    getGamepads: () => [],
+  });
+  const emitted: string[] = [];
+  source.on((a) => emitted.push(a));
+  return { target, clock, source, emitted };
+}
+
+describe('PC keyboard alias layer (BUG-INPUT-02)', () => {
+  it('maps arrows, Enter, Escape, Backspace, Q, Tab, F and brackets to logical actions', () => {
+    const { target, clock, source, emitted } = setup();
+    const pairs: Array<[string, string]> = [
+      ['ArrowUp', 'up'],
+      ['ArrowDown', 'down'],
+      ['ArrowLeft', 'left'],
+      ['ArrowRight', 'right'],
+      ['Enter', 'confirm'],
+      ['Escape', 'cancel'],
+      ['Backspace', 'cancel'],
+      ['q', 'prevTab'],
+      ['Tab', 'nextTab'],
+      ['f', 'detail'],
+      ['[', 'prevSubTab'],
+      [']', 'nextSubTab'],
+    ];
+    for (const [k, expected] of pairs) {
+      emitted.length = 0;
+      target.dispatch('keydown', key(k));
+      target.dispatch('keyup', key(k));
+      expect(emitted, k).toEqual([expected]);
+    }
+    source.dispose();
+    clock.dispose();
+  });
+
+  it('prevents browser defaults for keys it handles', () => {
+    const { target, clock, source } = setup();
+    const ev = key('ArrowDown');
+    target.dispatch('keydown', ev);
+    expect(ev.defaultPrevented).toBe(true);
+    source.dispose();
+    clock.dispose();
+  });
+});
+
+describe('active input device tracking (BUG-INPUT-03)', () => {
+  it('starts on gamepad (XSX default) and switches to kbm on the first keyboard event', () => {
+    const { target, clock, source } = setup();
+    const seen: string[] = [];
+    source.onDeviceChange((d) => seen.push(d));
+    expect(source.getActiveDevice()).toBe('gamepad');
+
+    target.dispatch('keydown', key('Enter'));
+    target.dispatch('keyup', key('Enter'));
+    target.dispatch('keydown', key('Enter'));
+    expect(source.getActiveDevice()).toBe('kbm');
+    expect(seen).toEqual(['kbm']);
+
+    source.dispose();
+    clock.dispose();
+  });
+
+  it('switches back to gamepad when a gamepad button is pressed', () => {
+    const target = new SyntheticEventTarget();
+    const clock = createClock('deterministic', meta.fps);
+    let pressed = false;
+    const pad = () => [
+      {
+        index: 0,
+        connected: true,
+        buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed && i === 0, touched: false, value: 0 })),
+        axes: [0, 0, 0, 0],
+      },
+    ];
+    const source = createInput(generatedInput.bindings, generatedInput.repeat, clock, {
+      target: target as unknown as Window,
+      getGamepads: pad as unknown as () => ArrayLike<Gamepad | null>,
+    });
+    target.dispatch('keydown', key('Enter'));
+    expect(source.getActiveDevice()).toBe('kbm');
+    pressed = true;
+    clock.step(1);
+    expect(source.getActiveDevice()).toBe('gamepad');
+    source.dispose();
+    clock.dispose();
+  });
+});
+
+describe('pointer layer (BUG-INPUT-01)', () => {
+  it('right-click (contextmenu) emits cancel and suppresses the native menu', () => {
+    const { target, clock, source, emitted } = setup();
+    const ev = key('contextmenu');
+    target.dispatch('contextmenu', ev);
+    expect(emitted).toEqual(['cancel']);
+    expect(ev.defaultPrevented).toBe(true);
+    source.dispose();
+    clock.dispose();
+  });
+
+  it('wheel emits up/down by direction and suppresses page scroll', () => {
+    const { target, clock, source, emitted } = setup();
+    const down = { deltaY: 1, preventDefault: () => undefined };
+    const up = { deltaY: -1, preventDefault: () => undefined };
+    target.dispatch('wheel', down);
+    target.dispatch('wheel', down);
+    expect(emitted).toEqual(['down']);
+    for (let i = 0; i < meta.fps; i += 1) clock.step(1);
+    target.dispatch('wheel', up);
+    expect(emitted).toEqual(['down', 'up']);
+    source.dispose();
+    clock.dispose();
+  });
+
+  it('forwards pointer positions converted to 1920x1080 logical coordinates', () => {
+    const target = new SyntheticEventTarget();
+    const clock = createClock('deterministic', meta.fps);
+    const source = createInput(generatedInput.bindings, generatedInput.repeat, clock, {
+      target: target as unknown as Window,
+      getGamepads: () => [],
+      toLogical: (cx: number, cy: number) => ({ x: cx * 2, y: cy * 2 }),
+    });
+    const points: Array<{ type: string; x: number; y: number }> = [];
+    source.onPointer((p) => points.push(p));
+    target.dispatch('pointermove', { clientX: 10, clientY: 20, button: 0 });
+    target.dispatch('pointerdown', { clientX: 30, clientY: 40, button: 0 });
+    expect(points).toEqual([
+      { type: 'move', x: 20, y: 40 },
+      { type: 'down', x: 60, y: 80 },
+    ]);
+    expect(source.getActiveDevice()).toBe('kbm');
+    source.dispose();
+    clock.dispose();
+  });
+});

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { fonts, text } from '../generated';
 import { rgbTupleToStyle, type RgbaTuple } from './color';
+import { cssFontFamily } from './fontCss';
 
 export type FontId = keyof typeof fonts.assets | keyof typeof fonts.faces | string;
 export type TextId = string;
@@ -196,7 +197,7 @@ function getBrowserMeasureContext(): CanvasRenderingContext2D | null {
 function defaultMeasureAdvance(ch: string, fontFamily: string, fontSize: number): number {
   const ctx = getBrowserMeasureContext();
   if (ctx) {
-    ctx.font = `${fontSize}px "${fontFamily}"`;
+    ctx.font = `${fontSize}px ${cssFontFamily(fontFamily)}`;
     return ctx.measureText(ch).width;
   }
   if (ch === ' ') return fontSize * THIRD;
@@ -319,7 +320,7 @@ export function renderGlyphRunToTexture(
 
   const color = options.color ?? [1, 1, 1, 1];
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.font = `${run.fontSize}px "${run.fontFamily}"`;
+  ctx.font = `${run.fontSize}px ${cssFontFamily(run.fontFamily)}`;
   ctx.textBaseline = 'top';
   ctx.fillStyle = rgbTupleToStyle(color);
   ctx.globalAlpha = Math.min(1, Math.max(0, color[3]));

@@ -10,6 +10,7 @@ import {
   type SubStateId,
 } from './engine/fsm';
 import { createInput, type Action, type InputSource } from './engine/input';
+import { glyphPlatformForDevice, setKeyHelpGlyphPlatform } from './screens/shared/keyhelp';
 import { audio as generatedAudio, fixture, input as generatedInput, menuGraph, meta } from './generated';
 import { createCalendarScreen } from './screens/calendar';
 import { createEquipScreen } from './screens/equip';
@@ -91,7 +92,19 @@ function createWebGL2Renderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
 export function createApp(config: AppConfig): P3RApp {
   const { canvas, mode } = config;
   const clock = createClock(mode, meta.fps);
-  const input = createInput(generatedInput.bindings, generatedInput.repeat, clock);
+  const input = createInput(generatedInput.bindings, generatedInput.repeat, clock, {
+    toLogical: (clientX, clientY) => {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((clientX - rect.left) * meta.logicalWidth) / rect.width,
+        y: ((clientY - rect.top) * meta.logicalHeight) / rect.height,
+      };
+    },
+  });
+  // Glyph switching is realtime-only so deterministic replay/verify frames keep the XSX reference glyphs.
+  if (mode === 'realtime') {
+    input.onDeviceChange((device) => setKeyHelpGlyphPlatform(glyphPlatformForDevice(device)));
+  }
   const fsm = createMenuMachine(menuGraph, clock);
   const audio = createAudio(generatedAudio);
   const screens = new Map<ScreenId, ScreenModule>();
@@ -114,6 +127,7 @@ export function createApp(config: AppConfig): P3RApp {
   let seekReplayMode = false;
   let isReady = false;
   let pendingRealtimeRender = false;
+  let awaitingPreloadFor: SubStateId | null = null;
 
   const appRef: P3RApp = {
     clock,
@@ -172,6 +186,8 @@ export function createApp(config: AppConfig): P3RApp {
   }
 
   function renderFrame(frame = clock.frame): void {
+    // Realtime only: keep the previous frame on canvas while the target sub-state's textures load (no blank/flat boxes).
+    if (awaitingPreloadFor !== null) return;
     const active = screens.get(fsm.state().screenId);
     if (active) {
       active.render(frame);
@@ -228,14 +244,19 @@ export function createApp(config: AppConfig): P3RApp {
     }
     if (!seekReplayMode && from.subStateId !== to.subStateId) {
       const targetScreen = screens.get(to.screenId);
+      const holdFrame = mode === 'realtime';
+      if (holdFrame) awaitingPreloadFor = to.subStateId;
       void Promise.all([
         preloadState(to.subStateId),
         targetScreen?.preload?.(to.subStateId) ?? Promise.resolve(),
-      ]).then(() => {
-        if (!seekReplayMode && isReady && fsm.state().subStateId === to.subStateId) {
-          renderFrame(clock.frame);
-        }
-      });
+      ])
+        .catch((err: unknown) => console.warn('preload failed; will retry on next entry', err))
+        .then(() => {
+          if (awaitingPreloadFor === to.subStateId) awaitingPreloadFor = null;
+          if (!seekReplayMode && isReady && fsm.state().subStateId === to.subStateId) {
+            renderFrame(clock.frame);
+          }
+        });
     }
   });
 

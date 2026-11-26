@@ -39,6 +39,7 @@ function makeKeyboardEvent(
     ctrlKey: opts.ctrlKey ?? false,
     altKey: opts.altKey ?? false,
     metaKey: opts.metaKey ?? false,
+    preventDefault: () => undefined,
   };
 }
 
