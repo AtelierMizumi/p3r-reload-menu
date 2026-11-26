@@ -75,7 +75,10 @@
     "listBulletCyan": [0.294, 0.878, 0.996, 1.0],
     "scrollbarTrack": [0.0, 0.0, 0.0, 1.0],
     "scrollbarThumb": [1.0, 1.0, 1.0, 1.0],
-    "configBoardNavy": [0.09, 0.114, 0.282, 0.96],
+    "configBoardNavy": [0.043, 0.075, 0.227, 0.96],
+    "mp3GlowCyan": [0.14, 0.9, 1.0, 1.0],
+    "shardDark": [0.03, 0.09, 0.32, 0.72],
+    "shardMagenta": [0.78, 0.24, 0.45, 0.55],
     "dictionaryDarkBg": [0.0, 0.0, 0.192, 0.96],
     "dictionaryEdgeBand": [0.055, 0.09, 0.255, 0.96],
     "rewindSlotNavy": [0.09, 0.106, 0.318, 0.95],
@@ -272,7 +275,7 @@
     }
   },
   "config": {
-    "blueBoard": { "x": 0, "y": 540, "scale": 1.0 },
+    "blueBoard": { "x": 610, "y": 540, "scale": 1.15, "angleDeg": 18 },
     "whiteBoard": { "x": 0, "y": 850, "scale": 1.0 },
     "configPlg": { "x": 30, "y": 852, "scale": 1.04 },
     "bgmPlg": { "x": 30, "y": 852, "scale": 1.0 },
@@ -282,19 +285,33 @@
       "animBgmIn": "A_PC0051_UIA0022_BASE_SYSTEMCONFIGBGM",
       "animBgmLoop": "A_PC0051_UIA0023_BASE_SYSTEMCONFIGBGMLOOP",
       "animInFrames": 16,
-      "offsetX": 0,
-      "offsetY": 0,
+      "offsetX": 200,
+      "offsetY": -68,
       "clipTopX": 1.0,
       "clipBotX": 1.0,
       "clipFeather": 0.01,
+      "maskStrength": 1.0,
       "dropShadow": {
         "enabled": true,
-        "offsetX": 16,
+        "offsetX": 14,
         "offsetY": 10,
-        "color": [0.02, 0.05, 0.16, 1.0],
-        "opacity": 0.55
+        "color": [0.015, 0.035, 0.12, 1.0],
+        "opacity": 0.65
       }
     },
+    "mp3Glow": {
+      "x": 1475,
+      "y": 745,
+      "radiusX": 240,
+      "radiusY": 170,
+      "opacity": 0.85
+    },
+    "shards": [
+      { "points": [1038, 265, 1112, 316, 1126, 262, 1085, 290], "tint": "magenta" },
+      { "points": [1495, 290, 1528, 340, 1554, 305], "tint": "dark" },
+      { "points": [1686, 232, 1732, 265, 1748, 218], "tint": "dark" },
+      { "points": [1325, 675, 1362, 702, 1348, 728], "tint": "dark" }
+    ],
     "info": {
       "badgeX": 152,
       "badgeY": 80,
@@ -310,7 +327,8 @@
       "pillLeftX": 0,
       "pillRightX": 686,
       "pillHeight": 70,
-      "redStripeHeight": 10,
+      "cornerRadius": 10,
+      "redStripeHeight": 6,
       "textX": 176,
       "textYOffset": 15,
       "fontSize": 32,
@@ -319,15 +337,15 @@
       "maxWidth": 520
     },
     "guide": {
-      "promptOffsetY": -34,
+      "promptOffsetY": -50,
       "guideLabelX": 1365,
-      "guideLabelY": 970,
-      "guideLineX": 1425,
-      "guideLineY": 962,
-      "guideLineScaleX": 0.28,
-      "guideLineScaleY": 0.5,
+      "guideLabelY": 966,
+      "guideLineX": 1420,
+      "guideLineY": 974,
+      "guideLineScaleX": 0.92,
+      "guideLineScaleY": 0.6,
       "keyhelpRightX": 1882,
-      "keyhelpY": 1010,
+      "keyhelpY": 1014,
       "shadowOffsetX": 2,
       "shadowOffsetY": 2
     }

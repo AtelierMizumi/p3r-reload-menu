@@ -180,6 +180,22 @@ describe('system screen FSM and all 9 sub-states', () => {
     expect(fsm.state().subStateId).toBe('system.config');
   });
 
+  it('configures BlueBoard coverage, HeroGaussMask strength, MP3 glow, and rounded Config pill in system-layout', async () => {
+    const { measurements } = await import('../../../src/generated');
+    const sys = measurements['system-layout'] as {
+      config: {
+        blueBoard: { x: number; angleDeg?: number };
+        hero: { maskStrength?: number };
+        mp3Glow?: { x: number; y: number; opacity: number };
+        list: { cornerRadius?: number };
+      };
+    };
+    expect(sys.config.blueBoard.x).toBeGreaterThan(500);
+    expect(sys.config.hero.maskStrength).toBe(1);
+    expect(sys.config.mp3Glow?.opacity).toBeGreaterThan(0);
+    expect(sys.config.list.cornerRadius).toBeGreaterThan(0);
+  });
+
   it('handles system.dictionary navigation and scrolling across 12 entries', () => {
     const screen = createSystemScreen();
     const clock = createClock('deterministic', meta.fps);

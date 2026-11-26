@@ -54,6 +54,9 @@ export interface SystemLayoutMeasurement {
     readonly scrollbarTrack: RgbaTuple;
     readonly scrollbarThumb: RgbaTuple;
     readonly configBoardNavy: RgbaTuple;
+    readonly mp3GlowCyan: RgbaTuple;
+    readonly shardDark: RgbaTuple;
+    readonly shardMagenta: RgbaTuple;
     readonly dictionaryDarkBg: RgbaTuple;
     readonly dictionaryEdgeBand: RgbaTuple;
     readonly rewindSlotNavy: RgbaTuple;
@@ -221,7 +224,7 @@ export interface SystemLayoutMeasurement {
     };
   };
   readonly config: {
-    readonly blueBoard: { readonly x: number; readonly y: number; readonly scale: number };
+    readonly blueBoard: { readonly x: number; readonly y: number; readonly scale: number; readonly angleDeg?: number };
     readonly whiteBoard: { readonly x: number; readonly y: number; readonly scale: number };
     readonly configPlg: { readonly x: number; readonly y: number; readonly scale: number };
     readonly bgmPlg: { readonly x: number; readonly y: number; readonly scale: number };
@@ -236,8 +239,20 @@ export interface SystemLayoutMeasurement {
       readonly clipTopX: number;
       readonly clipBotX: number;
       readonly clipFeather: number;
+      readonly maskStrength?: number;
       readonly dropShadow?: CharaDropShadowConfig;
     };
+    readonly mp3Glow?: {
+      readonly x: number;
+      readonly y: number;
+      readonly radiusX: number;
+      readonly radiusY: number;
+      readonly opacity: number;
+    };
+    readonly shards?: ReadonlyArray<{
+      readonly points: readonly number[];
+      readonly tint: 'dark' | 'magenta' | 'cyan';
+    }>;
     readonly info: {
       readonly badgeX: number;
       readonly badgeY: number;
@@ -253,6 +268,7 @@ export interface SystemLayoutMeasurement {
       readonly pillLeftX: number;
       readonly pillRightX: number;
       readonly pillHeight: number;
+      readonly cornerRadius?: number;
       readonly redStripeHeight: number;
       readonly textX: number;
       readonly textYOffset: number;
@@ -846,6 +862,50 @@ export function createSlantedQuadGeometry(
   color: RgbaTuple,
 ): THREE.BufferGeometry {
   return createSolidPolygonGeometry([x0, 0, x1, 0, x1 - slant, height, x0 - slant, height], color);
+}
+
+/**
+ * Build a rectangle geometry with rounded right corners (`radius > 0`),
+ * keeping the left edge square against the screen boundary and baking vertex colors.
+ */
+export function createRightRoundedRectGeometry(
+  x0: number,
+  x1: number,
+  height: number,
+  radius: number,
+  color: RgbaTuple,
+  topOnly = false,
+): THREE.BufferGeometry {
+  const width = Math.max(0, x1 - x0);
+  const r = Math.max(0, Math.min(radius, width * getSystemLayout().constants.half, height * getSystemLayout().constants.half));
+  if (r <= 0) {
+    return createSolidPolygonGeometry([x0, 0, x1, 0, x1, height, x0, height], color);
+  }
+  const shape = new THREE.Shape();
+  shape.moveTo(x0, 0);
+  shape.lineTo(x1 - r, 0);
+  shape.quadraticCurveTo(x1, 0, x1, r);
+  if (topOnly) {
+    shape.lineTo(x1, height);
+  } else {
+    shape.lineTo(x1, height - r);
+    shape.quadraticCurveTo(x1, height, x1 - r, height);
+  }
+  shape.lineTo(x0, height);
+  shape.closePath();
+
+  const geom = new THREE.ShapeGeometry(shape, 4);
+  const count = geom.getAttribute('position').count;
+  const colors = new Float32Array(count * COLOR_STRIDE);
+  for (let i = 0; i < count; i++) {
+    const base = i * COLOR_STRIDE;
+    colors[base] = color[0];
+    colors[base + 1] = color[1];
+    colors[base + 2] = color[2];
+    colors[base + 3] = color[3];
+  }
+  geom.setAttribute('color', new THREE.BufferAttribute(colors, COLOR_STRIDE));
+  return geom;
 }
 
 /** Build an axis-aligned rectangle BufferGeometry with top-down UVs for shader quads or flat fills. */

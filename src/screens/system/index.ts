@@ -46,6 +46,7 @@ import {
   type TutorialTab,
 } from './data';
 import {
+  createRightRoundedRectGeometry,
   createSlantedQuadGeometry,
   createSolidPolygonGeometry,
   createSystemTextCache,
@@ -54,6 +55,52 @@ import {
   createTransformedTriangleGeometry,
   getSystemLayout,
 } from './helpers';
+
+const CONFIG_BG_TARGET = 'RT_UI_Camp_ConfigBg';
+
+const SYSTEM_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const CONFIG_BG_COPY_FRAG = /* glsl */ `
+uniform sampler2D uTex;
+varying vec2 vUv;
+void main() {
+  vec4 raw = texture2D(uTex, vUv);
+  vec3 lin = pow(max(raw.rgb, vec3(0.0)), vec3(2.2));
+  gl_FragColor = vec4(lin, 1.0);
+}
+`;
+
+const CONFIG_BG_BLIT_FRAG = /* glsl */ `
+uniform sampler2D uTex;
+varying vec2 vUv;
+void main() {
+  vec4 c = texture2D(uTex, vUv);
+  gl_FragColor = vec4(c.rgb, 1.0);
+  #include <colorspace_fragment>
+}
+`;
+
+const MP3_GLOW_FRAG = /* glsl */ `
+uniform vec3 uColor;
+uniform float uOpacity;
+varying vec2 vUv;
+void main() {
+  vec2 centered = (vUv - vec2(0.5)) * 2.0;
+  float r = length(centered);
+  float halo = pow(clamp(1.0 - r, 0.0, 1.0), 2.4);
+  float core = pow(clamp(1.0 - r * 2.1, 0.0, 1.0), 2.8);
+  vec3 rgb = mix(uColor, vec3(0.88, 0.98, 1.0), core * 0.75);
+  float alpha = clamp((halo * 0.72 + core * 0.9) * uOpacity, 0.0, 1.0);
+  gl_FragColor = vec4(rgb, alpha);
+  #include <colorspace_fragment>
+}
+`;
 
 const SYSTEM_SUBSTATES = [
   'system.top',
@@ -168,6 +215,10 @@ export function createSystemScreen(): SystemScreenModule {
   const modalBatch = createSpriteBatch();
 
   // Persistent scenes per compositor pass
+  const configBgCopyScene = create2DScene('system-config-bg-copy');
+  const configSubBgScene = create2DScene('system-config-sub-bg');
+  const configBlueBoardScene = create2DScene('system-config-blueboard');
+  const configBgBlitScene = create2DScene('system-config-bg-blit');
   const plgBgScene = create2DScene('system-plg-bg');
   const heroScene = create2DScene('system-hero');
   const topBaseSprScene = create2DScene('system-top-base-spr');
@@ -180,6 +231,34 @@ export function createSystemScreen(): SystemScreenModule {
   const subTextScene = create2DScene('system-sub-text');
   const overlayScene = create2DScene('system-overlay');
   const modalScene = create2DScene('system-modal');
+
+  const configBgCopyGeom = createFullscreenQuadGeometry(meta.logicalWidth, meta.logicalHeight);
+  const configBgCopyMat = new THREE.ShaderMaterial({
+    uniforms: { uTex: { value: null } },
+    vertexShader: SYSTEM_VERT,
+    fragmentShader: CONFIG_BG_COPY_FRAG,
+    blending: THREE.NoBlending,
+    transparent: false,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const configBgCopyMesh = createMesh2D(configBgCopyGeom, configBgCopyMat, 0, 0, 0);
+  configBgCopyScene.add(configBgCopyMesh);
+
+  const configBgBlitGeom = createFullscreenQuadGeometry(meta.logicalWidth, meta.logicalHeight);
+  const configBgBlitMat = new THREE.ShaderMaterial({
+    uniforms: { uTex: { value: null } },
+    vertexShader: SYSTEM_VERT,
+    fragmentShader: CONFIG_BG_BLIT_FRAG,
+    transparent: false,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const configBgBlitMesh = createMesh2D(configBgBlitGeom, configBgBlitMat, 0, 0, 0);
+  configBgBlitMesh.visible = false;
+  configBgBlitScene.add(configBgBlitMesh);
 
   let charaBlitMat: THREE.ShaderMaterial | null = null;
   let charaBlitMesh: THREE.Mesh | null = null;
@@ -313,8 +392,31 @@ export function createSystemScreen(): SystemScreenModule {
     if (!compositor) {
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
-        { id: 'system-sub-bg', target: null, scene: subBgScene, camera: cam, blendMode: 'normal' },
-        { id: 'system-plg-bg', target: null, scene: plgBgScene, camera: cam, blendMode: 'normal' },
+        {
+          id: 'system-config-bg-copy',
+          target: CONFIG_BG_TARGET,
+          clear: true,
+          blendMode: 'opaque',
+          scene: configBgCopyScene,
+          camera: cam,
+          render: (ctx) => {
+            configBgCopyMat.uniforms.uTex.value = ctx.getTargetTexture(BACKDROP_FINAL_TARGET);
+          },
+        },
+        { id: 'system-config-sub-bg-rt', target: CONFIG_BG_TARGET, blendMode: 'normal', scene: configSubBgScene, camera: cam },
+        { id: 'system-config-blueboard-rt', target: CONFIG_BG_TARGET, blendMode: 'normal', scene: configBlueBoardScene, camera: cam },
+        {
+          id: 'system-config-bg-blit',
+          target: null,
+          blendMode: 'normal',
+          scene: configBgBlitScene,
+          camera: cam,
+          render: (ctx) => {
+            configBgBlitMat.uniforms.uTex.value = ctx.getTargetTexture(CONFIG_BG_TARGET);
+          },
+        },
+        { id: 'system-sub-bg', target: null, blendMode: 'normal', scene: subBgScene, camera: cam },
+        { id: 'system-plg-bg', target: null, blendMode: 'normal', scene: plgBgScene, camera: cam },
         {
           id: 'system-hero',
           target: null,
@@ -323,7 +425,11 @@ export function createSystemScreen(): SystemScreenModule {
           blendMode: 'normal',
           render: (ctx) => {
             if (!charaStage || !charaBlitMat || !charaBlitMesh || !charaBlitMesh.visible) return;
-            charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
+            const isConfig = currentSubState === 'system.config' || currentSubState === 'system.configDetail';
+            charaStage.setBackdropTexture(
+              ctx.getTargetTexture(isConfig ? CONFIG_BG_TARGET : BACKDROP_FINAL_TARGET),
+              isConfig,
+            );
             charaStage.setBackdropOffsetPx(charaBlitMesh.position.x, charaBlitMesh.position.y);
             charaBlitMat.uniforms.uCharaTex.value = charaStage.render(ctx.frame);
           },
@@ -472,6 +578,7 @@ export function createSystemScreen(): SystemScreenModule {
       const maskTex = resolveAssetTex(HERO_MASK_SYSTEM_KEY);
       charaBlitMat.uniforms.uHeroMaskTex.value = maskTex;
       charaBlitMat.uniforms.uHasMask.value = maskTex ? 1 : 0;
+      charaBlitMat.uniforms.uMaskStrength.value = 0;
       charaBlitMat.uniforms.uClipTopX.value = m.systemTop.hero.clipTopX;
       charaBlitMat.uniforms.uClipBotX.value = m.systemTop.hero.clipBotX;
       charaBlitMat.uniforms.uClipFeather.value = m.systemTop.hero.clipFeather;
@@ -721,15 +828,6 @@ export function createSystemScreen(): SystemScreenModule {
         },
         guideShadow,
       );
-    }
-    if (gBg) {
-      drawSprite(overlayBatch, gBg, {
-        x: guide.guideLabelX,
-        y: guide.guideLabelY,
-        scaleX: 1,
-        scaleY: 1,
-        color: shadowLin,
-      });
     }
     if (gFg) {
       drawSpriteWithShadow(
@@ -1054,7 +1152,9 @@ export function createSystemScreen(): SystemScreenModule {
     const activeCat = configCategories[configCategoryIndex] ?? configCategories[0];
     const isBgm = activeCat.id === 'CFG_24';
 
-    subBgScene.add(
+    configBgBlitMesh.visible = true;
+
+    configSubBgScene.add(
       createMesh2D(
         createTopDownRectGeometry(meta.logicalWidth, meta.logicalHeight, srgbToLinearTuple(c.backdropTint)),
         new THREE.MeshBasicMaterial({
@@ -1098,7 +1198,7 @@ export function createSystemScreen(): SystemScreenModule {
           depthTest: false,
           depthWrite: false,
         });
-        subBgScene.add(
+        configSubBgScene.add(
           createMesh2D(
             createTopDownRectGeometry(meta.logicalWidth, meta.logicalHeight * m.constants.quarter, c.white),
             eqMat,
@@ -1110,11 +1210,12 @@ export function createSystemScreen(): SystemScreenModule {
       }
     }
 
-    addPlgShape(plgBgScene, findCampPlg('BlueBoard'), {
+    addPlgShape(configBlueBoardScene, findCampPlg('BlueBoard'), {
       x: cfg.blueBoard.x,
       y: cfg.blueBoard.y,
       scaleX: cfg.blueBoard.scale,
       scaleY: cfg.blueBoard.scale,
+      angleDeg: cfg.blueBoard.angleDeg,
       color: c.configBoardNavy,
     });
     addPlgShape(plgBgScene, findCampPlg('WhiteBoard'), {
@@ -1144,12 +1245,47 @@ export function createSystemScreen(): SystemScreenModule {
       const maskTex = resolveAssetTex(isBgm && isDetail ? HERO_MASK_BGM_KEY : HERO_MASK_CONFIG_KEY);
       charaBlitMat.uniforms.uHeroMaskTex.value = maskTex;
       charaBlitMat.uniforms.uHasMask.value = maskTex ? 1 : 0;
+      charaBlitMat.uniforms.uMaskStrength.value = maskTex ? (cfg.hero.maskStrength ?? 1) : 0;
       charaBlitMat.uniforms.uClipTopX.value = cfg.hero.clipTopX;
       charaBlitMat.uniforms.uClipBotX.value = cfg.hero.clipBotX;
       charaBlitMat.uniforms.uClipFeather.value = cfg.hero.clipFeather;
       setCharaBlitShadow(charaBlitMat, cfg.hero.dropShadow ?? null);
       charaBlitMesh.position.set(cfg.hero.offsetX, cfg.hero.offsetY, 0);
       charaBlitMesh.visible = true;
+    }
+
+    if (cfg.mp3Glow) {
+      const gw = cfg.mp3Glow.radiusX * 2;
+      const gh = cfg.mp3Glow.radiusY * 2;
+      const glowLin = srgbToLinearTuple(c.mp3GlowCyan);
+      const glowGeom = createTopDownRectGeometry(gw, gh, c.white);
+      const glowMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uColor: { value: new THREE.Vector3(glowLin[0], glowLin[1], glowLin[2]) },
+          uOpacity: { value: cfg.mp3Glow.opacity },
+        },
+        vertexShader: SYSTEM_VERT,
+        fragmentShader: MP3_GLOW_FRAG,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      overlayScene.add(
+        createMesh2D(glowGeom, glowMat, cfg.mp3Glow.x - cfg.mp3Glow.radiusX, cfg.mp3Glow.y - cfg.mp3Glow.radiusY, 0),
+      );
+    }
+
+    if (cfg.shards) {
+      for (const shard of cfg.shards) {
+        const tint =
+          shard.tint === 'magenta'
+            ? c.shardMagenta
+            : shard.tint === 'cyan'
+              ? c.mp3GlowCyan
+              : c.shardDark;
+        addSolidPoly(overlayScene, shard.points, tint);
+      }
     }
 
     // Top info strip
@@ -1184,11 +1320,11 @@ export function createSystemScreen(): SystemScreenModule {
         const rowY = cfg.list.startY + i * cfg.list.rowPitchY;
         const selected = i === configCategoryIndex;
         if (selected) {
-          const pillGeom = createSlantedQuadGeometry(
+          const pillGeom = createRightRoundedRectGeometry(
             cfg.list.pillLeftX,
             cfg.list.pillRightX,
             cfg.list.pillHeight,
-            m.tutorial.list.pillSlant,
+            cfg.list.cornerRadius ?? 0,
             srgbToLinearTuple(c.white),
           );
           subListScene.add(
@@ -1206,12 +1342,13 @@ export function createSystemScreen(): SystemScreenModule {
               0,
             ),
           );
-          const stripeGeom = createSlantedQuadGeometry(
+          const stripeGeom = createRightRoundedRectGeometry(
             cfg.list.pillLeftX,
             cfg.list.pillRightX,
             cfg.list.redStripeHeight,
-            m.tutorial.list.pillSlant,
+            cfg.list.cornerRadius ?? 0,
             srgbToLinearTuple(c.rowStripePink),
+            true,
           );
           subListScene.add(
             createMesh2D(
@@ -1247,11 +1384,11 @@ export function createSystemScreen(): SystemScreenModule {
         const rowY = cfg.list.startY + (i - configDetailScroll) * cfg.list.rowPitchY;
         const selected = i === configDetailCursor;
         if (selected) {
-          const pillGeom = createSlantedQuadGeometry(
+          const pillGeom = createRightRoundedRectGeometry(
             cfg.list.pillLeftX,
             cfg.list.detailPillRightX,
             cfg.list.pillHeight,
-            m.tutorial.list.pillSlant,
+            cfg.list.cornerRadius ?? 0,
             srgbToLinearTuple(c.white),
           );
           subListScene.add(
@@ -2510,6 +2647,9 @@ export function createSystemScreen(): SystemScreenModule {
       syncFromFsm();
 
       backdrop.update(frame, campOpenFrame);
+      configBgBlitMesh.visible = false;
+      clearSceneObjects(configSubBgScene);
+      clearSceneObjects(configBlueBoardScene);
       clearSceneObjects(plgBgScene);
       clearSceneObjects(topBaseSprScene);
       clearSceneObjects(topRedCursorScene);
@@ -2566,6 +2706,10 @@ export function createSystemScreen(): SystemScreenModule {
       charaStage = null;
       compositor?.dispose();
       compositor = null;
+      configBgCopyGeom.dispose();
+      configBgCopyMat.dispose();
+      configBgBlitGeom.dispose();
+      configBgBlitMat.dispose();
       textCache.dispose();
       baseBatch.clear();
       selectedBatch.clear();
