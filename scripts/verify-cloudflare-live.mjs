@@ -212,6 +212,60 @@ async function measureLoadAndFrames(page, targetUrl, { walkScreens }) {
   };
 }
 
+async function verifyLiveFreshnessAndStory(baseUrl) {
+  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  const localIndexPath = join(REPO_ROOT, 'dist', 'index.html');
+  let expectedBundle = null;
+  if (existsSync(localIndexPath)) {
+    const localHtml = readFileSync(localIndexPath, 'utf8');
+    const m = localHtml.match(/\/assets\/index-[A-Za-z0-9_-]+\.js/);
+    expectedBundle = m ? m[0] : null;
+  }
+
+  const rootRes = await fetch(`${normalizedBase}/`, { cache: 'no-store' });
+  const rootHtml = await rootRes.text();
+  const liveMatch = rootHtml.match(/\/assets\/index-[A-Za-z0-9_-]+\.js/);
+  const liveBundle = liveMatch ? liveMatch[0] : null;
+  const bundleMatchesLocalDist =
+    expectedBundle !== null ? liveBundle === expectedBundle : liveBundle !== null;
+
+  const swRes = await fetch(`${normalizedBase}/sw.js`, { cache: 'no-store' });
+  const storyRes = await fetch(`${normalizedBase}/story/`, { cache: 'no-store' });
+  const storyHtml = await storyRes.text();
+  const storyContainsExpectedMarkers =
+    storyRes.status === 200 &&
+    storyHtml.includes('p3r-reload-menu') &&
+    storyHtml.includes('F_camp');
+
+  const imgPaths = [...new Set([...storyHtml.matchAll(/\/@p3r\/reports\/story\/[A-Za-z0-9._-]+\.webp/g)].map((m) => m[0]))];
+  const storyImages = [];
+  for (const imgPath of imgPaths) {
+    const res = await fetch(`${normalizedBase}${imgPath}`, { method: 'HEAD', cache: 'no-store' });
+    storyImages.push({
+      path: imgPath,
+      status: res.status,
+      contentType: res.headers.get('content-type') ?? '',
+    });
+  }
+
+  const allStoryImagesOk =
+    storyImages.length >= 7 &&
+    storyImages.every((item) => item.status === 200 && item.contentType.includes('image/webp'));
+
+  return {
+    rootStatus: rootRes.status,
+    expectedBundle,
+    liveBundle,
+    bundleMatchesLocalDist,
+    swStatus: swRes.status,
+    storyStatus: storyRes.status,
+    storyContainsExpectedMarkers,
+    storyImageCount: storyImages.length,
+    allStoryImagesOk,
+    storyImages,
+  };
+}
+
 async function main() {
   const baseUrl = process.argv[2] || 'https://p3r-menu.minhthuan.dev/';
   const useGpu = process.argv.includes('--gpu');
@@ -220,6 +274,8 @@ async function main() {
     '--ignore-gpu-blocklist',
     ...(useGpu ? ['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan'] : []),
   ];
+
+  const freshness = await verifyLiveFreshnessAndStory(baseUrl);
 
   const browser = await chromium.launch({ headless: true, args: launchArgs });
   try {
@@ -235,6 +291,7 @@ async function main() {
     const report = {
       checkedAt: new Date().toISOString(),
       targetUrl: baseUrl,
+      freshness,
       coldLoad,
       warmLoad,
     };
@@ -242,6 +299,11 @@ async function main() {
     console.log(JSON.stringify(report, null, 2));
 
     if (
+      !freshness.bundleMatchesLocalDist ||
+      freshness.swStatus !== 200 ||
+      freshness.storyStatus !== 200 ||
+      !freshness.storyContainsExpectedMarkers ||
+      !freshness.allStoryImagesOk ||
       coldLoad.failedRequests.length > 0 ||
       coldLoad.badResponses.length > 0 ||
       coldLoad.consoleErrors.length > 0 ||

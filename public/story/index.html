@@ -1,0 +1,991 @@
+<!doctype html>
+<html lang="vi" data-theme="makoto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>P3R Reload Menu — Từ .pak gốc đến 60 FPS WebGL2 &amp; Mitsuru F_camp</title>
+  <meta name="description" content="Hành trình kỹ thuật từ A đến Z tái dựng menu 3D Persona 3 Reload trên trình duyệt ở 60 FPS Zero-Churn WebGL2, Shader ADR 0008, Mitsuru F_camp, osu!lazer audio, AI Agent AFK và Cloudflare R2 Free Tier." />
+  <style>
+    :root {
+      --bg-deep: #040b1d;
+      --bg-surface: #071535;
+      --bg-card: rgba(9, 24, 58, 0.88);
+      --bg-code: #030816;
+      --accent: #26c8ff;
+      --accent-strong: #0077ff;
+      --accent-hot: #ff1e56;
+      --accent-soft: rgba(38, 200, 255, 0.14);
+      --border: rgba(73, 214, 255, 0.28);
+      --text-main: #edf4ff;
+      --text-muted: #9eb6d9;
+      --text-invert: #040b1d;
+      --diagram-bg: #051029;
+      --diagram-box: #0a214d;
+      --diagram-stroke: #34ccff;
+      --shadow-slant: -10deg;
+    }
+
+    html[data-theme="crimson"] {
+      --bg-deep: #16040a;
+      --bg-surface: #280812;
+      --bg-card: rgba(45, 10, 20, 0.9);
+      --bg-code: #0e0206;
+      --accent: #ff4d6d;
+      --accent-strong: #c9184a;
+      --accent-hot: #26c8ff;
+      --accent-soft: rgba(255, 77, 109, 0.15);
+      --border: rgba(255, 77, 109, 0.34);
+      --text-main: #fff1f4;
+      --text-muted: #dfb0bc;
+      --text-invert: #16040a;
+      --diagram-bg: #1e050d;
+      --diagram-box: #3a0b1a;
+      --diagram-stroke: #ff5c7c;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: "Inter", "Noto Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(1200px 600px at 85% -10%, var(--accent-soft), transparent 65%),
+        linear-gradient(155deg, var(--bg-deep) 0%, var(--bg-surface) 55%, var(--bg-deep) 100%);
+      color: var(--text-main);
+      line-height: 1.72;
+      font-size: 16.5px;
+      overflow-x: hidden;
+      transition: background 0.35s ease, color 0.25s ease;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover { text-decoration: underline; }
+
+    code, pre {
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .progress-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 3px;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-hot));
+      z-index: 200;
+      transition: width 0.08s linear;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 150;
+      backdrop-filter: blur(12px);
+      background: rgba(4, 11, 29, 0.84);
+      border-bottom: 1px solid var(--border);
+    }
+    html[data-theme="crimson"] .topbar {
+      background: rgba(22, 4, 10, 0.86);
+    }
+
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      font-size: 0.92rem;
+    }
+
+    .brand-tag {
+      background: var(--accent);
+      color: var(--text-invert);
+      padding: 3px 10px;
+      transform: skewX(var(--shadow-slant));
+      display: inline-block;
+      font-weight: 900;
+    }
+
+    .topbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-main);
+      cursor: pointer;
+      transform: skewX(var(--shadow-slant));
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn > span {
+      transform: skewX(10deg);
+      display: inline-block;
+    }
+    .btn:hover {
+      border-color: var(--accent);
+      text-decoration: none;
+      transform: skewX(var(--shadow-slant)) translateY(-1px);
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--text-invert);
+      border-color: var(--accent);
+    }
+    .btn-hot {
+      background: var(--accent-hot);
+      color: #ffffff;
+      border-color: var(--accent-hot);
+    }
+
+    .layout {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 36px 20px 84px;
+      display: grid;
+      grid-template-columns: 230px minmax(0, 1fr);
+      gap: 36px;
+      align-items: start;
+    }
+
+    .toc {
+      position: sticky;
+      top: 76px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      padding: 16px 14px;
+      font-size: 0.86rem;
+    }
+    .toc h2 {
+      margin: 0 0 10px;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+    }
+    .toc ol {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .toc a {
+      color: var(--text-muted);
+      transition: color 0.15s ease;
+    }
+    .toc a:hover, .toc a.active {
+      color: var(--text-main);
+      font-weight: 700;
+    }
+
+    article {
+      min-width: 0;
+    }
+
+    .hero {
+      position: relative;
+      padding: 34px 32px;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0.25));
+      border: 1px solid var(--border);
+      border-left: 6px solid var(--accent);
+      margin-bottom: 34px;
+      overflow: hidden;
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      right: -70px;
+      top: -40px;
+      width: 240px;
+      height: 140%;
+      background: var(--accent-soft);
+      transform: rotate(16deg);
+      pointer-events: none;
+    }
+
+    .kicker {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 14px;
+      font-size: clamp(1.85rem, 3.2vw, 2.75rem);
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+    }
+
+    .hero-lead {
+      font-size: 1.08rem;
+      color: var(--text-muted);
+      max-width: 68ch;
+      margin: 0 0 22px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .metric-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      position: relative;
+      z-index: 2;
+    }
+    .metric-box {
+      background: rgba(0, 0, 0, 0.34);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+    }
+    .metric-val {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--accent);
+      line-height: 1.2;
+    }
+    .metric-lbl {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+      margin: 22px 0 30px;
+    }
+
+    figure {
+      margin: 22px 0;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 10px;
+    }
+    .compare-grid figure {
+      margin: 0;
+    }
+    figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      cursor: zoom-in;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    figcaption {
+      margin-top: 8px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .callout {
+      padding: 14px 18px;
+      background: var(--accent-soft);
+      border-left: 4px solid var(--accent);
+      margin: 20px 0;
+      font-size: 0.95rem;
+    }
+    .callout strong { color: var(--accent); }
+
+    blockquote {
+      margin: 22px 0;
+      padding: 14px 20px;
+      border-left: 4px solid var(--accent-hot);
+      background: rgba(255, 255, 255, 0.03);
+      font-style: italic;
+      color: var(--text-main);
+    }
+
+    section.act {
+      margin-top: 48px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .act-label {
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--accent);
+    }
+    h2 {
+      margin: 6px 0 16px;
+      font-size: clamp(1.38rem, 2.2vw, 1.85rem);
+      line-height: 1.25;
+    }
+    h3 {
+      margin: 26px 0 10px;
+      font-size: 1.15rem;
+      color: var(--accent);
+    }
+
+    pre {
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 0.84rem;
+      line-height: 1.55;
+      margin: 16px 0;
+      color: #d9e8ff;
+    }
+    code {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 0.88em;
+    }
+    pre code {
+      background: none;
+      padding: 0;
+      border-radius: 0;
+      font-size: inherit;
+    }
+
+    .diagram-card {
+      margin: 22px 0;
+      background: var(--diagram-bg);
+      border: 1px solid var(--border);
+      padding: 16px;
+    }
+    .diagram-card svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .diagram-caption {
+      margin-top: 8px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 18px 0;
+      font-size: 0.9rem;
+      background: var(--bg-card);
+    }
+    th, td {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 800;
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 16, 0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      padding: 24px;
+      z-index: 500;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 94vw;
+      max-height: 82vh;
+      border: 1px solid var(--border);
+    }
+    .lightbox-cap {
+      margin-top: 12px;
+      color: #edf4ff;
+      font-size: 0.92rem;
+      text-align: center;
+      max-width: 80ch;
+    }
+    .lightbox-hint {
+      margin-top: 6px;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+    }
+
+    footer {
+      margin-top: 56px;
+      padding: 28px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    @media (max-width: 960px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      .toc {
+        position: static;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="progress-bar" id="progressBar"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-tag">P3R // CASE STUDY</span>
+        <span>Menu 3D 60 FPS &amp; F_camp</span>
+      </div>
+      <div class="topbar-controls">
+        <button class="btn" id="themeToggle" type="button" aria-label="Chuyển bảng màu Makoto Blue hoặc Kirijo Crimson">
+          <span id="themeLabel">Theme: Makoto Blue</span>
+        </button>
+        <a class="btn btn-primary" href="/" target="_blank" rel="noopener"><span>Mở Menu Chính (/)</span></a>
+        <a class="btn btn-hot" href="/?mode=playground" target="_blank" rel="noopener"><span>Thử Mitsuru F_camp</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <nav class="toc" aria-label="Mục lục bài viết">
+      <h2>Mục Lục (A → Z)</h2>
+      <ol>
+        <li><a href="#act-1">Hồi 1: Clean-Room &amp; 4,721 Provenance Records</a></li>
+        <li><a href="#act-2">Hồi 2: Cuộc chiến 60 FPS Zero-Churn WebGL2</a></li>
+        <li><a href="#act-3">Hồi 3: Shader phẳng &amp; Phép biến hình F_camp</a></li>
+        <li><a href="#act-4">Hồi 4: osu! Audio, Input PC &amp; 10 màn hình</a></li>
+        <li><a href="#act-5">Hồi 5: Đường ray cho AI Agent chạy AFK</a></li>
+        <li><a href="#act-6">Hồi 6: 942 MiB trên Cloudflare Free Tier</a></li>
+        <li><a href="#verification">Takeaway &amp; Verification</a></li>
+      </ol>
+    </nav>
+
+    <article>
+      <section class="hero">
+        <span class="kicker">WebGL2 • Reverse Engineering • Flat Graphic Shader</span>
+        <h1>Từ <code>.pak</code> gốc đến 60 FPS WebGL2: Tái dựng menu 3D Persona 3 Reload trên trình duyệt — và chế bộ chuyển đổi đưa Mitsuru vào thế chỗ</h1>
+        <p class="hero-lead">
+          Mở ngay hai tab <a href="/" target="_blank" rel="noopener">p3r-menu.minhthuan.dev/</a> và <a href="/?mode=playground" target="_blank" rel="noopener">?mode=playground</a>: một bên là Makoto Yuki bản xanh lam cổ điển, một bên là Mitsuru Kirijo khoác tông đỏ thẫm dù cô vốn chưa từng có menu Pause 3D riêng trong game. Làm sao bê nguyên hệ thống UI 10 màn hình của Atlus lên trình duyệt ở 60 FPS mà không đoán mò lấy một con số?
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="/" target="_blank" rel="noopener"><span>Trải nghiệm Makoto Blue (/)</span></a>
+          <a class="btn btn-hot" href="/?mode=playground" target="_blank" rel="noopener"><span>Mở Mitsuru Kirijo Playground</span></a>
+        </div>
+
+        <div class="metric-strip">
+          <div class="metric-box">
+            <div class="metric-val">4,721</div>
+            <div class="metric-lbl">Provenance records từ .pak</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val">0 / 0</div>
+            <div class="metric-lbl">Shader &amp; VBO churn khi idle</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val">148 / 148</div>
+            <div class="metric-lbl">Unit tests + 6/6 Gates PASS</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val">942.36 MiB</div>
+            <div class="metric-lbl">Cloudflare R2 + 100% Cache HIT</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="compare-grid">
+        <figure>
+          <img src="/@p3r/reports/story/hero-makoto-root.webp" alt="Menu chính Persona 3 Reload với Makoto Yuki bản xanh lam trên trình duyệt" />
+          <figcaption><strong>Mặc định tại <code>/</code>:</strong> Makoto Yuki (<code>PC0051</code>) dựng từ asset <code>.pak</code> gốc, đổ bóng phẳng 2-tone và keycap PC <code>_Win64</code>.</figcaption>
+        </figure>
+        <figure>
+          <img src="/@p3r/reports/story/hero-mitsuru-fcamp.webp" alt="Chế độ Playground chuyển đổi Mitsuru Kirijo sang phong cách Camp đỏ thẫm bằng F_camp" loading="eager" />
+          <figcaption><strong>Playground tại <code>/?mode=playground</code>:</strong> Mitsuru Kirijo (<code>PC0005</code> — vốn chỉ có mô hình Field PBR) được bộ chuyển đổi vạn năng <code>F_camp</code> biến thành đồ họa phẳng đỏ thẫm kèm phụ kiện Makoto.</figcaption>
+        </figure>
+      </div>
+
+      <div class="callout">
+        <strong>Ranh giới Clean-Room (ADR 0001):</strong> Dự án là nghiên cứu kỹ thuật phi thương mại trích xuất cục bộ từ bản game hợp pháp của tác giả. Kho lưu trữ Git hoàn toàn không chứa asset nhị phân game gốc hay thư mục <code>src/generated/</code>; các gate tự động sẽ đánh rớt build ngay nếu phát hiện một file nhị phân bị track.
+      </div>
+
+      <blockquote>
+        “Application code under <code>src/</code> (except <code>src/generated/</code>) may not contain color literals or numeric literals outside <code>{-1, 0, 1, 2, 3, 4}</code>.” — <em>ADR 0003: Values enter the app only through generated modules</em>
+      </blockquote>
+
+      <section class="act" id="act-1">
+        <div class="act-label">Hồi 1</div>
+        <h2>Clean-Room &amp; Bản Đồ 4,721 "Giấy Khai Sinh" Từ <code>.pak</code></h2>
+        <p>
+          Sai lầm kinh điển khi làm lại UI game trên web là mở ảnh screenshot bên cạnh rồi ngồi chỉnh tay <code>top: 142px</code>, chọn màu xanh “tạm tạm giống”. Với một menu chuyển động liên hoàn ở 60 FPS và nghiêng góc toàn cục như Persona 3 Reload, sai vài pixel hay sai hàm easing là toàn bộ mặt kính 3D và chữ trượt mất ngay cái hồn gốc.
+        </p>
+        <p>
+          Thay vì đoán, <code>p3r-reload-menu</code> đặt ra hệ thống phân cấp nguồn sự thật (<strong>ADR 0002</strong>): dữ liệu nhị phân rút thẳng từ <code>.pak</code> (<code>DT_CampParam*</code>, bảng <code>BMD</code>, đa giác <code>PLG</code>, hoạt ảnh giao diện <code>UIM</code>, sprite atlas, <code>GLB</code>) luôn đứng cao nhất; tiếp theo là phép đo tọa độ trên footage 60 FPS; cuối cùng mới tới giá trị dẫn xuất có khai báo quan hệ phụ thuộc (DAG).
+        </p>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 880 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sơ đồ luồng dữ liệu từ .pak qua pipeline sinh mã vào runtime">
+            <rect x="16" y="45" width="160" height="90" rx="6" fill="var(--diagram-box)" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <text x="96" y="82" text-anchor="middle" fill="var(--text-main)" font-size="14" font-weight="700">UE .pak / Footage</text>
+            <text x="96" y="106" text-anchor="middle" fill="var(--text-muted)" font-size="12">DT_Camp, UIM, PLG, GLB</text>
+
+            <path d="M176 90 L226 90" stroke="var(--diagram-stroke)" stroke-width="2.5" marker-end="url(#arrow1)" />
+
+            <rect x="228" y="45" width="175" height="90" rx="6" fill="var(--diagram-box)" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <text x="315" y="82" text-anchor="middle" fill="var(--text-main)" font-size="14" font-weight="700">Python Pipeline</text>
+            <text x="315" y="106" text-anchor="middle" fill="var(--text-muted)" font-size="12">data/measurements/*.json</text>
+
+            <path d="M403 90 L453 90" stroke="var(--diagram-stroke)" stroke-width="2.5" marker-end="url(#arrow1)" />
+
+            <rect x="455" y="45" width="185" height="90" rx="6" fill="var(--diagram-box)" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <text x="547" y="82" text-anchor="middle" fill="var(--text-main)" font-size="14" font-weight="700">pnpm gen</text>
+            <text x="547" y="106" text-anchor="middle" fill="var(--text-muted)" font-size="12">src/generated + provenance</text>
+
+            <path d="M640 90 L690 90" stroke="var(--diagram-stroke)" stroke-width="2.5" marker-end="url(#arrow1)" />
+
+            <rect x="692" y="45" width="172" height="90" rx="6" fill="var(--diagram-box)" stroke="var(--accent-hot)" stroke-width="2" />
+            <text x="778" y="82" text-anchor="middle" fill="var(--text-main)" font-size="14" font-weight="700">6 Quality Gates</text>
+            <text x="778" y="106" text-anchor="middle" fill="var(--text-muted)" font-size="12">no-magic, provenance, hygiene</text>
+
+            <defs>
+              <marker id="arrow1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <polygon points="0,0 8,4 0,8" fill="var(--diagram-stroke)" />
+              </marker>
+            </defs>
+          </svg>
+          <div class="diagram-caption">Hình 1 — Đường đi của dữ liệu có truy vết nguồn gốc; mọi hằng số trước khi chạm vào engine WebGL đều phải đi qua <code>pnpm gen</code>.</div>
+        </div>
+
+        <pre><code>$ pnpm gen
+Generated .../src/generated: 4721 provenance records (pak=3749, footage=827, derived=145),
+237 BMDs (7251 strings), 45 input bindings, 977 assets</code></pre>
+      </section>
+
+      <section class="act" id="act-2">
+        <div class="act-label">Hồi 2</div>
+        <h2>Cuộc Chiến 60 FPS: Diệt Sạch Shader &amp; VBO Churn Trên WebGL2</h2>
+        <p>
+          Bản dựng sớm hiển thị đúng hình hài, nhưng chỉ đứng yên tại chỗ mà trình duyệt vẫn liên tục gọi <code>gl.compileShader</code> và <code>gl.createBuffer</code> mỗi khung hình. Ba thủ phạm lộ diện ngay khi soi vòng lặp render:
+        </p>
+        <ul>
+          <li><code>applyBlendState</code> vô điều kiện gán <code>material.needsUpdate = true</code> ở mọi pass compositor, buộc Three.js biên dịch lại program.</li>
+          <li><code>SpriteBatch</code> và lớp sóng nước <code>waterLight</code> cấp phát rồi vứt bỏ <code>BufferGeometry</code> mỗi frame; riêng 30 frame sóng nước tráo geometry rời suốt 3 giây đầu làm driver phải lazily-create VBO liên tục.</li>
+          <li>Lớp <code>preloadState</code> tải ảnh qua <code>HTMLImageElement</code> trong khi <code>chara3d.ts</code> tải lại chính đường dẫn <code>/@p3r/</code> đó qua <code>THREE.TextureLoader</code>.</li>
+        </ul>
+
+        <p>
+          Thay vì tối ưu theo cảm tính, bước đầu tiên của Wave 1 là viết trước bộ đo <code>e2e/diagnostics.spec.ts</code> (<code>pnpm test:diag</code>) monkey-patch thẳng các hàm WebGL2 gốc trên <code>&lt;canvas&gt;</code> và gắn bộ đếm request trùng lặp. Chỉ khi đồng hồ đo chuyển từ RED sang GREEN toàn bộ mới coi như xong:
+        </p>
+
+        <pre><code>// src/render/compositor.ts — chỉ recompile program khi blending/transparent thực sự đổi
+export function applyBlendState(material: THREE.Material, spec: BlendStateSpec): void {
+  const nextTransparent = spec.blending !== THREE.NoBlending;
+  let programChanged = false;
+  if (material.blending !== spec.blending) {
+    material.blending = spec.blending;
+    programChanged = true;
+  }
+  if (material.transparent !== nextTransparent) {
+    material.transparent = nextTransparent;
+    programChanged = true;
+  }
+  material.stencilWrite = spec.stencilWrite;
+  material.stencilFunc = spec.stencilFunc;
+  material.stencilRef = spec.stencilRef;
+  material.stencilZPass = spec.stencilZPass;
+  material.colorWrite = spec.colorWrite;
+  if (programChanged) {
+    material.needsUpdate = true;
+  }
+}</code></pre>
+
+        <p>
+          Song song đó, <code>SpriteBatch</code> và <code>createPooledUimGeometry</code> chuyển sang dynamic VBO cập nhật bằng <code>gl.bufferSubData</code>; mỗi màn hình giữ một khóa <code>lastSteadyUiKey</code> để bỏ qua rebuild CPU khi đã ổn định; <code>preserveDrawingBuffer</code> tắt hẳn ở Realtime (`DPR = 1`); toàn bộ request GLB/texture quy về <code>characterAssetPool</code> kết hợp Service Worker <code>public/sw.js</code> (hai kho cache tách biệt cho <code>/@p3r/*</code> bất biến và shell ứng dụng) cùng huy hiệu <code>LOADING...</code> chỉ bật khi chờ lạnh vượt quá <code>120 ms</code>.
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Chỉ số WebGL2 &amp; Mạng (<code>pnpm test:diag</code>)</th>
+              <th>Trước Wave 1</th>
+              <th>Sau Wave 1–4</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>gl.compileShader</code> / <code>linkProgram</code> khi idle</td>
+              <td>Tăng liên tục theo pass</td>
+              <td><strong>0 / 0</strong> qua đủ 10 màn hình</td>
+            </tr>
+            <tr>
+              <td><code>gl.createBuffer</code> / <code>deleteBuffer</code> khi idle</td>
+              <td>Phát sinh mỗi frame</td>
+              <td><strong>0 / 0</strong> nhờ VBO pool + <code>bufferSubData</code></td>
+            </tr>
+            <tr>
+              <td>Request trùng tới cùng URL <code>/@p3r/*</code> qua 10 màn</td>
+              <td>Tải lặp giữa UI preload &amp; GLB</td>
+              <td><strong>0</strong> nhờ <code>characterAssetPool</code></td>
+            </tr>
+            <tr>
+              <td>Cảnh báo <code>THREE.PropertyBinding</code></td>
+              <td>Hàng chục dòng bone <code>Holster/Attach</code></td>
+              <td><strong>0</strong> cảnh báo</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="act" id="act-3">
+        <div class="act-label">Hồi 3</div>
+        <h2>Giải Mã Shader Phẳng (<code>ADR 0008</code>) &amp; Phép Biến Hình <code>F_camp(PC000x)</code> Cho Mitsuru</h2>
+        <p>
+          Một mô hình anime dựng trên web rất dễ rơi vào trạng thái “nhựa”: bàn tay Makoto nổi những mảng bóng lam gắt vì Fresnel rim và tính <code>N·L</code> liên tục trên lớp da. Trong <strong>ADR 0008</strong>, nhóm vật liệu Camp gốc của Atlus thực chất đi theo triết lý đồ họa phẳng rất cực đoan:
+        </p>
+        <ul>
+          <li><code>CaRtOp</code> / <code>CaFiOp</code>: tắt sạch Fresnel rim và ánh sáng <code>N·L</code>. Lớp tóc <code>CaRtOp</code> thậm chí là một cổng “đục xuyên” để lộ nền lớp học đang tô màu theo chủ đề phía sau.</li>
+          <li><code>CaBaOp</code> (da, tay, áo): cel 2-tone sắc cạnh kèm <code>ShadowColorDesaturation = 0.5</code> để bàn tay và khuôn mặt giữ độ trắng sạch thay vì ám xanh.</li>
+          <li><code>OlOpCamp</code> / <code>OlMk</code>: viền inverted-hull ép <code>THREE.BackSide</code> và hướng pháp tuyến ra ngoài (<code>uOutlineSign = +1</code>).</li>
+          <li><strong>Item Silhouette:</strong> tách đúng 3 tầng sắc độ cobalt truyền thẳng qua <code>CHARA_MASK_FRAG</code> để từng ngón tay và khóe mắt Makoto nổi rõ giữa màn đồ họa xanh thẫm.</li>
+        </ul>
+
+        <figure>
+          <img src="/@p3r/reports/story/item-cobalt-silhouette.webp" alt="Bóng dáng Makoto tách 3 tầng cobalt ở màn hình Item của Persona 3 Reload" />
+          <figcaption><strong>Kiểm chứng trực quan màn <code>Item</code>:</strong> truyền thẳng RGB từ <code>CHARA_MASK_FRAG</code> giữ nguyên 3 tầng xanh cobalt — thấy rõ ánh mắt, từng sợi tóc và ngón tay Makoto thay vì bị bệt thành khối đặc.</figcaption>
+        </figure>
+
+        <h3>Bộ chuyển đổi vạn năng <code>F_camp(PC000x)</code></h3>
+        <p>
+          Thử thách thú vị nhất: <strong>Mitsuru Kirijo (<code>PC0005</code>) vốn không hề có bộ vật liệu Camp 3D trong game gốc</strong> — chỉ có vật liệu Field PBR (<code>FuHaMk</code>, <code>FuSkMk</code>, <code>FuBaMk</code>). Nếu đưa thẳng vào menu, cô ấy trông như một nhân vật game khác dán lạc quẻ lên nền 2D. Giải pháp là viết hàm chuyển đổi <code>F_camp</code> tự phân loại vật liệu theo không gian HSL ngay trong fragment shader:
+        </p>
+
+        <pre><code>// src/render/chara3d.ts — phân loại vật liệu Field PBR sang hệ Camp 2D
+if (isFieldPlayer &amp;&amp; !isEye) {
+  if (matName.includes('FuHaMk') || matName.includes('_H000_') || matName.includes('TiFiOp')) {
+    campConvertMode = 1; // Tóc -> CaRtOp chiếu xuyên nền lớp học theo theme
+  } else if (matName.includes('FuSkMk') || matName.includes('_F000_')) {
+    campConvertMode = 2; // Mặt/da -> tẩy trắng phẳng #FFFFFF giữ nét line-art tối
+  } else if (matName.includes('FuBaMk')) {
+    campConvertMode = 3; // Trang phục -> tách L &lt; 0.42 (CaRtOp) / L &gt;= 0.58 (trắng) / S &gt;= 0.25 (CaFiOp)
+  }
+}</code></pre>
+
+        <p>
+          Đồng thời, animation clip từ bộ xương Makoto (<code>PC0051</code>) được retarget sang <code>PC0005</code> nhưng <strong>giữ nguyên chiều dài xương gốc</strong> (để Mitsuru không bị nén lùn thành tỷ lệ Makoto), và hai món phụ kiện đặc trưng (<code>Prop_Headphones.glb</code>, <code>Prop_MP3Player.glb</code>) tách từ mesh Makoto được tự động căn theo bounding box để ôm khít tai và ngực áo của Mitsuru.
+        </p>
+
+        <div class="callout">
+          <strong>Cú bắt lỗi bằng mắt đắt giá:</strong> Ở lần render đầu tiên của <code>?mode=playground</code>, màn hình đỏ thẫm rực rỡ nhưng mái tóc Mitsuru vẫn chiếu nền <strong>xanh lam</strong>! Soi pipeline mới thấy <code>uThemeTint</code> được áp ở pass blit cuối cùng ra màn hình (<code>target: null</code>), tức là <em>nằm sau</em> <code>BACKDROP_FINAL_TARGET</code> mà shader tóc đang lấy mẫu. Chỉ cần tách thêm pass <code>backdrop-theme-blit</code> đổ thẳng vào <code>BACKDROP_FINAL_TARGET</code>, tóc Mitsuru lập tức mang đúng sắc đỏ Kirijo Crimson.
+        </div>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 880 185" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pipeline tách pass nhuộm theme trước khi CharaStage lấy mẫu cho CaRtOp">
+            <rect x="18" y="42" width="180" height="88" rx="6" fill="var(--diagram-box)" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <text x="108" y="78" text-anchor="middle" fill="var(--text-main)" font-size="13.5" font-weight="700">RT_UI_Camp_HoloRaw</text>
+            <text x="108" y="102" text-anchor="middle" fill="var(--text-muted)" font-size="12">Nền lớp học + Sóng nước</text>
+
+            <path d="M198 86 L246 86" stroke="var(--diagram-stroke)" stroke-width="2.5" marker-end="url(#arrow2)" />
+
+            <rect x="248" y="42" width="196" height="88" rx="6" fill="var(--diagram-box)" stroke="var(--accent-hot)" stroke-width="2" />
+            <text x="346" y="78" text-anchor="middle" fill="var(--text-main)" font-size="13.5" font-weight="700">backdrop-theme-blit</text>
+            <text x="346" y="102" text-anchor="middle" fill="var(--text-muted)" font-size="12">Nhuộm màu Makoto / Kirijo</text>
+
+            <path d="M444 86 L492 86" stroke="var(--diagram-stroke)" stroke-width="2.5" marker-end="url(#arrow2)" />
+
+            <rect x="494" y="42" width="184" height="88" rx="6" fill="var(--diagram-box)" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <text x="586" y="78" text-anchor="middle" fill="var(--text-main)" font-size="13.5" font-weight="700">BACKDROP_FINAL</text>
+            <text x="586" y="102" text-anchor="middle" fill="var(--text-muted)" font-size="12">CaRtOp lấy mẫu xuyên tóc</text>
+
+            <path d="M678 86 L726 86" stroke="var(--diagram-stroke)" stroke-width="2.5" marker-end="url(#arrow2)" />
+
+            <rect x="728" y="42" width="136" height="88" rx="6" fill="var(--diagram-box)" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <text x="796" y="78" text-anchor="middle" fill="var(--text-main)" font-size="13.5" font-weight="700">Compositor</text>
+            <text x="796" y="102" text-anchor="middle" fill="var(--text-muted)" font-size="12">UI 2D + Text + HUD</text>
+
+            <defs>
+              <marker id="arrow2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <polygon points="0,0 8,4 0,8" fill="var(--diagram-stroke)" />
+              </marker>
+            </defs>
+          </svg>
+          <div class="diagram-caption">Hình 2 — Tách pass <code>backdrop-theme-blit</code> để bản thân <code>BACKDROP_FINAL_TARGET</code> mang màu chủ đề trước khi vật liệu tóc <code>CaRtOp</code> lấy mẫu.</div>
+        </div>
+
+        <figure>
+          <img src="/@p3r/reports/story/mitsuru-system-config.webp" alt="Mitsuru Kirijo tại màn hình System Config với lớp nền tím thẫm và tai nghe Makoto" />
+          <figcaption><strong>Màn <code>System → Config</code> trên Mitsuru:</strong> nền tím BlueBoard hòa cùng shader <code>F_camp</code> tẩy trắng sơ mi giữ line-art, tai nghe và MP3 player ôm khít socket xương.</figcaption>
+        </figure>
+      </section>
+
+      <section class="act" id="act-4">
+        <div class="act-label">Hồi 4</div>
+        <h2>Cảm Giác "Đã Tay": Âm Thanh <code>osu!lazer</code>, Input PC Thật &amp; 10 Màn Hình</h2>
+        <p>
+          Hình đẹp mà bấm không sướng tay thì vẫn giống một bản demo kỹ thuật. Ba mảng được làm lại toàn diện ở góc độ trải nghiệm desktop:
+        </p>
+        <h3>1. Âm thanh kiểu <code>osu!lazer</code> (Web Audio API)</h3>
+        <p>
+          Nhạc nền <code>bgm_045</code> cùng toàn bộ SFX cuộn/xác nhận kích hoạt ngay sau thao tác người dùng đầu tiên qua đồ thị <code>GainNode</code> ba tầng (<code>Master 80%</code>, <code>BGM 60%</code>, <code>SE 85%</code>) lưu <code>localStorage</code> và chỉnh sống trong <code>System → Config → Sound Settings</code>. Khi người dùng Alt-Tab hoặc mất focus, bộ lọc <code>BiquadFilterNode</code> (<code>lowpass</code>) kéo tần số cắt từ <code>20000 Hz</code> xuống <code>900 Hz</code> kèm giảm âm lượng về <code>25%</code> trong <code>0.32s</code>, tạo cảm giác âm thanh lùi ra ngoài phòng mượt mà.
+        </p>
+
+        <pre><code>// src/audio/engine.ts — trượt mượt GainNode + BiquadFilterNode khi mất/nhận lại focus
+const targetDuck = focused ? 1 : settings.unfocusedDucking;
+const targetHz = focused ? cfg.focusLowpassHz : cfg.unfocusedLowpassHz;
+bgmDuckGain.gain.linearRampToValueAtTime(targetDuck, now + dur);
+bgmFilter.frequency.exponentialRampToValueAtTime(Math.max(1, targetHz), now + dur);</code></pre>
+
+        <h3>2. Chuột/Phím PC thật &amp; 10 màn hình hoàn chỉnh</h3>
+        <ul>
+          <li>Sự kiện chuột, lăn bánh xe và chuột phải (<code>contextmenu</code>) được khóa gọn trong <code>&lt;canvas&gt;</code> với deadzone <code>4 px</code>; khi di chuột/gõ phím tự động đổi sang đúng bộ keycap Win64 (<code>[Enter]</code>, <code>[Back]</code>, <code>[Q]</code>, <code>[E]</code>, <code>[F]</code>, <code>[R]</code>, <code>[Z]</code>, <code>[C]</code>, <code>[V]</code>) và toàn bộ thanh KeyHelp đều click được bằng chuột.</li>
+          <li>Hoạt ảnh Realtime chuyển sang <code>AnimationMixer.update(dt)</code> + <code>crossFadeTo(0.16s)</code>, chốt <code>startFrame</code> sau khi clip tải xong để chấm dứt hiện tượng giật rubber-band.</li>
+          <li>Trên cả 10 màn hình: hoàn thiện luồng 3 bước hồi HP/SP thật ở <code>Skill</code> &amp; <code>Item</code>, bổ sung kỹ năng tự động theo cấp từ <code>DatPersonaGrowthDataAsset</code> cho <code>Seiryu Lv 42</code>, bảo toàn tháng <code>1/2010</code> ở <code>Calendar</code>, giữ nội dung <code>Missing Persons</code> ở <code>Quest</code> và quét sạch mọi font chữ có chân còn sót sang <strong>Camp Sans</strong>.</li>
+        </ul>
+
+        <div class="compare-grid">
+          <figure>
+            <img src="/@p3r/reports/story/stats-character-detail.webp" alt="Màn Stats Character Detail sau khi sửa vị trí nhãn và gắn keycap PC Win64" />
+            <figcaption><strong><code>stats.characterDetail</code>:</strong> keycap <code>[Q]</code>/<code>[E]</code>/<code>[Z]</code>/<code>[C]</code>/<code>[V]</code>/<code>[F]</code> click được, tách thoáng <code>HP</code>/<code>SP</code>, hàng <code>Temperance Lv 42 Seiryu</code> và <code>ATTACK TYPE Slash</code>.</figcaption>
+          </figure>
+          <figure>
+            <img src="/@p3r/reports/story/persona-seiryu-status.webp" alt="Màn Persona Status Seiryu Lv 42 hiển thị đầy đủ kỹ năng và phím V Background" />
+            <figcaption><strong><code>persona.status</code>:</strong> tách rõ <code>Temperance</code> và <code>Seiryu</code>, điền kỹ năng từ <code>DatPersonaGrowthDataAsset</code> kèm phím <code>[V] Background</code> chuẩn Win64.</figcaption>
+          </figure>
+        </div>
+
+        <figure>
+          <img src="/@p3r/reports/story/sociallink-mitsuru-detail.webp" alt="Màn Social Link Detail giữ tên Mitsuru Kirijo gọn bên trái khung ảnh" />
+          <figcaption><strong><code>socialLink.detail</code>:</strong> đưa <code>&lt; L / R &gt;</code> xuống thanh đen dưới tiêu đề và giới hạn khung tên <code>Mitsuru Kirijo</code> không đè lên viền chân dung bên phải.</figcaption>
+        </figure>
+      </section>
+
+      <section class="act" id="act-5">
+        <div class="act-label">Hồi 5</div>
+        <h2>Thiết Kế "Đường Ray" Cho AI Agent Chạy AFK Không Vỡ Kiến Trúc</h2>
+        <p>
+          Một phần không kém phần thú vị của dự án này là cách vận hành: toàn bộ 4 Wave nâng cấp lớn được thực thi liên tục trong trạng thái chủ nhân AFK hoàn toàn. Để AI Agent không tự phá kiến trúc hay “khai gian” pass khi không có người canh, quy trình dựa trên 3 lớp đường ray cứng:
+        </p>
+        <ol>
+          <li><strong>Hiến pháp bất biến:</strong> 8 ADR + 6 Gate tự động (<code>provenance</code>, <code>shader-provenance</code>, <code>no-magic-values</code>, <code>no-placeholder</code>, <code>env-roots</code>, <code>repo-hygiene</code>).</li>
+          <li><strong>Chia nhỏ &amp; song song hóa sạch:</strong> Wave 3 tách 3 subagent chạy cùng lúc trên 3 Git worktree cô lập với tập file hoàn toàn rời nhau (<code>equip/skill/item</code> vs <code>stats/persona</code> vs <code>system/quest/calendar/sociallink</code>), khi merge về <code>main</code> đạt đúng <strong>0 xung đột</strong>.</li>
+          <li><strong>Tự kiểm tra bằng mắt (Visual Self-Check):</strong> Agent xuất video walkthrough <code>1920x1080</code> (<code>debug-walkthrough.webm</code>, <code>121 MiB</code>) và tự đọc lại 13 ảnh chụp QA trước khi deploy — chính bước soi ảnh bằng mắt này bắt sống 4 lỗi bố cục mà mọi unit test logic đều bỏ qua (như nhãn <code>ATTACK TYPE</code> chạm thanh phân cách trên <code>stats.characterDetail</code>, icon D-pad sót lại ở nút <code>[V] Background</code>, hay cụm <code>Guide</code> đứng im trong <code>equip.detailCompare</code>).</li>
+        </ol>
+
+        <div class="diagram-card">
+          <svg viewBox="0 0 880 205" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Quy trình 4 Wave và 3 Subagent song song kèm vòng lặp Visual Self-Check">
+            <rect x="16" y="64" width="165" height="76" rx="6" fill="var(--diagram-box)" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <text x="98" y="96" text-anchor="middle" fill="var(--text-main)" font-size="13" font-weight="700">Wave 1 &amp; Wave 2</text>
+            <text x="98" y="118" text-anchor="middle" fill="var(--text-muted)" font-size="11.5">Engine, Shader, Audio</text>
+
+            <path d="M181 102 L225 46" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <path d="M181 102 L225 102" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <path d="M181 102 L225 158" stroke="var(--diagram-stroke)" stroke-width="2" />
+
+            <rect x="227" y="16" width="175" height="50" rx="5" fill="var(--diagram-box)" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <text x="314" y="45" text-anchor="middle" fill="var(--text-main)" font-size="12" font-weight="700">Wave 3A: equip/skill/item</text>
+
+            <rect x="227" y="77" width="175" height="50" rx="5" fill="var(--diagram-box)" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <text x="314" y="106" text-anchor="middle" fill="var(--text-main)" font-size="12" font-weight="700">Wave 3B: stats/persona</text>
+
+            <rect x="227" y="138" width="175" height="50" rx="5" fill="var(--diagram-box)" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <text x="314" y="167" text-anchor="middle" fill="var(--text-main)" font-size="12" font-weight="700">Wave 3C: system/quest/cal/sl</text>
+
+            <path d="M402 41 L452 102" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <path d="M402 102 L452 102" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <path d="M402 163 L452 102" stroke="var(--diagram-stroke)" stroke-width="2" />
+
+            <rect x="454" y="64" width="160" height="76" rx="6" fill="var(--diagram-box)" stroke="var(--diagram-stroke)" stroke-width="2" />
+            <text x="534" y="96" text-anchor="middle" fill="var(--text-main)" font-size="13" font-weight="700">Merge main (0 conflict)</text>
+            <text x="534" y="118" text-anchor="middle" fill="var(--text-muted)" font-size="11.5">Wave 4 Video + Visual QA</text>
+
+            <path d="M614 102 L666 102" stroke="var(--diagram-stroke)" stroke-width="2.5" marker-end="url(#arrow3)" />
+
+            <rect x="668" y="64" width="194" height="76" rx="6" fill="var(--diagram-box)" stroke="var(--accent-hot)" stroke-width="2" />
+            <text x="765" y="96" text-anchor="middle" fill="var(--text-main)" font-size="13" font-weight="700">Live Cloudflare Deploy</text>
+            <text x="765" y="118" text-anchor="middle" fill="var(--text-muted)" font-size="11.5">Freshness + Cache HIT Gate</text>
+
+            <defs>
+              <marker id="arrow3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <polygon points="0,0 8,4 0,8" fill="var(--diagram-stroke)" />
+              </marker>
+            </defs>
+          </svg>
+          <div class="diagram-caption">Hình 3 — Luồng thực thi 4 Wave cô lập worktree giúp song song hóa mà không giẫm chân lên nhau, khóa chốt bằng bước tự soi ảnh trước khi deploy.</div>
+        </div>
+      </section>
+
+      <section class="act" id="act-6">
+        <div class="act-label">Hồi 6</div>
+        <h2>942 MiB Asset Lên Cloudflare Free Tier &amp; Cú Bắt Lỗi Mạng Thật</h2>
+        <p>
+          Toàn bộ hơn 1,220 file runtime (khoảng <strong>942 MiB</strong> — gọn trong hạn mức miễn phí 10 GB và zero egress của Cloudflare R2) được phục vụ sau Cloudflare Worker <code>worker/index.ts</code> với tầng <code>caches.default</code> + header <code>Cache-Control: public, max-age=31536000, immutable</code>, phối hợp với Service Worker ở phía trình duyệt.
+        </p>
+        <p>
+          Nhưng bài kiểm thử giá trị nhất lại đến từ lần chụp ảnh kiểm tra domain live <code>https://p3r-menu.minhthuan.dev/?mode=playground</code>: khi chạy local trên <code>127.0.0.1</code>, mọi thứ xuất hiện tức thì; nhưng trên mạng thật, hai bức ảnh chụp ở <code>Skill</code> và <code>System → Config</code> bị dính huy hiệu <code>LOADING...</code> ở góc phải!
+        </p>
+        <p>
+          Truy vết vào <code>src/app.ts</code> mới phát hiện hàm prefetch nền sau 250 ms đang cố kéo bộ mesh của <code>PC0051</code> mặc định — vô tình tranh băng thông HTTPS với chính mô hình <code>PC0005</code> Mitsuru mà người dùng đang mở. Giải pháp chỉ gói gọn trong vài dòng: đọc <code>getPlaygroundState().characterId</code> để prefetch đúng nhân vật hiện hành và tạm nhường mỗi khi <code>awaitingPreloadFor !== null</code>.
+        </p>
+      </section>
+
+      <section class="act" id="verification">
+        <div class="act-label">Kết Bài &amp; Verification</div>
+        <h2>Điều Mang Về &amp; Nhật Ký Kiểm Chứng Thực Tế</h2>
+        <p>
+          Muốn tái dựng một sản phẩm giàu thẩm mỹ hay giao một kế hoạch lớn cho AI Agent mà không vỡ kiến trúc, bí quyết không nằm ở việc "nhắc kỹ hơn". Nó nằm ở việc biến từng tiêu chuẩn thẩm mỹ và hiệu năng thành phép đo chạy được bằng một lệnh: Provenance DAG thay cho con số đoán mò, WebGL2 Diagnostic Counters thay cho cảm giác mượt, và Visual Inspection Loop để không một lỗi chồng chữ nào lọt ra production.
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Cổng kiểm định</th>
+              <th>Lệnh chạy</th>
+              <th>Khẳng định được bảo vệ</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Codegen &amp; Typecheck</td>
+              <td><code>pnpm gen &amp;&amp; pnpm exec tsc --noEmit</code></td>
+              <td>4,721 provenance records hợp lệ, 0 lỗi TypeScript</td>
+            </tr>
+            <tr>
+              <td>Unit &amp; Subsystem</td>
+              <td><code>pnpm test</code></td>
+              <td>37/37 files, 148/148 assertions cho FSM, Audio, Shader <code>F_camp</code>, Input, UI 10 màn</td>
+            </tr>
+            <tr>
+              <td>Clean-Room &amp; Hygiene Gates</td>
+              <td><code>pnpm test:gates</code></td>
+              <td>6/6 suites: 0 magic values, 0 binary asset bị track trong Git, đầy đủ provenance</td>
+            </tr>
+            <tr>
+              <td>WebGL2 &amp; Cache Diagnostics</td>
+              <td><code>pnpm test:diag</code></td>
+              <td>2/2 Playwright E2E: 0 shader/VBO churn khi idle, 0 duplicate asset load, 0 pointer leak</td>
+            </tr>
+            <tr>
+              <td>Python Pipeline</td>
+              <td><code>uv run --project pipeline pytest</code></td>
+              <td>35/35 passed (extractor, prop socket, footage verify)</td>
+            </tr>
+            <tr>
+              <td>Live Freshness &amp; Cloudflare</td>
+              <td><code>node scripts/verify-cloudflare-live.mjs</code></td>
+              <td>Kiểm chứng tự động bundle hash trên <code>/</code> khớp <code>dist/index.html</code>, <code>/sw.js</code> HTTP 200, <code>/story/</code> + 7 ảnh <code>.webp</code> HTTP 200, 100% <code>CF-Cache-Status: HIT</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <footer>
+        <div>
+          <strong>P3R Reload Menu — Bản Trình Diễn Live</strong><br />
+          <span style="color: var(--text-muted); font-size: 0.9rem;">Mở menu 3D hoàn chỉnh hoặc thử bộ chuyển đổi Mitsuru Kirijo ngay trên trình duyệt.</span>
+        </div>
+        <div class="topbar-controls">
+          <a class="btn btn-primary" href="/" target="_blank" rel="noopener"><span>Mở Live Menu (/)</span></a>
+          <a class="btn btn-hot" href="/?mode=playground" target="_blank" rel="noopener"><span>Mitsuru Playground</span></a>
+        </div>
+      </footer>
+    </article>
+  </main>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Phóng to ảnh minh họa">
+    <img id="lightboxImg" src="" alt="" />
+    <div class="lightbox-cap" id="lightboxCap"></div>
+    <div class="lightbox-hint">Bấm bất kỳ chỗ nào hoặc nhấn Esc để đóng</div>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const themeBtn = document.getElementById('themeToggle');
+      const themeLabel = document.getElementById('themeLabel');
+      const progressBar = document.getElementById('progressBar');
+      const lightbox = document.getElementById('lightbox');
+      const lightboxImg = document.getElementById('lightboxImg');
+      const lightboxCap = document.getElementById('lightboxCap');
+
+      function applyTheme(next) {
+        root.setAttribute('data-theme', next);
+        themeLabel.textContent = next === 'crimson' ? 'Theme: Kirijo Crimson' : 'Theme: Makoto Blue';
+      }
+
+      themeBtn.addEventListener('click', function () {
+        const cur = root.getAttribute('data-theme');
+        applyTheme(cur === 'crimson' ? 'makoto' : 'crimson');
+      });
+
+      window.addEventListener('scroll', function () {
+        const doc = document.documentElement;
+        const scrollable = Math.max(1, doc.scrollHeight - doc.clientHeight);
+        progressBar.style.width = ((window.scrollY / scrollable) * 100).toFixed(2) + '%';
+      }, { passive: true });
+
+      document.querySelectorAll('figure img').forEach(function (img) {
+        img.addEventListener('click', function () {
+          lightboxImg.src = img.src;
+          lightboxImg.alt = img.alt;
+          const cap = img.parentElement.querySelector('figcaption');
+          lightboxCap.textContent = cap ? cap.textContent : img.alt;
+          lightbox.classList.add('open');
+        });
+      });
+
+      lightbox.addEventListener('click', function () {
+        lightbox.classList.remove('open');
+      });
+      window.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape') {
+          lightbox.classList.remove('open');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

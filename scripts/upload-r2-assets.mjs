@@ -59,6 +59,13 @@ function collectRuntimeAssetKeys() {
       rawKeys.add(key);
     }
   }
+  const storyHtmlPath = join(REPO_ROOT, 'public', 'story', 'index.html');
+  if (existsSync(storyHtmlPath)) {
+    const storySrc = readFileSync(storyHtmlPath, 'utf8');
+    for (const m of storySrc.matchAll(/["']\/@p3r\/([^"']+)["']/g)) {
+      rawKeys.add(m[1]);
+    }
+  }
   const keys = [];
   for (const key of rawKeys) {
     // src/audio/engine.ts prefers .ogg over .wav; skip duplicate uncompressed .wav when .ogg exists.
