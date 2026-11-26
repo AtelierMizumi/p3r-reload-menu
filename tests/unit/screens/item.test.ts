@@ -160,4 +160,109 @@ describe('screen/item (item.list, item.targetSelect, item.confirmDialog)', () =>
     expect(itemMeas.list.qtyBoxCornerRadius).toBeGreaterThan(0);
     clock.dispose();
   });
+
+  it('fixes BUG-UX-08: dims inactive item list cursor/pane during targetSelect and applies live HP/SP recovery capped at maxHp/maxSp', async () => {
+    const THREE = await import('three');
+    const fs = await import('node:fs');
+    const meas = JSON.parse(fs.readFileSync('data/measurements/item-layout.json', 'utf8'));
+    expect(meas.colors.inactiveCursorFill).toBeDefined();
+    expect(meas.colors.inactivePaneDim).toBeDefined();
+
+    const clock = createClock('deterministic', meta.fps);
+    const fsm = createMenuMachine(menuGraph, clock);
+    const renderedScenes = new Map<string, import('three').Scene>();
+    let currentTarget: import('three').WebGLRenderTarget | null = null;
+    const fakeRenderer = {
+      setRenderTarget: (t: import('three').WebGLRenderTarget | null) => {
+        currentTarget = t;
+      },
+      getRenderTarget: () => currentTarget,
+      clear: () => {},
+      render: (scene: import('three').Scene) => {
+        if (scene.name) renderedScenes.set(scene.name, scene);
+      },
+      getSize: (v: import('three').Vector2) => v.set(meta.logicalWidth, meta.logicalHeight),
+    };
+
+    const itemScreen = createItemScreen() as ReturnType<typeof createItemScreen> & {
+      getPartyMember(index: number): { hp: number; maxHp: number; sp: number; maxSp: number };
+      setPartyMemberHpSp(index: number, patch: { hp?: number; sp?: number }): void;
+      dispose(): void;
+    };
+    itemScreen.setContext?.({
+      fsm,
+      clock,
+      renderer: fakeRenderer,
+    } as unknown as Parameters<NonNullable<typeof itemScreen.setContext>>[0]);
+
+    fsm.setState('item.list', 588);
+    itemScreen.enter({ screenId: 'root', subStateId: 'root.idle', enteredAt: 0, frame: 588 }, 588);
+
+    function hasBrightRedMesh(scene: import('three').Scene | undefined): boolean {
+      if (!scene) return false;
+      let found = false;
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.visible) {
+          const mat = obj.material as import('three').MeshBasicMaterial;
+          if (mat.color && mat.color.r > 0.6 && mat.color.g < 0.05 && mat.opacity > 0.8) {
+            found = true;
+          }
+        }
+      });
+      return found;
+    }
+
+    // In item.list, right-hand item list has bright active red selection cursor
+    itemScreen.render(650);
+    expect(hasBrightRedMesh(renderedScenes.get('item-list-cursor'))).toBe(true);
+
+    // Damage Makoto (index 0: maxHp 395, maxSp 235) and Yukari (index 1: maxHp 293, maxSp 261)
+    itemScreen.setPartyMemberHpSp(0, { hp: 100, sp: 50 });
+    itemScreen.setPartyMemberHpSp(1, { hp: 260, sp: 100 });
+
+    // Select Medicine (index 1 in Consumable Items, +50 HP, quantity = 1) -> targetSelect
+    itemScreen.onAction?.('down', 655);
+    expect(itemScreen.getVisibleItems()[itemScreen.getSelectedIndex()]?.itemId).toBe('IT_COM_KIZUKUSUR');
+    itemScreen.onAction?.('confirm', 660);
+    fsm.dispatch('confirm');
+    expect(fsm.state().subStateId).toBe('item.targetSelect');
+
+    // In item.targetSelect, right-hand item list cursor must NOT show bright active red cursor, while left party panel DOES
+    itemScreen.render(700);
+    expect(hasBrightRedMesh(renderedScenes.get('item-list-cursor'))).toBe(false);
+    expect(hasBrightRedMesh(renderedScenes.get('item-party-bars'))).toBe(true);
+
+    // Target Yukari (index 1: 260 + 50 -> capped at 293 maxHp) and confirm Yes -> Medicine removed at quantity 0!
+    itemScreen.onAction?.('down', 705);
+    expect(itemScreen.getTargetPartyIndex()).toBe(1);
+    itemScreen.onAction?.('confirm', 710);
+    fsm.dispatch('confirm');
+    expect(fsm.state().subStateId).toBe('item.confirmDialog');
+    itemScreen.onAction?.('confirm', 715);
+    fsm.dispatch('confirm');
+    expect(fsm.state().subStateId).toBe('item.list');
+    expect(itemScreen.getPartyMember(1).hp).toBe(293);
+    expect(itemScreen.getPartyMember(0).hp).toBe(100);
+    expect(itemScreen.getVisibleItems().some((it) => it.itemId === 'IT_COM_KIZUKUSUR')).toBe(false);
+
+    // Switch to Order Obtained (tab 0) -> Leafy Soul Spinach (index 0, +30 SP to ALL allies)
+    itemScreen.onAction?.('prevTab', 720);
+    expect(itemScreen.getVisibleItems()[0]?.itemId).toBe('IT_COM_VEGET_03D');
+    itemScreen.onAction?.('confirm', 725);
+    fsm.dispatch('confirm');
+    itemScreen.onAction?.('confirm', 730);
+    fsm.dispatch('confirm');
+    itemScreen.onAction?.('confirm', 735);
+    fsm.dispatch('confirm');
+    expect(itemScreen.getPartyMember(0).sp).toBe(80);
+    expect(itemScreen.getPartyMember(1).sp).toBe(130);
+
+    // Reset restores initial party HP/SP as well as inventory
+    itemScreen.reset?.();
+    expect(itemScreen.getPartyMember(0).hp).toBe(395);
+    expect(itemScreen.getPartyMember(0).sp).toBe(235);
+
+    itemScreen.dispose();
+    clock.dispose();
+  });
 });

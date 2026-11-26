@@ -763,6 +763,12 @@ export function createEquipScreen(): EquipScreenModule {
   let lastSteadyUiKey = '';
   const releaseShardRedMat = guardPooledDispose(shardRedMat);
   const releaseShardBlueMat = guardPooledDispose(shardBlueMat);
+  const guideBackingMat = createBasicMaterial2D({ opacity: EQUIP_MEAS.colors.guideBacking[3] });
+  setBasicColor(guideBackingMat, EQUIP_MEAS.colors.guideBacking);
+  const guideBackingGeom = createPolygonGeometry(EQUIP_MEAS.polygons.guideBacking);
+  const releaseGuideBackingMat = guardPooledDispose(guideBackingMat);
+  const releaseGuideBackingGeom = guardPooledDispose(guideBackingGeom);
+  const guideBackingMesh = createMesh2D(guideBackingGeom, guideBackingMat);
   const equipShardEntries = (EQUIP_MEAS.chara.shards ?? []).map((shard) => {
     const geom = createPolygonGeometry(shard.points);
     const releaseGeom = guardPooledDispose(geom);
@@ -1130,20 +1136,30 @@ export function createEquipScreen(): EquipScreenModule {
         const yOffsetBtn = (lblH - btnH) * HALF;
 
         registerKeyHelpHitRegion(startX, g.keyhelpY, compW, Math.max(btnH, lblH), 'detail');
-        drawSprite(batch, btnY, {
-          x: startX,
-          y: g.keyhelpY + yOffsetBtn,
-          scaleX: m.buttonScale,
-          scaleY: m.buttonScale,
-          color: LINEAR_WHITE,
-        });
-        drawSprite(batch, lblCompare, {
-          x: startX + btnY.width * m.buttonScale + m.gapButtonToLabel,
-          y: g.keyhelpY,
-          scaleX: m.labelScale,
-          scaleY: m.labelScale,
-          color: LINEAR_WHITE,
-        });
+        drawSpriteWithShadow(
+          batch,
+          btnY,
+          {
+            x: startX,
+            y: g.keyhelpY + yOffsetBtn,
+            scaleX: m.buttonScale,
+            scaleY: m.buttonScale,
+            color: LINEAR_WHITE,
+          },
+          guideShadow,
+        );
+        drawSpriteWithShadow(
+          batch,
+          lblCompare,
+          {
+            x: startX + btnY.width * m.buttonScale + m.gapButtonToLabel,
+            y: g.keyhelpY,
+            scaleX: m.labelScale,
+            scaleY: m.labelScale,
+            color: LINEAR_WHITE,
+          },
+          guideShadow,
+        );
       }
     }
   }
@@ -1320,17 +1336,6 @@ export function createEquipScreen(): EquipScreenModule {
       );
     }
 
-    const crossSpr = campFrames[EQUIP_MEAS.sprites.crosshair];
-    if (crossSpr) {
-      drawSprite(sprBatch, crossSpr, {
-        x: pl.crosshairX + slideX,
-        y: pl.crosshairY,
-        scaleX: pl.crosshairScale,
-        scaleY: pl.crosshairScale,
-        color: LINEAR_BLACK,
-      });
-    }
-
     const ss = pl.slotSummary;
     const pillSpr = campFrames[EQUIP_MEAS.sprites.slotSummaryPills.pill];
     for (let s = 0; s < SLOT_KEYS.length; s += 1) {
@@ -1399,17 +1404,6 @@ export function createEquipScreen(): EquipScreenModule {
     slotSelectedRedMesh.position.set(0, slotIndex * sl.rowPitch, 0);
 
     drawTopCharacterBanner(member);
-
-    const crossSpr = campFrames[EQUIP_MEAS.sprites.crosshair];
-    if (crossSpr && showSelectedBar) {
-      drawSprite(sprBatch, crossSpr, {
-        x: sl.crosshairX,
-        y: sl.crosshairY + slotIndex * sl.rowPitch,
-        scaleX: sl.crosshairScale,
-        scaleY: sl.crosshairScale,
-        color: LINEAR_BLACK,
-      });
-    }
 
     const pillSpr = campFrames[EQUIP_MEAS.sprites.slotSelectPills.pill];
     const dotSpr = campFrames[EQUIP_MEAS.sprites.statDot];
@@ -1535,14 +1529,14 @@ export function createEquipScreen(): EquipScreenModule {
     slotTopBannerMesh.visible = true;
     slotSelectedBarMesh.visible = false;
     slotSelectedRedMesh.visible = false;
-    itemEquippedBarMesh.visible = true;
-    itemSelectedBarMesh.visible = candidates.length > 0;
-    itemSelectedRedMesh.visible = candidates.length > 0;
+    itemEquippedBarMesh.visible = !showCompare;
+    itemSelectedBarMesh.visible = !showCompare && candidates.length > 0;
+    itemSelectedRedMesh.visible = !showCompare && candidates.length > 0;
     const confirmInFrames = Number(equipParams.EquipListEquipChangeInFrame);
     const confirmOutFrames = Number(equipParams.EquipListEquipChangeOutFrame);
     const confirmElapsed = equipConfirmFrame >= 0 ? frame - equipConfirmFrame : -1;
     const confirmTotal = confirmInFrames + confirmOutFrames;
-    if (confirmElapsed >= 0 && confirmElapsed < confirmTotal) {
+    if (!showCompare && confirmElapsed >= 0 && confirmElapsed < confirmTotal) {
       const alphaFactor =
         confirmElapsed < confirmInFrames
           ? (confirmElapsed + 1) / Math.max(1, confirmInFrames)
@@ -1559,128 +1553,119 @@ export function createEquipScreen(): EquipScreenModule {
 
     drawTopCharacterBanner(member);
 
-    if (slot === 'weapon') {
-      const h1 = campFrames[EQUIP_MEAS.sprites.statLabels.attackOutline];
-      const h2 = campFrames[EQUIP_MEAS.sprites.statLabels.accuracyOutline];
-      if (h1) drawSprite(sprBatch, h1, { x: il.equippedCol1HeaderX, y: il.equippedHeaderY, scaleX: il.equippedHeaderScale, scaleY: il.equippedHeaderScale, color: LINEAR_WHITE });
-      if (h2) drawSprite(sprBatch, h2, { x: il.equippedCol2HeaderX, y: il.equippedHeaderY, scaleX: il.equippedHeaderScale, scaleY: il.equippedHeaderScale, color: LINEAR_WHITE });
-    } else if (slot === 'armor') {
-      const h1 = campFrames[EQUIP_MEAS.sprites.statLabels.defenseOutline];
-      if (h1) drawSprite(sprBatch, h1, { x: il.equippedCol1HeaderX, y: il.equippedHeaderY, scaleX: il.equippedHeaderScale, scaleY: il.equippedHeaderScale, color: LINEAR_WHITE });
-    } else if (slot === 'footwear') {
-      const h1 = campFrames[EQUIP_MEAS.sprites.statLabels.evasionOutline];
-      if (h1) drawSprite(sprBatch, h1, { x: il.equippedCol1HeaderX, y: il.equippedHeaderY, scaleX: il.equippedHeaderScale, scaleY: il.equippedHeaderScale, color: LINEAR_WHITE });
-    }
-
-    addTextMesh(
-      textScene,
-      activeEqData?.name ?? EMPTY_ITEM_DISPLAY,
-      il.equippedNameX,
-      il.equippedNameY,
-      il.equippedNameFontSize,
-      EQUIP_MEAS.colors.white,
-    );
-
-    if (activeEqData && slot === 'weapon') {
-      drawItalicStatNumber(sprBatch, activeEqData.attack, il.equippedStat1X, il.equippedStatY, sl.statDigitScale, C.equipItemRowDigitAdvance, false, LINEAR_WHITE, LINEAR_DIM_ZERO);
-      drawItalicStatNumber(sprBatch, activeEqData.accuracy, il.equippedStat2X, il.equippedStatY, sl.statDigitScale, C.equipItemRowDigitAdvance, true, LINEAR_WHITE, LINEAR_DIM_ZERO);
-    } else if (activeEqData && slot === 'armor') {
-      drawItalicStatNumber(sprBatch, activeEqData.defense, il.equippedStat1X, il.equippedStatY, sl.statDigitScale, C.equipItemRowDigitAdvance, false, LINEAR_WHITE, LINEAR_DIM_ZERO);
-    } else if (activeEqData && slot === 'footwear') {
-      drawItalicStatNumber(sprBatch, activeEqData.evasion, il.equippedStat1X, il.equippedStatY, sl.statDigitScale, C.equipItemRowDigitAdvance, true, LINEAR_WHITE, LINEAR_DIM_ZERO);
-    }
-
-    const crossSpr = campFrames[EQUIP_MEAS.sprites.crosshair];
-    if (crossSpr) {
-      drawSprite(sprBatch, crossSpr, {
-        x: il.crosshairX,
-        y: il.crosshairY,
-        scaleX: il.crosshairScale,
-        scaleY: il.crosshairScale,
-        color: LINEAR_BLACK,
-      });
-    }
-
-    const eSpr = campFrames[EQUIP_MEAS.sprites.equippedE];
-    const catIconIdx = EQUIP_MEAS.sprites.equipCategoryIcons[slot];
-    const catIconSpr = catIconIdx !== undefined ? itemIconFrames[catIconIdx] : undefined;
-    const arrowSpr = campFrames[EQUIP_MEAS.sprites.compareArrowDown];
-    const dotSpr = campFrames[EQUIP_MEAS.sprites.statDot];
-    const qtyPillSpr = campFrames[EQUIP_MEAS.sprites.qtyPill];
-    const qtyCrossSpr = campFrames[EQUIP_MEAS.sprites.qtyCross];
-
-    for (let i = 0; i < candidates.length; i += 1) {
-      const cand = candidates[i];
-      const isSelected = i === itemIndex;
-      const ry = il.rowY0 + i * il.rowPitch;
-      const rowTint = isSelected ? LINEAR_BLACK : LINEAR_CYAN;
-      const zeroTint = isSelected ? LINEAR_DIM_ZERO_BLACK : LINEAR_DIM_ZERO;
-
-      if (catIconSpr) {
-        drawSprite(sprBatch, catIconSpr, {
-          x: il.iconX,
-          y: ry + il.iconYOffset,
-          scaleX: il.iconScale,
-          scaleY: il.iconScale,
-          color: LINEAR_WHITE,
-        });
-      }
-
-      if (cand.equipped && eSpr) {
-        drawSprite(sprBatch, eSpr, {
-          x: il.badgeEX,
-          y: ry + il.badgeEYOffset,
-          scaleX: il.badgeEScale,
-          scaleY: il.badgeEScale,
-          color: LINEAR_WHITE,
-        });
+    if (!showCompare) {
+      if (slot === 'weapon') {
+        const h1 = campFrames[EQUIP_MEAS.sprites.statLabels.attackOutline];
+        const h2 = campFrames[EQUIP_MEAS.sprites.statLabels.accuracyOutline];
+        if (h1) drawSprite(sprBatch, h1, { x: il.equippedCol1HeaderX, y: il.equippedHeaderY, scaleX: il.equippedHeaderScale, scaleY: il.equippedHeaderScale, color: LINEAR_WHITE });
+        if (h2) drawSprite(sprBatch, h2, { x: il.equippedCol2HeaderX, y: il.equippedHeaderY, scaleX: il.equippedHeaderScale, scaleY: il.equippedHeaderScale, color: LINEAR_WHITE });
+      } else if (slot === 'armor') {
+        const h1 = campFrames[EQUIP_MEAS.sprites.statLabels.defenseOutline];
+        if (h1) drawSprite(sprBatch, h1, { x: il.equippedCol1HeaderX, y: il.equippedHeaderY, scaleX: il.equippedHeaderScale, scaleY: il.equippedHeaderScale, color: LINEAR_WHITE });
+      } else if (slot === 'footwear') {
+        const h1 = campFrames[EQUIP_MEAS.sprites.statLabels.evasionOutline];
+        if (h1) drawSprite(sprBatch, h1, { x: il.equippedCol1HeaderX, y: il.equippedHeaderY, scaleX: il.equippedHeaderScale, scaleY: il.equippedHeaderScale, color: LINEAR_WHITE });
       }
 
       addTextMesh(
         textScene,
-        cand.name,
-        il.nameX,
-        ry + il.nameYOffset,
-        il.nameFontSize,
-        isSelected ? EQUIP_MEAS.colors.black : EQUIP_MEAS.colors.unselectedCyan,
+        activeEqData?.name ?? EMPTY_ITEM_DISPLAY,
+        il.equippedNameX,
+        il.equippedNameY,
+        il.equippedNameFontSize,
+        EQUIP_MEAS.colors.white,
       );
 
-      if (slot === 'weapon') {
-        const val1 = cand.attack ?? 0;
-        const eq1 = activeEqData?.attack ?? 0;
-        const val2 = cand.accuracy ?? 0;
-        const eq2 = activeEqData?.accuracy ?? 0;
-
-        drawCompareIndicator(arrowSpr, dotSpr, il.arrow1X, ry + il.statYOffset + sl.statDotYOffset, val1 - eq1, il.arrowScale, il.dotScale, rowTint);
-        drawItalicStatNumber(sprBatch, val1, il.stat1X, ry + il.statYOffset, sl.statDigitScale, C.equipItemRowDigitAdvance, false, rowTint, zeroTint);
-
-        drawCompareIndicator(arrowSpr, dotSpr, il.arrow2X, ry + il.statYOffset + sl.statDotYOffset, val2 - eq2, il.arrowScale, il.dotScale, rowTint);
-        drawItalicStatNumber(sprBatch, val2, il.stat2X, ry + il.statYOffset, sl.statDigitScale, C.equipItemRowDigitAdvance, true, rowTint, zeroTint);
+      if (activeEqData && slot === 'weapon') {
+        drawItalicStatNumber(sprBatch, activeEqData.attack, il.equippedStat1X, il.equippedStatY, sl.statDigitScale, C.equipItemRowDigitAdvance, false, LINEAR_WHITE, LINEAR_DIM_ZERO);
+        drawItalicStatNumber(sprBatch, activeEqData.accuracy, il.equippedStat2X, il.equippedStatY, sl.statDigitScale, C.equipItemRowDigitAdvance, true, LINEAR_WHITE, LINEAR_DIM_ZERO);
+      } else if (activeEqData && slot === 'armor') {
+        drawItalicStatNumber(sprBatch, activeEqData.defense, il.equippedStat1X, il.equippedStatY, sl.statDigitScale, C.equipItemRowDigitAdvance, false, LINEAR_WHITE, LINEAR_DIM_ZERO);
+      } else if (activeEqData && slot === 'footwear') {
+        drawItalicStatNumber(sprBatch, activeEqData.evasion, il.equippedStat1X, il.equippedStatY, sl.statDigitScale, C.equipItemRowDigitAdvance, true, LINEAR_WHITE, LINEAR_DIM_ZERO);
       }
 
-      if (qtyPillSpr) {
-        drawSprite(sprBatch, qtyPillSpr, {
-          x: il.qtyPillX,
-          y: ry + il.qtyPillYOffset,
-          scaleX: il.qtyPillScaleX,
-          scaleY: il.qtyPillScaleY,
-          color: LINEAR_BLACK,
-        });
+      const eSpr = campFrames[EQUIP_MEAS.sprites.equippedE];
+      const catIconIdx = EQUIP_MEAS.sprites.equipCategoryIcons[slot];
+      const catIconSpr = catIconIdx !== undefined ? itemIconFrames[catIconIdx] : undefined;
+      const arrowSpr = campFrames[EQUIP_MEAS.sprites.compareArrowDown];
+      const dotSpr = campFrames[EQUIP_MEAS.sprites.statDot];
+      const qtyPillSpr = campFrames[EQUIP_MEAS.sprites.qtyPill];
+      const qtyCrossSpr = campFrames[EQUIP_MEAS.sprites.qtyCross];
+
+      for (let i = 0; i < candidates.length; i += 1) {
+        const cand = candidates[i];
+        const isSelected = i === itemIndex;
+        const ry = il.rowY0 + i * il.rowPitch;
+        const rowTint = isSelected ? LINEAR_BLACK : LINEAR_CYAN;
+        const zeroTint = isSelected ? LINEAR_DIM_ZERO_BLACK : LINEAR_DIM_ZERO;
+
+        if (catIconSpr) {
+          drawSprite(sprBatch, catIconSpr, {
+            x: il.iconX,
+            y: ry + il.iconYOffset,
+            scaleX: il.iconScale,
+            scaleY: il.iconScale,
+            color: LINEAR_WHITE,
+          });
+        }
+
+        if (cand.equipped && eSpr) {
+          drawSprite(sprBatch, eSpr, {
+            x: il.badgeEX,
+            y: ry + il.badgeEYOffset,
+            scaleX: il.badgeEScale,
+            scaleY: il.badgeEScale,
+            color: LINEAR_WHITE,
+          });
+        }
+
+        addTextMesh(
+          textScene,
+          cand.name,
+          il.nameX,
+          ry + il.nameYOffset,
+          il.nameFontSize,
+          isSelected ? EQUIP_MEAS.colors.black : EQUIP_MEAS.colors.unselectedCyan,
+        );
+
+        if (slot === 'weapon') {
+          const val1 = cand.attack ?? 0;
+          const eq1 = activeEqData?.attack ?? 0;
+          const val2 = cand.accuracy ?? 0;
+          const eq2 = activeEqData?.accuracy ?? 0;
+
+          drawCompareIndicator(arrowSpr, dotSpr, il.arrow1X, ry + il.statYOffset + sl.statDotYOffset, val1 - eq1, il.arrowScale, il.dotScale, rowTint);
+          drawItalicStatNumber(sprBatch, val1, il.stat1X, ry + il.statYOffset, sl.statDigitScale, C.equipItemRowDigitAdvance, false, rowTint, zeroTint);
+
+          drawCompareIndicator(arrowSpr, dotSpr, il.arrow2X, ry + il.statYOffset + sl.statDotYOffset, val2 - eq2, il.arrowScale, il.dotScale, rowTint);
+          drawItalicStatNumber(sprBatch, val2, il.stat2X, ry + il.statYOffset, sl.statDigitScale, C.equipItemRowDigitAdvance, true, rowTint, zeroTint);
+        }
+
+        if (qtyPillSpr) {
+          drawSprite(sprBatch, qtyPillSpr, {
+            x: il.qtyPillX,
+            y: ry + il.qtyPillYOffset,
+            scaleX: il.qtyPillScaleX,
+            scaleY: il.qtyPillScaleY,
+            color: LINEAR_BLACK,
+          });
+        }
+        if (qtyCrossSpr) {
+          drawSprite(sprBatch, qtyCrossSpr, {
+            x: il.qtyCrossX,
+            y: ry + il.qtyYOffset,
+            scaleX: il.qtyScale,
+            scaleY: il.qtyScale,
+            color: LINEAR_WHITE,
+          });
+        }
+        drawQtyNumber(sprBatch, cand.quantity, il.qtyValX, ry + il.qtyYOffset, il.qtyScale);
       }
-      if (qtyCrossSpr) {
-        drawSprite(sprBatch, qtyCrossSpr, {
-          x: il.qtyCrossX,
-          y: ry + il.qtyYOffset,
-          scaleX: il.qtyScale,
-          scaleY: il.qtyScale,
-          color: LINEAR_WHITE,
-        });
-      }
-      drawQtyNumber(sprBatch, cand.quantity, il.qtyValX, ry + il.qtyYOffset, il.qtyScale);
+
+      const highlighted = candidates[itemIndex];
+      drawEffectAndInfo(highlighted ? itemLookup.get(highlighted.itemId) : activeEqData);
     }
-
-    const highlighted = candidates[itemIndex];
-    drawEffectAndInfo(highlighted ? itemLookup.get(highlighted.itemId) : activeEqData);
 
     if (showCompare) {
       const dc = EQUIP_MEAS.detailCompare;
@@ -1691,8 +1676,15 @@ export function createEquipScreen(): EquipScreenModule {
       addTextMesh(textScene, `Candidate: ${candData?.name ?? EMPTY_ITEM_DISPLAY}`, dc.rightColX, dc.headerY, dc.bodyFontSize, EQUIP_MEAS.colors.white);
       const atkDeltaStr = `${snap.attackDelta >= 0 ? '+' : ''}${snap.attackDelta}`;
       const accDeltaStr = `${snap.accuracyDelta >= 0 ? '+' : ''}${snap.accuracyDelta}`;
+      const defDeltaStr = `${snap.defenseDelta >= 0 ? '+' : ''}${snap.defenseDelta}`;
+      const evaDeltaStr = `${snap.evasionDelta >= 0 ? '+' : ''}${snap.evasionDelta}`;
       addTextMesh(textScene, `Attack: ${activeEqData?.attack ?? 0} -> ${candData?.attack ?? 0} (${atkDeltaStr})`, dc.leftColX, dc.statY0, dc.bodyFontSize, EQUIP_MEAS.colors.white);
       addTextMesh(textScene, `Accuracy: ${activeEqData?.accuracy ?? 0} -> ${candData?.accuracy ?? 0} (${accDeltaStr})`, dc.leftColX, dc.statY0 + dc.statPitch, dc.bodyFontSize, EQUIP_MEAS.colors.white);
+      addTextMesh(textScene, `Defense: ${activeEqData?.defense ?? 0} -> ${candData?.defense ?? 0} (${defDeltaStr})`, dc.leftColX, dc.statY0 + dc.statPitch * 2, dc.bodyFontSize, EQUIP_MEAS.colors.white);
+      addTextMesh(textScene, `Evasion: ${activeEqData?.evasion ?? 0} -> ${candData?.evasion ?? 0} (${evaDeltaStr})`, dc.leftColX, dc.statY0 + dc.statPitch * 3, dc.bodyFontSize, EQUIP_MEAS.colors.white);
+      if (candData?.helpText) {
+        addTextMesh(textScene, candData.helpText, dc.leftColX, dc.descY, dc.bodyFontSize, EQUIP_MEAS.colors.effectCyan);
+      }
     }
   }
 
@@ -2025,6 +2017,7 @@ export function createEquipScreen(): EquipScreenModule {
           overlayScene.add(entry.mesh);
         }
       }
+      overlayScene.add(guideBackingMesh);
       overlayScene.add(overlayBatch.buildMeshes(resolveUiTexture));
     }
 
@@ -2064,6 +2057,10 @@ export function createEquipScreen(): EquipScreenModule {
     }
     releaseShardRedMat();
     releaseShardBlueMat();
+    releaseGuideBackingGeom();
+    releaseGuideBackingMat();
+    guideBackingGeom.dispose();
+    guideBackingMat.dispose();
     for (const entry of textTextureCache.values()) {
       entry.tex.dispose();
     }

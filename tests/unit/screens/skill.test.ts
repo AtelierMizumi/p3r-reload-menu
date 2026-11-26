@@ -158,4 +158,147 @@ describe('screen/skill (skill.partySelect & UNVERIFIED-VISUAL skill.targetSelect
 
     clock.dispose();
   });
+
+  it('fixes BUG-UX-07: single-target vs party-wide camp healing, pointer hit-regions, out-of-SP party fallback, and crisp white Guide/KeyHelp contrast', async () => {
+    const THREE = await import('three');
+    const fs = await import('node:fs');
+    const meas = JSON.parse(fs.readFileSync('data/measurements/skill-layout.json', 'utf8'));
+
+    // 1. Accurate Camp healing metadata for Dia / Diarama / Diarahan / Salvation / Recarm
+    const dia = resolveSkillInfo('SKL_0155');
+    expect(dia.canUseInCamp).toBe(true);
+    expect(dia.isPartyWide).toBe(false);
+    expect(dia.healAmount).toBe(50);
+    expect(dia.healPercent).toBe(0);
+
+    const diarahan = resolveSkillInfo('SKL_0157');
+    expect(diarahan.canUseInCamp).toBe(true);
+    expect(diarahan.isPartyWide).toBe(false);
+    expect(diarahan.healPercent).toBe(100);
+
+    const salvation = resolveSkillInfo('SKL_0163');
+    expect(salvation.canUseInCamp).toBe(true);
+    expect(salvation.isPartyWide).toBe(true);
+    expect(salvation.healPercent).toBe(100);
+
+    const recarm = resolveSkillInfo('SKL_0165');
+    expect(recarm.canUseInCamp).toBe(false);
+
+    // 2. End-to-end pointer + keyboard 3-step flow with live HP healing, SFX cue, and SP depletion fallback
+    const clock = createClock('deterministic', meta.fps);
+    const fsm = createMenuMachine(menuGraph, clock);
+    const playedCues: string[] = [];
+    const renderedScenes = new Map<string, import('three').Scene>();
+    let currentTarget: import('three').WebGLRenderTarget | null = null;
+    const fakeRenderer = {
+      setRenderTarget: (t: import('three').WebGLRenderTarget | null) => {
+        currentTarget = t;
+      },
+      getRenderTarget: () => currentTarget,
+      clear: () => {},
+      render: (scene: import('three').Scene) => {
+        if (scene.name) renderedScenes.set(scene.name, scene);
+      },
+      getSize: (v: import('three').Vector2) => v.set(meta.logicalWidth, meta.logicalHeight),
+    };
+
+    const skill = createSkillScreen() as ReturnType<typeof createSkillScreen> & {
+      setPartyMemberState(
+        index: number,
+        patch: Partial<{ hp: number; sp: number; skills: readonly string[] }>,
+      ): void;
+      dispose(): void;
+    };
+    skill.setContext?.({
+      fsm,
+      clock,
+      renderer: fakeRenderer,
+      audio: {
+        play: (cueId: string | number) => {
+          playedCues.push(String(cueId));
+        },
+      },
+    } as unknown as Parameters<NonNullable<typeof skill.setContext>>[0]);
+
+    fsm.setState('skill.partySelect', 253);
+    skill.enter({ screenId: 'root', subStateId: 'root.idle', enteredAt: 138, frame: 253 }, 253);
+
+    // Damage Makoto (0) and Yukari (1), give Makoto Dia (3 SP, single) + Mediarama (16 SP, party-wide) with 19 SP
+    skill.setPartyMemberState(0, { hp: 100, sp: 19, skills: ['SKL_0155', 'SKL_0161'] });
+    skill.setPartyMemberState(1, { hp: 120 });
+
+    const pp = meas.partyPanel;
+    const sl = meas.skillList;
+
+    // Hover & click Makoto row -> focus moves to skill list
+    expect(skill.onPointer?.({ type: 'move', x: pp.startX + 100, y: pp.startY + 20 }, 260)).toBe(true);
+    expect(skill.onPointer?.({ type: 'down', x: pp.startX + 100, y: pp.startY + 20 }, 261)).toBe(true);
+    expect(skill.getFocusMode()).toBe('skill');
+    expect(fsm.state().subStateId).toBe('skill.partySelect');
+
+    // Click Dia (row 0, single-target, 3 SP) -> focus moves to target & FSM transitions to skill.targetSelect
+    expect(
+      skill.onPointer?.(
+        { type: 'down', x: sl.highlightLeftBotX + 80, y: sl.startY + 10 },
+        270,
+      ),
+    ).toBe(true);
+    expect(skill.getFocusMode()).toBe('target');
+    expect(fsm.state().subStateId).toBe('skill.targetSelect');
+
+    // Hover & click Yukari (row 1) as target -> heals ONLY Yukari (+50 HP: 120 -> 170), Makoto stays 100 HP, SP 19 -> 16, plays cue.confirm, stays in 'skill' focus because 16 SP >= 16 SP
+    const yukariY = pp.startY + pp.rowPitchY + 20;
+    expect(skill.onPointer?.({ type: 'move', x: pp.startX + 100, y: yukariY }, 275)).toBe(true);
+    expect(skill.getSelectedTargetIndex()).toBe(1);
+    expect(skill.onPointer?.({ type: 'down', x: pp.startX + 100, y: yukariY }, 276)).toBe(true);
+    expect(skill.getPartyMemberState(1).hp).toBe(170);
+    expect(skill.getPartyMemberState(0).hp).toBe(100);
+    expect(skill.getPartyMemberState(0).sp).toBe(16);
+    expect(playedCues).toContain('cue.confirm');
+    expect(fsm.state().subStateId).toBe('skill.partySelect');
+    expect(skill.getFocusMode()).toBe('skill');
+
+    // Hover & click Mediarama (row 1, party-wide +150 HP, 16 SP) -> enters targetSelect -> confirm heals ALL party members capped at maxHp, SP 16 -> 0, drops back to 'party' focus because out of SP!
+    const row1Y = sl.startY + sl.rowPitchY + 10;
+    expect(skill.onPointer?.({ type: 'move', x: sl.highlightLeftBotX + 80, y: row1Y }, 280)).toBe(true);
+    expect(skill.getSelectedSkillIndex()).toBe(1);
+    expect(skill.onPointer?.({ type: 'down', x: sl.highlightLeftBotX + 80, y: row1Y }, 281)).toBe(true);
+    expect(fsm.state().subStateId).toBe('skill.targetSelect');
+    expect(skill.onPointer?.({ type: 'down', x: pp.startX + 100, y: pp.startY + 20 }, 285)).toBe(true);
+    expect(skill.getPartyMemberState(0).hp).toBe(250);
+    expect(skill.getPartyMemberState(1).hp).toBe(293); // capped at Yukari's maxHp (293)
+    expect(skill.getPartyMemberState(0).sp).toBe(0);
+    expect(fsm.state().subStateId).toBe('skill.partySelect');
+    expect(skill.getFocusMode()).toBe('party');
+
+    // 3. Guide prompt & KeyHelp contrast check: white foreground (not dark guideNavy) + backing polygon
+    expect(meas.colors.helpShadow[3]).toBeGreaterThanOrEqual(0.85);
+    expect(Array.isArray(meas.guide.backingPolygon)).toBe(true);
+    skill.render(340);
+    const guideScene = renderedScenes.get('skill-guide-spr');
+    expect(guideScene).toBeDefined();
+    let hasCrispWhitePrompt = false;
+    const promptSpr = sprites.SPR_UI_Camp.frames['0'][meas.guide.partyPromptSpriteIndex];
+    guideScene?.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        const uv = obj.geometry.getAttribute('uv');
+        const col = obj.geometry.getAttribute('color');
+        const index = obj.geometry.getIndex();
+        if (!uv || !col) return;
+        const limit = index ? Math.min(index.count, obj.geometry.drawRange.count) : uv.count;
+        for (let i = 0; i < limit; i += 1) {
+          const vi = index ? index.getX(i) : i;
+          if (Math.abs(uv.getX(vi) - promptSpr.u0) < 1e-5 && Math.abs(uv.getY(vi) - promptSpr.v0) < 1e-5) {
+            if (col.getX(vi) > 0.9 && col.getY(vi) > 0.9 && col.getZ(vi) > 0.9) {
+              hasCrispWhitePrompt = true;
+            }
+          }
+        }
+      }
+    });
+    expect(hasCrispWhitePrompt).toBe(true);
+
+    skill.dispose();
+    clock.dispose();
+  });
 });

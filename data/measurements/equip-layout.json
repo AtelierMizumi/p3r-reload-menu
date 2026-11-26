@@ -46,7 +46,8 @@
     "dimZeroBlack": [0.38, 0.38, 0.38, 1.0],
     "watermarkBlack": [0.0, 0.0, 0.0, 0.302],
     "cornerShadowGrey": [0.608, 0.639, 0.714, 1.0],
-    "guideShadow": [0.0, 0.04, 0.16, 0.65],
+    "guideShadow": [0.0, 0.02, 0.1, 0.92],
+    "guideBacking": [0.016, 0.055, 0.196, 0.8],
     "shardRed": [0.88, 0.14, 0.36, 0.82],
     "shardBlue": [0.08, 0.44, 0.92, 0.78],
     "compareOverlay": [0.02, 0.07, 0.22, 0.94]
@@ -63,7 +64,8 @@
     "itemEquippedBar": [0, 206, 1130, 206, 1110, 292, 0, 292],
     "itemSelectedBar": [0, 345, 1177, 345, 1164, 405, 0, 405],
     "itemSelectedRedBorder": [0, 339, 1184, 339, 1170, 405, 0, 405],
-    "equipConfirmTriangle": [580, 32, 920, 695, 120, 560]
+    "equipConfirmTriangle": [580, 32, 920, 695, 120, 560],
+    "guideBacking": [1180, 892, 1920, 892, 1920, 1062, 1152, 1062]
   },
   "equipWatermark": {
     "x": 750,
@@ -106,9 +108,9 @@
     "selectedRedSlantDx": -18,
     "selectedWhitePolygon": [119, 86, 628, 86, 610, 168, 52, 168],
     "selectedRedBorderPolygon": [119, 81, 636, 81, 616, 168, 52, 168],
-    "roleBadgeX": 14,
-    "roleBadgeYOffset": 0,
-    "roleBadgeScale": 0.72,
+    "roleBadgeX": 36,
+    "roleBadgeYOffset": 2,
+    "roleBadgeScale": 0.68,
     "nameCenterX": 419,
     "nameYOffset": 28,
     "nameFontSize": 31,
@@ -226,13 +228,13 @@
     "rowY0": 344,
     "rowPitch": 52,
     "rowHeight": 50,
-    "iconX": 146,
+    "iconX": 106,
     "iconYOffset": 9,
     "iconScale": 0.56,
-    "badgeEX": 248,
-    "badgeEYOffset": -2,
-    "badgeEScale": 0.45,
-    "nameX": 286,
+    "badgeEX": 206,
+    "badgeEYOffset": 8,
+    "badgeEScale": 0.44,
+    "nameX": 292,
     "nameYOffset": 10,
     "nameFontSize": 31,
     "arrowScale": 0.56,
@@ -265,7 +267,7 @@
     "statY0": 370,
     "statPitch": 56,
     "deltaX": 1340,
-    "descY": 540,
+    "descY": 612,
     "bodyFontSize": 28
   },
   "guide": {
@@ -284,8 +286,8 @@
     "lineScaleY": 0.85,
     "keyhelpY": 1006,
     "keyhelpRightMargin": 58,
-    "shadowOffsetX": 2,
-    "shadowOffsetY": 2
+    "shadowOffsetX": 3,
+    "shadowOffsetY": 3
   },
   "sprites": {
     "partyRows": {

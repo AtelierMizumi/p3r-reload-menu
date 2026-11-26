@@ -3,19 +3,30 @@
   "footageId": "4d6x1CIgLSc",
   "frames": [253, 500],
   "notes": "Footage-measured Camp Skill screen (skill.partySelect & UNVERIFIED-VISUAL skill.targetSelect) anchors, sprite indices, colors, and scales in 1920x1080 logical space.",
+  "constants": {
+    "healAttr": 16,
+    "spCostType": 2,
+    "campUseBit": 1,
+    "partyWideTargetType": 1,
+    "percentHpType": 11,
+    "legacyPercentHpType": 1,
+    "percentBase": 100
+  },
   "colors": {
     "white": [1.0, 1.0, 1.0, 1.0],
     "black": [0.0, 0.0, 0.0, 1.0],
     "plgGrey": [0.702, 0.702, 0.702, 1.0],
     "selectedRed": [0.99, 0.0, 0.0, 1.0],
     "skillUnselectedCyan": [0.0, 1.0, 1.0, 1.0],
+    "skillUnusableGrey": [0.46, 0.58, 0.68, 0.78],
     "infoCyan": [0.008, 0.992, 1.0, 1.0],
     "hpCyan": [0.0, 0.92, 0.98, 1.0],
     "spYellow": [1.0, 0.9, 0.1, 1.0],
     "costDigitYellow": [0.98, 0.92, 0.45, 1.0],
     "costWedgeYellow": [1.0, 0.92, 0.12, 1.0],
     "silhouetteGrey": [0.02, 0.06, 0.30, 0.42],
-    "helpShadow": [0.0, 0.04, 0.16, 0.65],
+    "helpShadow": [0.0, 0.02, 0.12, 0.92],
+    "guideBacking": [0.015, 0.05, 0.2, 0.82],
     "guideNavy": [0.02, 0.14, 0.58, 1.0],
     "charaShadowNavy": [0.015, 0.035, 0.42, 1.0],
     "charaHighlightTint": [0.72, 0.85, 1.0, 1.0],
@@ -238,7 +249,10 @@
     "promptScale": 0.88,
     "partyPromptSpriteIndex": 178,
     "skillPromptSpriteIndex": 560,
-    "targetPromptSpriteIndex": 562
+    "targetPromptSpriteIndex": 562,
+    "shadowOffsetX": 2,
+    "shadowOffsetY": 2,
+    "backingPolygon": [1200, 928, 1920, 928, 1920, 1068, 1176, 1068]
   },
   "timing": {
     "enterMaskFrames": 18,

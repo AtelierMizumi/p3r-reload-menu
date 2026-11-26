@@ -26,6 +26,7 @@ import {
   createFullscreenQuadGeometry,
   createImageTexture,
   createMesh2D,
+  guardPooledDispose,
   type Compositor,
   type LayerDef,
 } from '../../render/compositor';
@@ -43,6 +44,7 @@ import { evaluateAnimFrames } from '../shared/easing';
 import {
   clearKeyHelpHitRegions,
   drawKeyHelpBar,
+  drawSpriteWithShadow,
   getKeyHelpGlyphPlatform,
   getKeyHelpTextureUrls,
 } from '../shared/keyhelp';
@@ -82,15 +84,29 @@ export interface SkillScreenModule extends ScreenModule {
   getSelectedSkillIndex(): number;
   getSelectedTargetIndex(): number;
   getPartyMemberState(index: number): SkillPartyMemberState;
+  setPartyMemberState(
+    index: number,
+    patch: Partial<Pick<SkillPartyMemberState, 'hp' | 'sp' | 'skills'>>,
+  ): void;
 }
 
 interface SkillLayoutMeasurement {
+  readonly constants: {
+    readonly healAttr: number;
+    readonly spCostType: number;
+    readonly campUseBit: number;
+    readonly partyWideTargetType: number;
+    readonly percentHpType: number;
+    readonly legacyPercentHpType: number;
+    readonly percentBase: number;
+  };
   readonly colors: {
     readonly white: RgbaTuple;
     readonly black: RgbaTuple;
     readonly plgGrey: RgbaTuple;
     readonly selectedRed: RgbaTuple;
     readonly skillUnselectedCyan: RgbaTuple;
+    readonly skillUnusableGrey: RgbaTuple;
     readonly infoCyan: RgbaTuple;
     readonly hpCyan: RgbaTuple;
     readonly spYellow: RgbaTuple;
@@ -98,6 +114,7 @@ interface SkillLayoutMeasurement {
     readonly costWedgeYellow: RgbaTuple;
     readonly silhouetteGrey: RgbaTuple;
     readonly helpShadow: RgbaTuple;
+    readonly guideBacking: RgbaTuple;
     readonly guideNavy: RgbaTuple;
     readonly charaShadowNavy: RgbaTuple;
     readonly charaHighlightTint: RgbaTuple;
@@ -259,6 +276,9 @@ interface SkillLayoutMeasurement {
     readonly partyPromptSpriteIndex: number;
     readonly skillPromptSpriteIndex: number;
     readonly targetPromptSpriteIndex: number;
+    readonly shadowOffsetX: number;
+    readonly shadowOffsetY: number;
+    readonly backingPolygon: readonly number[];
   };
   readonly timing: {
     readonly enterMaskFrames: number;
@@ -267,19 +287,15 @@ interface SkillLayoutMeasurement {
 }
 
 const SKILL_MEAS = measurements['skill-layout'] as SkillLayoutMeasurement;
+const SC = SKILL_MEAS.constants;
 const CHAR_CODE_ZERO = '0'.charCodeAt(0);
 const CHAR_CODE_NINE = '9'.charCodeAt(0);
 const HALF = 1 / 2;
-const TEN = 4 + 4 + 2;
-const HUNDRED = TEN * TEN;
 const FONT_ID_SKIP = 'Font_FOT-SkipPro-E';
 const HERO_MASK_KEY = 'textures/Xrd777/UI/Camp/Textures/HeroGaussMask/T_UI_HeroGaussMaskSkill.png';
 const HERO_ANIM_START = 'A_PC0051_UIA0003_BASE_CampSkillStart';
 const HERO_ANIM_LOOP = 'A_PC0051_UIA0004_BASE_CampSkillLoop';
 const ROLE_NAVI = 'ROLE_NAVI';
-const SKILL_HEAL_ATTR = 4 * 4;
-const SKILL_COST_TYPE_SP = 2;
-const SKILL_USE_CAMP_BIT = 2;
 
 const CHARA_SILHOUETTE_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -379,6 +395,7 @@ export function resolveSkillInfo(skillId: string): ResolvedSkillInfo {
     hpn?: number;
     hptype?: number;
     targetarea?: number;
+    targettype?: number;
     use?: number;
   }>;
   const nameEntries = text.names.DatSkillNameDataAsset as Array<
@@ -398,10 +415,13 @@ export function resolveSkillInfo(skillId: string): ResolvedSkillInfo {
   const description = helpRaw.trim();
 
   const attr = Number(dataRow.attr ?? 0);
-  const spCost = normalRow.costtype === SKILL_COST_TYPE_SP ? Number(normalRow.cost ?? 0) : 0;
-  const isHealing = attr === SKILL_HEAL_ATTR && Number(normalRow.hpn ?? 0) > 0;
-  const isPartyWide = Number(normalRow.targetarea ?? 0) === 1;
-  const canUseInCamp = isHealing && (Number(normalRow.use ?? 0) & SKILL_USE_CAMP_BIT) !== 0;
+  const spCost = normalRow.costtype === SC.spCostType ? Number(normalRow.cost ?? 0) : 0;
+  const hpVal = Number(normalRow.hpn ?? 0);
+  const hpType = Number(normalRow.hptype ?? 0);
+  const isHealing = attr === SC.healAttr && hpVal > 0;
+  const isPartyWide = Number(normalRow.targettype ?? 0) === SC.partyWideTargetType;
+  const canUseInCamp = isHealing && (Number(normalRow.use ?? 0) & SC.campUseBit) !== 0;
+  const isPercentHeal = hpType === SC.percentHpType || hpType === SC.legacyPercentHpType;
 
   return {
     skillId,
@@ -412,8 +432,8 @@ export function resolveSkillInfo(skillId: string): ResolvedSkillInfo {
     attr,
     isHealing,
     isPartyWide,
-    healAmount: Number(normalRow.hpn ?? 0),
-    healPercent: Number(normalRow.hptype ?? 0) === 1 ? Number(normalRow.hpn ?? 0) : 0,
+    healAmount: hpVal,
+    healPercent: isPercentHeal ? hpVal : 0,
     canUseInCamp,
   };
 }
@@ -565,6 +585,7 @@ export function createSkillScreen(): SkillScreenModule {
   const campFrames = sprites.SPR_UI_Camp.frames['0'];
 
   let appRef: P3RApp | null = null;
+  let unsubFsmTransition: (() => void) | null = null;
   let partyMembers: SkillPartyMemberState[] = getSkillPartyMembers();
   let focusMode: SkillFocusMode = 'party';
   let selectedPartyIndex = 0;
@@ -686,14 +707,19 @@ export function createSkillScreen(): SkillScreenModule {
   const gunLoopPlayer = createUimPlayer(uim.UIM_UI_Camp_Skill_Gun_Loop);
   const gunLoopGeom = gunLoopPlayer.geometryAt(0);
 
+  const LINEAR_WHITE = srgbToLinearTuple(SKILL_MEAS.colors.white);
   const LINEAR_HP_CYAN = srgbToLinearTuple(SKILL_MEAS.colors.hpCyan);
   const LINEAR_SP_YELLOW = srgbToLinearTuple(SKILL_MEAS.colors.spYellow);
-  const LINEAR_SKILL_CYAN = srgbToLinearTuple(SKILL_MEAS.colors.skillUnselectedCyan);
   const LINEAR_INFO_CYAN = srgbToLinearTuple(SKILL_MEAS.colors.infoCyan);
   const LINEAR_COST_DIGIT = srgbToLinearTuple(SKILL_MEAS.colors.costDigitYellow);
   const LINEAR_COST_WEDGE = srgbToLinearTuple(SKILL_MEAS.colors.costWedgeYellow);
-  const LINEAR_HELP_SHADOW = srgbToLinearTuple(SKILL_MEAS.colors.helpShadow);
-  const LINEAR_GUIDE_NAVY = srgbToLinearTuple(SKILL_MEAS.colors.guideNavy);
+
+  const guideBackingMat = createBasicMaterial2D({ opacity: SKILL_MEAS.colors.guideBacking[3] });
+  setBasicColor(guideBackingMat, SKILL_MEAS.colors.guideBacking);
+  const guideBackingGeom = createPolygonGeometry(SKILL_MEAS.guide.backingPolygon);
+  const releaseGuideBackingMat = guardPooledDispose(guideBackingMat);
+  const releaseGuideBackingGeom = guardPooledDispose(guideBackingGeom);
+  const guideBackingMesh = createMesh2D(guideBackingGeom, guideBackingMat, 0, 0, 0);
 
   const panelBatch = createSpriteBatch();
   const listBatch = createSpriteBatch();
@@ -884,7 +910,7 @@ export function createSkillScreen(): SkillScreenModule {
       if (skillInfo.isPartyWide || idx === selectedTargetIndex) {
         const delta =
           skillInfo.healPercent > 0
-            ? Math.round((member.maxHp * skillInfo.healPercent) / HUNDRED)
+            ? Math.round((member.maxHp * skillInfo.healPercent) / SC.percentBase)
             : skillInfo.healAmount;
         nextHp = Math.min(member.maxHp, member.hp + delta);
       }
@@ -896,6 +922,30 @@ export function createSkillScreen(): SkillScreenModule {
     });
   }
 
+  function setPartyMemberState(
+    index: number,
+    patch: Partial<Pick<SkillPartyMemberState, 'hp' | 'sp' | 'skills'>>,
+  ): void {
+    const target = partyMembers[index];
+    if (!target) return;
+    partyMembers = partyMembers.map((m, idx) => {
+      if (idx !== index) return m;
+      return {
+        ...m,
+        hp:
+          patch.hp !== undefined
+            ? Math.max(0, Math.min(m.maxHp, Math.floor(patch.hp)))
+            : m.hp,
+        sp:
+          patch.sp !== undefined
+            ? Math.max(0, Math.min(m.maxSp, Math.floor(patch.sp)))
+            : m.sp,
+        skills: patch.skills !== undefined ? [...patch.skills] : m.skills,
+      };
+    });
+    lastSteadyUiKey = '';
+  }
+
   function getActiveMemberSkills(): ResolvedSkillInfo[] {
     const member = partyMembers[selectedPartyIndex];
     if (!member) return [];
@@ -903,7 +953,24 @@ export function createSkillScreen(): SkillScreenModule {
   }
 
   function setContext(app: P3RApp): void {
+    unsubFsmTransition?.();
+    unsubFsmTransition = null;
     appRef = app;
+    if (typeof app.fsm?.onTransition === 'function') {
+      unsubFsmTransition = app.fsm.onTransition(({ from, to }) => {
+        if (to.subStateId === 'skill.targetSelect') {
+          focusMode = 'target';
+          focusChangeFrame = to.enteredAt;
+        } else if (
+          from.subStateId === 'skill.targetSelect' &&
+          to.subStateId === 'skill.partySelect' &&
+          focusMode === 'target'
+        ) {
+          focusMode = 'skill';
+          focusChangeFrame = to.enteredAt;
+        }
+      });
+    }
     ensurePipeline();
   }
 
@@ -1030,12 +1097,9 @@ export function createSkillScreen(): SkillScreenModule {
         return;
       }
       if (action === 'confirm') {
-        const skills = getActiveMemberSkills();
-        if (skills.length > 0) {
-          focusMode = 'skill';
-          selectedSkillIndex = 0;
-          focusChangeFrame = frame;
-        }
+        focusMode = 'skill';
+        selectedSkillIndex = 0;
+        focusChangeFrame = frame;
         return true;
       }
       return;
@@ -1086,10 +1150,25 @@ export function createSkillScreen(): SkillScreenModule {
     if (action === 'confirm') {
       const skills = getActiveMemberSkills();
       const chosen = skills[selectedSkillIndex];
-      if (chosen) {
+      if (chosen && chosen.canUseInCamp) {
         applyHealingSkill(selectedPartyIndex, chosen);
+        if (!appRef?.input) {
+          appRef?.audio?.play('cue.confirm', frame);
+        }
       }
-      focusMode = 'skill';
+      const updatedCaster = partyMembers[selectedPartyIndex];
+      const nextSkills = getActiveMemberSkills();
+      const firstUsableIdx = updatedCaster
+        ? nextSkills.findIndex((s) => s.canUseInCamp && updatedCaster.sp >= s.spCost)
+        : -1;
+      if (firstUsableIdx >= 0) {
+        focusMode = 'skill';
+        if (!chosen || !updatedCaster || updatedCaster.sp < chosen.spCost) {
+          selectedSkillIndex = firstUsableIdx;
+        }
+      } else {
+        focusMode = 'party';
+      }
       focusChangeFrame = frame;
       return;
     }
@@ -1136,8 +1215,6 @@ export function createSkillScreen(): SkillScreenModule {
     const fsmSubState = appRef.fsm.state().subStateId;
     if (fsmSubState === 'skill.targetSelect' && focusMode !== 'target') {
       focusMode = 'target';
-    } else if (fsmSubState === 'skill.partySelect' && focusMode === 'target') {
-      focusMode = 'skill';
     }
 
     const elapsedEnter = Math.max(0, frame - screenEnterFrame);
@@ -1208,7 +1285,7 @@ export function createSkillScreen(): SkillScreenModule {
       Number(skillParams.SkillPartyFrame ?? 1) +
       4;
     const isSettled = elapsedEnter > settleFrames && frame - focusChangeFrame > settleFrames;
-    const hpSpKey = partyMembers.map((m) => `${m.hp}/${m.sp}`).join(',');
+    const hpSpKey = partyMembers.map((m) => `${m.hp}/${m.sp}:${m.skills.join('+')}`).join(',');
     const uiKey = `${focusMode}|${selectedPartyIndex}|${selectedSkillIndex}|${selectedTargetIndex}|${hpSpKey}|${getKeyHelpGlyphPlatform()}`;
     if (isSettled && uiKey === lastSteadyUiKey) {
       compositor.render(frame);
@@ -1508,10 +1585,16 @@ export function createSkillScreen(): SkillScreenModule {
         }
 
         // Skill name text
-        const skColor = isRowSelected ? SKILL_MEAS.colors.black : SKILL_MEAS.colors.skillUnselectedCyan;
+        const activeCaster = partyMembers[selectedPartyIndex];
+        const isCastable = Boolean(sk.canUseInCamp && activeCaster && activeCaster.sp >= sk.spCost);
+        const skColor = isRowSelected
+          ? SKILL_MEAS.colors.black
+          : isCastable
+            ? SKILL_MEAS.colors.skillUnselectedCyan
+            : SKILL_MEAS.colors.skillUnusableGrey;
         addTextQuad(
           textOverlayScene,
-          `skill-name:${sk.skillId}:${isRowSelected ? 'sel' : 'unsel'}`,
+          `skill-name:${sk.skillId}:${isRowSelected ? 'sel' : isCastable ? 'unsel' : 'dim'}`,
           () => layoutText(FONT_ID_SKIP, `names.DatSkillNameDataAsset.${sk.index}`, { fontSize: sl.nameFontSize }),
           skColor,
           rx + sl.nameOffsetX,
@@ -1593,6 +1676,11 @@ export function createSkillScreen(): SkillScreenModule {
 
     // 5. Guide & KeyHelp
     const gd = SKILL_MEAS.guide;
+    const guideShadow = {
+      color: SKILL_MEAS.colors.helpShadow,
+      offsetX: gd.shadowOffsetX,
+      offsetY: gd.shadowOffsetY,
+    };
     const promptIdx =
       focusMode === 'target'
         ? gd.targetPromptSpriteIndex
@@ -1601,48 +1689,60 @@ export function createSkillScreen(): SkillScreenModule {
           : gd.partyPromptSpriteIndex;
     const promptSpr = campFrames[promptIdx];
     if (promptSpr) {
-      drawSprite(guideBatch, promptSpr, {
-        x: gd.promptX,
-        y: gd.promptY,
-        scaleX: gd.promptScale,
-        scaleY: gd.promptScale,
-        color: LINEAR_GUIDE_NAVY,
-      });
+      drawSpriteWithShadow(
+        guideBatch,
+        promptSpr,
+        {
+          x: gd.promptX,
+          y: gd.promptY,
+          scaleX: gd.promptScale,
+          scaleY: gd.promptScale,
+          color: LINEAR_WHITE,
+        },
+        guideShadow,
+      );
     }
 
     const guideLabelSpr = campFrames[gd.labelSpriteIndex];
     if (guideLabelSpr) {
-      drawSprite(guideBatch, guideLabelSpr, {
-        x: gd.labelX + 1,
-        y: gd.labelY + 1,
-        scaleX: gd.labelScale,
-        scaleY: gd.labelScale,
-        color: LINEAR_HELP_SHADOW,
-      });
-      drawSprite(guideBatch, guideLabelSpr, {
-        x: gd.labelX,
-        y: gd.labelY,
-        scaleX: gd.labelScale,
-        scaleY: gd.labelScale,
-        color: SKILL_MEAS.colors.white,
-      });
+      drawSpriteWithShadow(
+        guideBatch,
+        guideLabelSpr,
+        {
+          x: gd.labelX,
+          y: gd.labelY,
+          scaleX: gd.labelScale,
+          scaleY: gd.labelScale,
+          color: LINEAR_WHITE,
+        },
+        guideShadow,
+      );
     }
 
     const guideLineSpr = campFrames[gd.lineSpriteIndex];
     if (guideLineSpr) {
-      drawSprite(guideBatch, guideLineSpr, {
-        x: gd.lineX,
-        y: gd.lineY,
-        scaleX: gd.lineScaleX,
-        scaleY: gd.lineScaleY,
-        color: SKILL_MEAS.colors.white,
-      });
+      drawSpriteWithShadow(
+        guideBatch,
+        guideLineSpr,
+        {
+          x: gd.lineX,
+          y: gd.lineY,
+          scaleX: gd.lineScaleX,
+          scaleY: gd.lineScaleY,
+          color: LINEAR_WHITE,
+        },
+        guideShadow,
+      );
     }
 
-    drawKeyHelpBar(guideBatch, [
-      { button: 'B', label: 'confirm' },
-      { button: 'A', label: 'back' },
-    ], { color: LINEAR_GUIDE_NAVY });
+    drawKeyHelpBar(
+      guideBatch,
+      [
+        { button: 'B', label: 'confirm' },
+        { button: 'A', label: 'back' },
+      ],
+      { color: LINEAR_WHITE },
+    );
 
     clearSceneMeshes(panelSprScene, true);
     panelSprScene.add(panelBatch.buildMeshes(resolveUiTexture));
@@ -1651,12 +1751,15 @@ export function createSkillScreen(): SkillScreenModule {
     listSprScene.add(listBatch.buildMeshes(resolveUiTexture));
 
     clearSceneMeshes(guideSprScene, true);
+    guideSprScene.add(guideBackingMesh);
     guideSprScene.add(guideBatch.buildMeshes(resolveUiTexture));
 
     compositor.render(frame);
   }
 
   function dispose(): void {
+    unsubFsmTransition?.();
+    unsubFsmTransition = null;
     clearSceneMeshes(polyUnderScene, false);
     clearSceneMeshes(listPolyScene, false);
     clearSceneMeshes(textOverlayScene, true);
@@ -1666,6 +1769,10 @@ export function createSkillScreen(): SkillScreenModule {
     panelBatch.clear();
     listBatch.clear();
     guideBatch.clear();
+    releaseGuideBackingGeom();
+    releaseGuideBackingMat();
+    guideBackingGeom.dispose();
+    guideBackingMat.dispose();
     leftWedgeGeom.dispose();
     bottomWedgeGeom.dispose();
     rightWedgeGeom.dispose();
@@ -1707,6 +1814,7 @@ export function createSkillScreen(): SkillScreenModule {
     getSelectedSkillIndex: () => selectedSkillIndex,
     getSelectedTargetIndex: () => selectedTargetIndex,
     getPartyMemberState: (index: number) => partyMembers[index],
+    setPartyMemberState,
     dispose,
   } as SkillScreenModule & { dispose(): void };
 }

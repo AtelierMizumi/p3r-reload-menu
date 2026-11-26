@@ -2,6 +2,12 @@ import { fixture, measurements, text } from '../../generated';
 import type { RgbaTuple } from '../../render/color';
 
 export interface ItemLayoutMeasurement {
+  readonly constants: {
+    readonly percentSkillType: number;
+    readonly legacyPercentSkillType: number;
+    readonly partyWideTargetType: number;
+    readonly percentBase: number;
+  };
   readonly colors: {
     readonly white: RgbaTuple;
     readonly black: RgbaTuple;
@@ -18,6 +24,10 @@ export interface ItemLayoutMeasurement {
     readonly shardPink?: RgbaTuple;
     readonly shardOrange?: RgbaTuple;
     readonly targetOverlayDim: RgbaTuple;
+    readonly inactiveCursorFill: RgbaTuple;
+    readonly inactiveCursorBorder: RgbaTuple;
+    readonly inactiveSelectedText: RgbaTuple;
+    readonly inactivePaneDim: RgbaTuple;
     readonly dialogBg: RgbaTuple;
     readonly dialogBorder: RgbaTuple;
   };
@@ -199,6 +209,8 @@ export interface ItemLayoutMeasurement {
     readonly noneTextY: number;
     readonly noneTextFontSize: number;
     readonly noneTextId: string;
+    readonly inactivePaneAlpha: number;
+    readonly inactiveDimPolygon: readonly number[];
   };
   readonly info: {
     readonly badgeX: number;
@@ -262,7 +274,7 @@ export type ItemIconKind = 'hpSp' | 'hp' | 'sp' | 'consumable' | 'skillCard' | '
 
 export interface ResolvedItemEntry {
   readonly itemId: string;
-  readonly quantity: number;
+  quantity: number;
   isNew: boolean;
   readonly nameTextId: string;
   readonly helpTextId: string;
@@ -270,6 +282,10 @@ export interface ResolvedItemEntry {
   readonly isSkillCard: boolean;
   readonly iconKind: ItemIconKind;
   readonly targetsAllAllies: boolean;
+  readonly hpRestoreFlat: number;
+  readonly hpRestorePercent: number;
+  readonly spRestoreFlat: number;
+  readonly spRestorePercent: number;
 }
 
 export interface PartyMemberEntry {
@@ -278,8 +294,10 @@ export interface PartyMemberEntry {
   readonly roleId: string;
   readonly firstNameTextId: string;
   readonly level: number;
-  readonly hp: number;
-  readonly sp: number;
+  hp: number;
+  readonly maxHp: number;
+  sp: number;
+  readonly maxSp: number;
   readonly portraitIndex: number;
 }
 
@@ -361,6 +379,17 @@ interface RawInventoryItem {
 interface RawItemTableRow {
   readonly ItemDef?: string;
   readonly UsePlaceID?: number;
+  readonly SkillID?: number;
+  readonly HP?: number;
+  readonly SP?: number;
+}
+
+interface RawSkillNormalRow {
+  readonly hpn?: number;
+  readonly hptype?: number;
+  readonly spn?: number;
+  readonly sptype?: number;
+  readonly targettype?: number;
 }
 
 function resolveItemEntry(raw: RawInventoryItem): ResolvedItemEntry {
@@ -381,6 +410,24 @@ function resolveItemEntry(raw: RawInventoryItem): ResolvedItemEntry {
   const usePlaceId = Number(row?.UsePlaceID ?? 0);
   const usableInCamp = isSkillCard || (usePlaceId & CAMP_USE_PLACE_MASK) !== 0;
 
+  const normalSkills = (text.tables.DatSkillNormalDataAsset as RawSkillNormalRow[] | undefined) ?? [];
+  const skillId = Number(row?.SkillID ?? 0);
+  const skillRow = skillId > 0 ? normalSkills[skillId] : undefined;
+  const ic = ITEM_MEAS.constants;
+  const hpType = Number(skillRow?.hptype ?? 0);
+  const hpn = Number(skillRow?.hpn ?? 0);
+  const spType = Number(skillRow?.sptype ?? 0);
+  const spn = Number(skillRow?.spn ?? 0);
+  const isHpPct = hpType === ic.percentSkillType || hpType === ic.legacyPercentSkillType;
+  const isSpPct = spType === ic.percentSkillType || spType === ic.legacyPercentSkillType;
+  const hpRestorePercent = !isSkillCard && isHpPct && hpn > 0 ? hpn : 0;
+  const hpRestoreFlat = !isSkillCard && !isHpPct && hpn > 0 ? hpn : Number(row?.HP ?? 0);
+  const spRestorePercent = !isSkillCard && isSpPct && spn > 0 ? spn : 0;
+  const spRestoreFlat = !isSkillCard && !isSpPct && spn > 0 ? spn : Number(row?.SP ?? 0);
+  const targetsAllAllies =
+    (!isSkillCard && Number(skillRow?.targettype ?? 0) === ic.partyWideTargetType) ||
+    ALL_ALLIES_RE.test(helpStr);
+
   return {
     itemId: raw.itemId,
     quantity: raw.quantity,
@@ -390,7 +437,11 @@ function resolveItemEntry(raw: RawInventoryItem): ResolvedItemEntry {
     usableInCamp,
     isSkillCard,
     iconKind: resolveItemIconKind(raw.itemId, helpStr),
-    targetsAllAllies: ALL_ALLIES_RE.test(helpStr),
+    targetsAllAllies,
+    hpRestoreFlat,
+    hpRestorePercent,
+    spRestoreFlat,
+    spRestorePercent,
   };
 }
 
@@ -418,7 +469,9 @@ export function buildPartyMembers(): PartyMemberEntry[] {
       firstNameTextId: `names.DatPlayerFirstNameDataAsset.${playerNum}`,
       level: member.level,
       hp: member.hp,
+      maxHp: member.maxHp,
       sp: member.sp,
+      maxSp: member.maxSp,
       portraitIndex: startIdx + (playerNum - 1),
     };
   });

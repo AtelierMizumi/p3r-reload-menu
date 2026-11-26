@@ -3,6 +3,12 @@
   "footageId": "4d6x1CIgLSc",
   "frames": [588, 798],
   "notes": "Footage-measured Item screen anchors, sprite indices, colors, scales, party panel metrics, and target/confirm sub-state layout in 1920x1080 logical space.",
+  "constants": {
+    "percentSkillType": 11,
+    "legacyPercentSkillType": 1,
+    "partyWideTargetType": 1,
+    "percentBase": 100
+  },
   "colors": {
     "white": [1.0, 1.0, 1.0, 1.0],
     "black": [0.0, 0.0, 0.0, 1.0],
@@ -19,6 +25,10 @@
     "shardPink": [0.92, 0.24, 0.56, 0.72],
     "shardOrange": [0.98, 0.45, 0.22, 0.68],
     "targetOverlayDim": [0.0, 0.05, 0.16, 0.55],
+    "inactiveCursorFill": [0.11, 0.23, 0.42, 0.78],
+    "inactiveCursorBorder": [0.24, 0.54, 0.76, 0.62],
+    "inactiveSelectedText": [0.78, 0.94, 1.0, 0.9],
+    "inactivePaneDim": [0.01, 0.04, 0.14, 0.46],
     "dialogBg": [0.02, 0.06, 0.18, 0.94],
     "dialogBorder": [0.35, 0.85, 1.0, 1.0]
   },
@@ -244,7 +254,9 @@
     "noneTextX": 1350,
     "noneTextY": 420,
     "noneTextFontSize": 30,
-    "noneTextId": "tables.DT_UIUseTextName.101"
+    "noneTextId": "tables.DT_UIUseTextName.101",
+    "inactivePaneAlpha": 0.52,
+    "inactiveDimPolygon": [960, 44, 1920, 44, 1920, 724, 920, 724]
   },
   "info": {
     "badgeX": 1202,

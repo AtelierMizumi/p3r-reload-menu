@@ -179,4 +179,115 @@ describe('screen/equip (equip.partyList, equip.slotSelect, equip.itemList, equip
     expect(meas.polygons.slotSiroIta[4]).toBeLessThan(1100);
     expect(meas.polygons.slotTopBanner[5]).toBeLessThan(165);
   });
+
+  it('fixes BUG-UX-03: hides underlying itemList rows during detailCompare, removes + crosshairs, fixes badge clipping/E-offset, and backs Guide prompt', async () => {
+    const fs = await import('node:fs');
+    const THREE = await import('three');
+    const meas = JSON.parse(fs.readFileSync('data/measurements/equip-layout.json', 'utf8'));
+
+    // 1. Role badge stays cleanly inside [0..1920] without left-edge clipping
+    const roleBadgeWidth = sprites.SPR_UI_Camp.frames['0'][1112].width;
+    expect(meas.partyList.roleBadgeX).toBeGreaterThanOrEqual(24);
+    expect(meas.partyList.roleBadgeX + roleBadgeWidth * meas.partyList.roleBadgeScale).toBeLessThan(220);
+
+    // 2. Equipped E badge sits cleanly between category icon and item name without overlapping Outenta Mitsuyo
+    const iconWidth = sprites.SPR_UI_ItemIcon_00_XSX.frames['0'][22].width;
+    const badgeEWidth = sprites.SPR_UI_Camp.frames['0'][1117].width;
+    expect(meas.itemList.iconX + iconWidth * meas.itemList.iconScale).toBeLessThanOrEqual(meas.itemList.badgeEX);
+    expect(meas.itemList.badgeEX + badgeEWidth * meas.itemList.badgeEScale).toBeLessThan(meas.itemList.nameX);
+
+    // 3. Guide prompt dark translucent backing polygon & stronger shadow
+    expect(meas.colors.guideBacking[3]).toBeGreaterThanOrEqual(0.7);
+    expect(meas.colors.guideShadow[3]).toBeGreaterThanOrEqual(0.85);
+    expect(Array.isArray(meas.polygons.guideBacking)).toBe(true);
+    expect(meas.polygons.guideBacking.length).toBeGreaterThanOrEqual(8);
+
+    // 4. Scene-level render checks across partyList, itemList, and detailCompare
+    const renderedScenes = new Map<string, import('three').Scene>();
+    let currentTarget: import('three').WebGLRenderTarget | null = null;
+    const fakeRenderer = {
+      setRenderTarget: (t: import('three').WebGLRenderTarget | null) => {
+        currentTarget = t;
+      },
+      getRenderTarget: () => currentTarget,
+      clear: () => {},
+      render: (scene: import('three').Scene) => {
+        if (scene.name) renderedScenes.set(scene.name, scene);
+      },
+      getSize: (v: import('three').Vector2) => v.set(meta.logicalWidth, meta.logicalHeight),
+    };
+
+    const clock = createClock('deterministic', meta.fps);
+    const fsm = createMenuMachine(menuGraph, clock);
+    const equip = createEquipScreen() as ReturnType<typeof createEquipScreen> & { dispose(): void };
+    equip.setContext?.({
+      fsm,
+      clock,
+      renderer: fakeRenderer,
+    } as unknown as P3RApp);
+
+    const crosshairSpr = sprites.SPR_UI_Camp.frames['0'][1069];
+    const equippedESpr = sprites.SPR_UI_Camp.frames['0'][1117];
+
+    function sceneContainsUv(scene: import('three').Scene | undefined, u0: number, v0: number): boolean {
+      if (!scene) return false;
+      let found = false;
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.visible) {
+          const uv = obj.geometry.getAttribute('uv');
+          const index = obj.geometry.getIndex();
+          const drawCount = index ? Math.min(index.count, obj.geometry.drawRange.count) : (uv?.count ?? 0);
+          if (!uv) return;
+          const limit = index ? drawCount : uv.count;
+          for (let i = 0; i < limit; i += 1) {
+            const vi = index ? index.getX(i) : i;
+            if (Math.abs(uv.getX(vi) - u0) < 1e-5 && Math.abs(uv.getY(vi) - v0) < 1e-5) {
+              found = true;
+              break;
+            }
+          }
+        }
+      });
+      return found;
+    }
+
+    // Render partyList (settled frame)
+    fsm.dispatch('open.equip');
+    equip.enter({ screenId: 'root', subStateId: 'root.idle', enteredAt: 0, frame: 858 }, 858);
+    equip.render(920);
+    expect(sceneContainsUv(renderedScenes.get('equip-sprites'), crosshairSpr.u0, crosshairSpr.v0)).toBe(false);
+    // Overlay scene should contain dark guide backing polygon mesh
+    const overlayPartyMeshes: import('three').Mesh[] = [];
+    renderedScenes.get('equip-overlay')?.traverse((o) => {
+      if (o instanceof THREE.Mesh && !(o.material as import('three').MeshBasicMaterial).map) {
+        overlayPartyMeshes.push(o);
+      }
+    });
+    expect(overlayPartyMeshes.length).toBeGreaterThanOrEqual(1);
+
+    // Move to slotSelect -> itemList
+    fsm.dispatch('confirm');
+    equip.enter({ screenId: 'equip', subStateId: 'equip.partyList', enteredAt: 858, frame: 943 }, 943);
+    equip.render(980);
+    expect(sceneContainsUv(renderedScenes.get('equip-sprites'), crosshairSpr.u0, crosshairSpr.v0)).toBe(false);
+
+    fsm.dispatch('confirm');
+    equip.enter({ screenId: 'equip', subStateId: 'equip.slotSelect', enteredAt: 943, frame: 987 }, 987);
+    equip.render(1040);
+    expect(sceneContainsUv(renderedScenes.get('equip-sprites'), crosshairSpr.u0, crosshairSpr.v0)).toBe(false);
+    expect(sceneContainsUv(renderedScenes.get('equip-sprites'), equippedESpr.u0, equippedESpr.v0)).toBe(true);
+
+    // Enter detailCompare -> underlying itemList rows, E badge, and selection/equipped bars must be hidden
+    fsm.dispatch('detail');
+    equip.enter({ screenId: 'equip', subStateId: 'equip.itemList', enteredAt: 987, frame: 1060 }, 1060);
+    equip.render(1110);
+    expect(sceneContainsUv(renderedScenes.get('equip-sprites'), equippedESpr.u0, equippedESpr.v0)).toBe(false);
+
+    const visiblePanelMeshes = (renderedScenes.get('equip-panels')?.children ?? []).filter((c) => c.visible);
+    // Only slotTopBanner + comparePanelMesh should be visible in panelScene during detailCompare (not itemEquippedBar / itemSelectedBar / itemSelectedRedBorder)
+    expect(visiblePanelMeshes.length).toBe(2);
+
+    equip.dispose();
+    clock.dispose();
+  });
 });

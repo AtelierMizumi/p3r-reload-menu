@@ -53,6 +53,8 @@ export interface ItemScreenModule extends ScreenModule {
   isSelectedItemUsable(): boolean;
   getTargetPartyIndex(): number;
   getConfirmChoice(): number;
+  getPartyMember(index: number): PartyMemberEntry;
+  setPartyMemberHpSp(index: number, patch: { hp?: number; sp?: number }): void;
 }
 
 const HALF = 1 / 2;
@@ -252,7 +254,7 @@ export function createItemScreen(): ItemScreenModule {
   const LINEAR_SP_YELLOW = srgbToLinearTuple(ITEM_MEAS.colors.spYellow);
   const LINEAR_HELP_SHADOW = srgbToLinearTuple(ITEM_MEAS.colors.helpShadow);
 
-  const partyMembers: PartyMemberEntry[] = buildPartyMembers();
+  let partyMembers: PartyMemberEntry[] = buildPartyMembers();
   const validTargets = getValidTargetPartyIndices(partyMembers);
 
   let tabs = buildInitialItemTabs();
@@ -508,19 +510,65 @@ export function createItemScreen(): ItemScreenModule {
     cursorSlideStartFrame = frame;
   }
 
-  function applySelectedItemOnTarget(): void {
+  function applySelectedItemOnTarget(frame: number): void {
     const list = getActiveList();
     const item = list[selectedIndex];
     if (!item || !item.usableInCamp) return;
-    if (item.quantity > 1) {
-      (item as { quantity: number }).quantity -= 1;
-    } else {
-      list.splice(selectedIndex, 1);
-      if (selectedIndex >= list.length) {
-        selectedIndex = Math.max(0, list.length - 1);
+
+    const targetedIdx = validTargets[targetListPos] ?? 0;
+    const pctBase = ITEM_MEAS.constants.percentBase;
+    for (let i = 0; i < partyMembers.length; i += 1) {
+      const m = partyMembers[i];
+      if (!m || m.roleId === 'ROLE_NAVI') continue;
+      if (!item.targetsAllAllies && i !== targetedIdx) continue;
+
+      if (item.hpRestorePercent > 0) {
+        m.hp = Math.min(m.maxHp, m.hp + Math.round((m.maxHp * item.hpRestorePercent) / pctBase));
+      } else if (item.hpRestoreFlat > 0) {
+        m.hp = Math.min(m.maxHp, m.hp + item.hpRestoreFlat);
       }
-      syncScrollToSelected();
+
+      if (item.spRestorePercent > 0) {
+        m.sp = Math.min(m.maxSp, m.sp + Math.round((m.maxSp * item.spRestorePercent) / pctBase));
+      } else if (item.spRestoreFlat > 0) {
+        m.sp = Math.min(m.maxSp, m.sp + item.spRestoreFlat);
+      }
     }
+
+    const usedItemId = item.itemId;
+    const nextQty = item.quantity - 1;
+    for (const tabList of tabs) {
+      for (let idx = tabList.length - 1; idx >= 0; idx -= 1) {
+        if (tabList[idx].itemId === usedItemId) {
+          if (nextQty > 0) {
+            tabList[idx].quantity = nextQty;
+          } else {
+            tabList.splice(idx, 1);
+          }
+        }
+      }
+    }
+
+    if (selectedIndex >= list.length) {
+      selectedIndex = Math.max(0, list.length - 1);
+    }
+    syncScrollToSelected();
+    lastSteadyUiKey = '';
+    if (!appRef?.input) {
+      appRef?.audio?.play('cue.confirm', frame);
+    }
+  }
+
+  function setPartyMemberHpSp(index: number, patch: { hp?: number; sp?: number }): void {
+    const m = partyMembers[index];
+    if (!m) return;
+    if (patch.hp !== undefined) {
+      m.hp = Math.max(0, Math.min(m.maxHp, Math.floor(patch.hp)));
+    }
+    if (patch.sp !== undefined) {
+      m.sp = Math.max(0, Math.min(m.maxSp, Math.floor(patch.sp)));
+    }
+    lastSteadyUiKey = '';
   }
 
   function setContext(app: P3RApp): void {
@@ -641,6 +689,7 @@ export function createItemScreen(): ItemScreenModule {
 
   function reset(): void {
     hitRegions.clear();
+    partyMembers = buildPartyMembers();
     tabs = buildInitialItemTabs();
     activeTabIndex = ITEM_MEAS.tabs.defaultTabIndex;
     selectedIndex = 0;
@@ -652,9 +701,10 @@ export function createItemScreen(): ItemScreenModule {
     campOpenFrame = 0;
     screenEnterFrame = 0;
     tabSwitchFrame = 0;
+    lastSteadyUiKey = '';
   }
 
-  function onAction(action: Action, frame: number): void {
+  function onAction(action: Action, frame: number): boolean | void {
     const subState = appRef?.fsm.state().subStateId ?? 'item.list';
 
     if (subState === 'item.list') {
@@ -670,7 +720,9 @@ export function createItemScreen(): ItemScreenModule {
         const item = getActiveList()[selectedIndex];
         if (item?.usableInCamp) {
           targetListPos = 0;
+          return;
         }
+        return true;
       }
       return;
     }
@@ -691,7 +743,7 @@ export function createItemScreen(): ItemScreenModule {
         confirmChoice = confirmChoice === 0 ? 1 : 0;
       } else if (action === 'confirm') {
         if (confirmChoice === 0) {
-          applySelectedItemOnTarget();
+          applySelectedItemOnTarget(frame);
         }
       }
     }
@@ -918,8 +970,27 @@ export function createItemScreen(): ItemScreenModule {
     }
   }
 
-  function renderTabsHeader(tabOffsetX: number): void {
+  function renderTabsHeader(tabOffsetX: number, isListInactive: boolean): void {
     const t = ITEM_MEAS.tabs;
+    const paneAlpha = isListInactive ? ITEM_MEAS.list.inactivePaneAlpha : 1;
+    const arrowCol: RgbaTuple = [
+      LINEAR_TAB_ARROW_RED[0],
+      LINEAR_TAB_ARROW_RED[1],
+      LINEAR_TAB_ARROW_RED[2],
+      LINEAR_TAB_ARROW_RED[3] * paneAlpha,
+    ];
+    const whiteCol: RgbaTuple = [
+      LINEAR_WHITE[0],
+      LINEAR_WHITE[1],
+      LINEAR_WHITE[2],
+      LINEAR_WHITE[3] * paneAlpha,
+    ];
+    const blackCol: RgbaTuple = [
+      LINEAR_BLACK[0],
+      LINEAR_BLACK[1],
+      LINEAR_BLACK[2],
+      LINEAR_BLACK[3] * paneAlpha,
+    ];
     const arrowSpr = campFrames[t.arrowSpriteIndex];
     if (arrowSpr) {
       drawSprite(overlayBatch, arrowSpr, {
@@ -927,14 +998,14 @@ export function createItemScreen(): ItemScreenModule {
         y: t.leftArrowY,
         scaleX: t.arrowScale,
         scaleY: t.arrowScale,
-        color: LINEAR_TAB_ARROW_RED,
+        color: arrowCol,
       });
       drawSprite(overlayBatch, arrowSpr, {
         x: t.rightArrowX + tabOffsetX,
         y: t.rightArrowY,
         scaleX: -t.arrowScale,
         scaleY: t.arrowScale,
-        color: LINEAR_TAB_ARROW_RED,
+        color: arrowCol,
       });
     }
 
@@ -945,7 +1016,7 @@ export function createItemScreen(): ItemScreenModule {
         y: t.lbY,
         scaleX: t.bumperScale,
         scaleY: t.bumperScale,
-        color: LINEAR_WHITE,
+        color: whiteCol,
       });
     }
     const rbSpr = getPlatformButtonSprite(t.rbSpriteIndex) ?? xsxButtonFrames[t.rbSpriteIndex];
@@ -955,7 +1026,7 @@ export function createItemScreen(): ItemScreenModule {
         y: t.rbY,
         scaleX: t.bumperScale,
         scaleY: t.bumperScale,
-        color: LINEAR_WHITE,
+        color: whiteCol,
       });
     }
 
@@ -968,6 +1039,7 @@ export function createItemScreen(): ItemScreenModule {
       fontSize: t.titleFontSize,
       color: ITEM_MEAS.colors.black,
       alignCenter: true,
+      alpha: paneAlpha,
     });
 
     const dotSpr = campFrames[t.dotSpriteIndex];
@@ -983,7 +1055,7 @@ export function createItemScreen(): ItemScreenModule {
           originY: HALF,
           scaleX: t.dotScale,
           scaleY: t.dotScale,
-          color: LINEAR_BLACK,
+          color: blackCol,
         });
       }
       if (i === activeTabIndex && activeRingSpr) {
@@ -994,14 +1066,20 @@ export function createItemScreen(): ItemScreenModule {
           originY: HALF,
           scaleX: t.dotScale,
           scaleY: t.dotScale,
-          color: LINEAR_BLACK,
+          color: blackCol,
         });
       }
     }
   }
 
-  function renderItemList(frame: number, listOffsetX: number): ResolvedItemEntry | undefined {
+  function renderItemList(
+    frame: number,
+    listOffsetX: number,
+    subState: SubStateId,
+  ): ResolvedItemEntry | undefined {
     const l = ITEM_MEAS.list;
+    const isListInactive = subState !== 'item.list';
+    const paneAlpha = isListInactive ? l.inactivePaneAlpha : 1;
     const list = getActiveList();
     if (list.length === 0) {
       textCache.draw(listTextScene, {
@@ -1011,6 +1089,7 @@ export function createItemScreen(): ItemScreenModule {
         y: l.noneTextY,
         fontSize: l.noneTextFontSize,
         color: ITEM_MEAS.colors.usableCyan,
+        alpha: paneAlpha,
       });
       return undefined;
     }
@@ -1037,8 +1116,11 @@ export function createItemScreen(): ItemScreenModule {
 
     const redY = l.startY + interpRedRow * l.rowPitchY + l.cursorRedTopOffset;
     const redX = l.cursorLeftX + interpRedRow * l.slantStepX + listOffsetX;
-    const redMat = createBasicMaterial2D({ opacity: 1 });
-    setBasicColor(redMat, ITEM_MEAS.colors.selectedRed);
+    const cursorBorderColor = isListInactive
+      ? ITEM_MEAS.colors.inactiveCursorBorder
+      : ITEM_MEAS.colors.selectedRed;
+    const redMat = createBasicMaterial2D({ opacity: cursorBorderColor[3] });
+    setBasicColor(redMat, cursorBorderColor);
     listCursorScene.add(
       createMesh2D(
         createSlantedRectGeometry(
@@ -1057,8 +1139,9 @@ export function createItemScreen(): ItemScreenModule {
 
     const whiteY = l.startY + interpWhiteRow * l.rowPitchY + l.cursorTopOffset;
     const whiteX = l.cursorLeftX + interpWhiteRow * l.slantStepX + listOffsetX;
-    const whiteMat = createBasicMaterial2D({ opacity: 1 });
-    setBasicColor(whiteMat, ITEM_MEAS.colors.white);
+    const cursorFillColor = isListInactive ? ITEM_MEAS.colors.inactiveCursorFill : ITEM_MEAS.colors.white;
+    const whiteMat = createBasicMaterial2D({ opacity: cursorFillColor[3] });
+    setBasicColor(whiteMat, cursorFillColor);
     listCursorScene.add(
       createMesh2D(
         createSlantedRectGeometry(whiteX, whiteY, l.cursorRightX - whiteX, l.rowHeight, l.slantStepX),
@@ -1068,6 +1151,19 @@ export function createItemScreen(): ItemScreenModule {
         0,
       ),
     );
+
+    const rowWhiteTint: RgbaTuple = [
+      LINEAR_WHITE[0],
+      LINEAR_WHITE[1],
+      LINEAR_WHITE[2],
+      LINEAR_WHITE[3] * paneAlpha,
+    ];
+    const rowBlackTint: RgbaTuple = [
+      LINEAR_BLACK[0],
+      LINEAR_BLACK[1],
+      LINEAR_BLACK[2],
+      LINEAR_BLACK[3] * paneAlpha,
+    ];
 
     for (let r = 0; r < visCount; r += 1) {
       const idx = scrollOffset + r;
@@ -1082,7 +1178,7 @@ export function createItemScreen(): ItemScreenModule {
           y: rowY + l.newBadgeYOffset,
           scaleX: l.newBadgeScale,
           scaleY: l.newBadgeScale,
-          color: LINEAR_WHITE,
+          color: rowWhiteTint,
         });
       }
 
@@ -1094,14 +1190,16 @@ export function createItemScreen(): ItemScreenModule {
           y: rowY + l.iconYOffset,
           scaleX: l.iconScale,
           scaleY: l.iconScale,
-          color: LINEAR_WHITE,
+          color: rowWhiteTint,
         });
       }
 
       const nameColor = isSelected
-        ? item.usableInCamp
-          ? ITEM_MEAS.colors.black
-          : ITEM_MEAS.colors.selectedUnusableGrey
+        ? isListInactive
+          ? ITEM_MEAS.colors.inactiveSelectedText
+          : item.usableInCamp
+            ? ITEM_MEAS.colors.black
+            : ITEM_MEAS.colors.selectedUnusableGrey
         : item.usableInCamp
           ? ITEM_MEAS.colors.usableCyan
           : ITEM_MEAS.colors.unusableBlue;
@@ -1113,11 +1211,13 @@ export function createItemScreen(): ItemScreenModule {
         y: rowY + l.nameYOffset,
         fontSize: l.nameFontSize,
         color: nameColor,
+        alpha: isSelected && isListInactive ? nameColor[3] : paneAlpha,
       });
 
       if (l.qtyBoxWidth !== undefined && l.qtyBoxHeight !== undefined) {
-        const pillMat = createBasicMaterial2D({ opacity: 1 });
+        const pillMat = createBasicMaterial2D({ opacity: paneAlpha });
         setBasicColor(pillMat, ITEM_MEAS.colors.black);
+        pillMat.opacity = paneAlpha;
         listCursorScene.add(
           createMesh2D(
             createRoundedCapsuleGeometry(
@@ -1141,7 +1241,7 @@ export function createItemScreen(): ItemScreenModule {
             y: rowY + l.qtyPillYOffset,
             scaleX: l.qtyPillScaleX,
             scaleY: l.qtyPillScaleY,
-            color: LINEAR_BLACK,
+            color: rowBlackTint,
           });
         }
       }
@@ -1152,7 +1252,7 @@ export function createItemScreen(): ItemScreenModule {
           y: rowY + l.qtyCrossYOffset,
           scaleX: l.qtyCrossScale,
           scaleY: l.qtyCrossScale,
-          color: LINEAR_WHITE,
+          color: rowWhiteTint,
         });
       }
       const qtyStr = String(item.quantity);
@@ -1166,13 +1266,14 @@ export function createItemScreen(): ItemScreenModule {
         rowY + l.qtyDigitYOffset,
         l.qtyDigitAdvance,
         l.qtyDigitScale,
-        LINEAR_WHITE,
+        rowWhiteTint,
       );
     }
 
     if (list.length > 0) {
-      const sbTrackMat = createBasicMaterial2D({ opacity: 1 });
+      const sbTrackMat = createBasicMaterial2D({ opacity: paneAlpha });
       setBasicColor(sbTrackMat, ITEM_MEAS.colors.black);
+      sbTrackMat.opacity = paneAlpha;
       listCursorScene.add(
         createMesh2D(
           createSlantedRectGeometry(
@@ -1197,8 +1298,9 @@ export function createItemScreen(): ItemScreenModule {
       const thumbOffsetY = l.scrollbarBorderPx + (innerH - thumbH) * frac;
       const skewFracTop = thumbOffsetY / l.scrollbarHeight;
       const skewFracSpan = thumbH / l.scrollbarHeight;
-      const sbThumbMat = createBasicMaterial2D({ opacity: 1 });
+      const sbThumbMat = createBasicMaterial2D({ opacity: paneAlpha });
       setBasicColor(sbThumbMat, ITEM_MEAS.colors.white);
+      sbThumbMat.opacity = paneAlpha;
       listCursorScene.add(
         createMesh2D(
           createSlantedRectGeometry(
@@ -1214,6 +1316,12 @@ export function createItemScreen(): ItemScreenModule {
           0,
         ),
       );
+    }
+
+    if (isListInactive) {
+      const paneDimMat = createBasicMaterial2D({ opacity: ITEM_MEAS.colors.inactivePaneDim[3] });
+      setBasicColor(paneDimMat, ITEM_MEAS.colors.inactivePaneDim);
+      overlayScene.add(createMesh2D(createPolygonQuadGeometry(l.inactiveDimPolygon), paneDimMat, 0, 0, 0));
     }
 
     return list[selectedIndex];
@@ -1478,9 +1586,13 @@ export function createItemScreen(): ItemScreenModule {
       silT >= 1 &&
       elapsedEnter > settleFrames &&
       slideElapsed > settleFrames;
-    const activeQty = getActiveList()[selectedIndex]?.quantity ?? 0;
+    const activeList = getActiveList();
+    const activeItem = activeList[selectedIndex];
+    const activeItemKey = activeItem
+      ? `${activeItem.itemId}:${activeItem.quantity}:${activeItem.isNew ? 1 : 0}`
+      : 'empty';
     const partyHpSpKey = partyMembers.map((p) => `${p.hp}/${p.sp}`).join(',');
-    const uiKey = `${subState}|${activeTabIndex}|${selectedIndex}|${scrollOffset}|${targetListPos}|${confirmChoice}|${activeQty}|${partyHpSpKey}|${getKeyHelpGlyphPlatform()}`;
+    const uiKey = `${subState}|${activeTabIndex}|${selectedIndex}|${scrollOffset}|${activeList.length}|${targetListPos}|${confirmChoice}|${activeItemKey}|${partyHpSpKey}|${getKeyHelpGlyphPlatform()}`;
     if (!isSettled || uiKey !== lastSteadyUiKey) {
       lastSteadyUiKey = isSettled ? uiKey : '';
       disposeSceneMeshes(bgPlgScene);
@@ -1506,12 +1618,12 @@ export function createItemScreen(): ItemScreenModule {
       disposeSceneMeshes(overlayScene);
       disposeSceneMeshes(dialogScene);
 
-      const selectedItem = renderItemList(frame, listOffsetX);
+      const selectedItem = renderItemList(frame, listOffsetX, subState);
       for (const entry of itemShardEntries) {
         listCursorScene.add(entry.mesh);
       }
       renderPartyPanel(subState, selectedItem);
-      renderTabsHeader(tabOffsetX);
+      renderTabsHeader(tabOffsetX, subState !== 'item.list');
       renderInfoAndHelp(subState, selectedItem);
 
       if (subState === 'item.confirmDialog') {
@@ -1584,6 +1696,8 @@ export function createItemScreen(): ItemScreenModule {
     isSelectedItemUsable: () => Boolean(getActiveList()[selectedIndex]?.usableInCamp),
     getTargetPartyIndex: () => validTargets[targetListPos] ?? 0,
     getConfirmChoice: () => confirmChoice,
+    getPartyMember: (index: number) => partyMembers[index],
+    setPartyMemberHpSp,
     dispose,
   } as ItemScreenModule & { dispose(): void };
 }
