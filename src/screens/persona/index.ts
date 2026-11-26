@@ -30,6 +30,7 @@ import {
   getKeyHelpGlyphPlatform,
   getKeyHelpTextureUrls,
   getPlatformButtonSprite,
+  handleKeyHelpPointer,
   inferActionForXsxButtonIndex,
   registerKeyHelpHitRegion,
 } from '../shared/keyhelp';
@@ -77,9 +78,10 @@ export interface PersonaScreenApi extends ScreenModule {
   getStockCount(): number;
   getEquippedPersonaId(): string;
   getCurrentPersonaId(): string;
+  getCurrentPersonaSkills(): readonly string[];
   isBackgroundVisible(): boolean;
   getConfirmChoice(): number;
-  isReleaseBlockedNoticeVisible(): boolean;
+  isReleaseBlockedNoticeVisible(atFrame?: number): boolean;
   isSkillAffinityMode(): boolean;
 }
 
@@ -122,7 +124,23 @@ export function createPersonaScreen(): PersonaScreenApi {
   let equipWipeStartFrame = -1;
   let confirmChoice = M.releaseConfirm.defaultChoice;
   let releaseBlockedNoticeVisible = false;
+  let releaseBlockedFrame = -1;
   let skillAffinityMode = false;
+
+  function checkReleaseBlockedActive(atFrame?: number): boolean {
+    if (!releaseBlockedNoticeVisible) return false;
+    if (atFrame === undefined) return true;
+    if (releaseBlockedFrame < 0) return false;
+    return (
+      atFrame >= releaseBlockedFrame &&
+      atFrame - releaseBlockedFrame < M.releaseBlockedBanner.durationFrames
+    );
+  }
+
+  function clearReleaseBlockedNotice(): void {
+    releaseBlockedNoticeVisible = false;
+    releaseBlockedFrame = -1;
+  }
 
   function resetStockState(): void {
     const init = createInitialStock();
@@ -132,7 +150,7 @@ export function createPersonaScreen(): PersonaScreenApi {
     localSubState = 'persona.list';
     equipWipeStartFrame = -1;
     confirmChoice = M.releaseConfirm.defaultChoice;
-    releaseBlockedNoticeVisible = false;
+    clearReleaseBlockedNotice();
     skillAffinityMode = false;
   }
   resetStockState();
@@ -579,7 +597,44 @@ export function createPersonaScreen(): PersonaScreenApi {
     }
   }
 
-  function renderList(elapsedSub: number): void {
+  function renderReleaseBlockedBanner(): void {
+    const b = M.releaseBlockedBanner;
+    const msg = resolveReleaseConfirmBody('', true) || b.fallbackText;
+    overlayScene.add(
+      createMesh2D(
+        createSlantedRectGeometry(b.x, b.y, b.width, b.height, b.slantStepX),
+        dialogBorderMat,
+      ),
+    );
+    overlayScene.add(
+      createMesh2D(
+        createSlantedRectGeometry(
+          b.x + b.borderPx,
+          b.y + b.borderPx,
+          b.width - b.borderPx * 2,
+          b.height - b.borderPx * 2,
+          b.slantStepX,
+        ),
+        dialogBgMat,
+      ),
+    );
+    overlayScene.add(
+      createMesh2D(
+        createSlantedRectGeometry(b.x, b.y, b.accentWidth, b.height, b.slantStepX),
+        redMat,
+      ),
+    );
+    addTextMesh(
+      overlayScene,
+      msg,
+      b.x + b.textOffsetX,
+      b.y + b.textOffsetY,
+      b.fontSize,
+      C.white,
+    );
+  }
+
+  function renderList(elapsedSub: number, showReleaseBlockedBanner: boolean): void {
     const L = M.list;
     const siroT = evaluateAnimFrames(
       String(personaParams.PersonaInSiroItaAnimType),
@@ -831,6 +886,10 @@ export function createPersonaScreen(): PersonaScreenApi {
       { button: kh.buttons.a, label: kh.labels.back },
       { button: kh.buttons.menu, label: kh.labels.release },
     ]);
+
+    if (showReleaseBlockedBanner) {
+      renderReleaseBlockedBanner();
+    }
   }
 
   function renderStatus(frame: number, backgroundVisible: boolean): void {
@@ -919,6 +978,7 @@ export function createPersonaScreen(): PersonaScreenApi {
         scaleY: S.arcanaNameScale,
         originX: T.half,
         originY: T.half,
+        angleDeg: S.bannerAngleDeg,
         color: LINEAR_ARCANA_GREY,
       });
     }
@@ -1388,7 +1448,7 @@ export function createPersonaScreen(): PersonaScreenApi {
     if (subId === 'persona.releaseConfirm') {
       confirmChoice = M.releaseConfirm.defaultChoice;
     } else if (subId !== 'persona.statusBackgroundOff') {
-      releaseBlockedNoticeVisible = false;
+      clearReleaseBlockedNotice();
     }
     if (subId === 'persona.status' && prevSub === 'persona.list') {
       skillAffinityMode = false;
@@ -1412,7 +1472,7 @@ export function createPersonaScreen(): PersonaScreenApi {
         if (stock.length === 0) return true;
         const delta = action === 'up' ? -1 : 1;
         selectedIndex = (selectedIndex + delta + stock.length) % stock.length;
-        releaseBlockedNoticeVisible = false;
+        clearReleaseBlockedNotice();
         const cur = getCurrentPersona();
         if (cur) void syncPersonaModel(cur.personaId, frame);
         return true;
@@ -1420,15 +1480,17 @@ export function createPersonaScreen(): PersonaScreenApi {
       if (action === 'confirm') {
         equippedIndex = selectedIndex;
         equipWipeStartFrame = frame;
-        releaseBlockedNoticeVisible = false;
+        clearReleaseBlockedNotice();
         return true;
       }
       if (action === 'option') {
         if (selectedIndex === equippedIndex) {
           releaseBlockedNoticeVisible = true;
+          releaseBlockedFrame = frame;
+          appRef?.audio?.play('cue.cancel', frame);
           return true;
         }
-        releaseBlockedNoticeVisible = false;
+        clearReleaseBlockedNotice();
         confirmChoice = M.releaseConfirm.defaultChoice;
         return false;
       }
@@ -1505,7 +1567,7 @@ export function createPersonaScreen(): PersonaScreenApi {
             onHover: () => {
               if (selectedIndex !== i) {
                 selectedIndex = i;
-                releaseBlockedNoticeVisible = false;
+                clearReleaseBlockedNotice();
                 const cur = getCurrentPersona();
                 if (cur) void syncPersonaModel(cur.personaId, frame);
               }
@@ -1513,7 +1575,7 @@ export function createPersonaScreen(): PersonaScreenApi {
             },
             onClick: () => {
               selectedIndex = i;
-              releaseBlockedNoticeVisible = false;
+              clearReleaseBlockedNotice();
               const cur = getCurrentPersona();
               if (cur) void syncPersonaModel(cur.personaId, frame);
               triggerScreenAction(appRef, onAction, 'confirm', frame);
@@ -1600,10 +1662,19 @@ export function createPersonaScreen(): PersonaScreenApi {
       charaBlitMesh.position.set(xOff, yOff, 0);
     }
 
+    if (
+      releaseBlockedNoticeVisible &&
+      releaseBlockedFrame >= 0 &&
+      frame - releaseBlockedFrame >= M.releaseBlockedBanner.durationFrames
+    ) {
+      clearReleaseBlockedNotice();
+    }
+    const releaseBannerActive = checkReleaseBlockedActive(frame);
+
     const settleFrames = Number(personaParams.PersonaInSiroItaFrame ?? 1) * 4;
     const isSettled = elapsedSub > settleFrames;
     const stockKey = stock.map((s) => s.personaId).join(',');
-    const uiKey = `${sub}|${selectedIndex}|${equippedIndex}|${confirmChoice}|${stockKey}|${getKeyHelpGlyphPlatform()}`;
+    const uiKey = `${sub}|${selectedIndex}|${equippedIndex}|${confirmChoice}|${releaseBannerActive ? 1 : 0}|${skillAffinityMode ? 1 : 0}|${stockKey}|${getKeyHelpGlyphPlatform()}`;
     if (!isSettled || uiKey !== lastSteadyUiKey) {
       lastSteadyUiKey = isSettled ? uiKey : '';
       clearSceneChildren(bgPolyScene, false);
@@ -1617,7 +1688,7 @@ export function createPersonaScreen(): PersonaScreenApi {
       if (isStatusLike) {
         renderStatus(frame, backgroundVisible);
       } else {
-        renderList(elapsedSub);
+        renderList(elapsedSub, sub === 'persona.list' && releaseBannerActive);
         if (sub === 'persona.releaseConfirm') {
           renderReleaseConfirmDialog();
         }
@@ -1679,7 +1750,10 @@ export function createPersonaScreen(): PersonaScreenApi {
 
   function onPointer(ev: PointerInput, frame: number): boolean {
     syncHitRegions(frame);
-    return hitRegions.handlePointer(ev, frame);
+    if (hitRegions.handlePointer(ev, frame)) {
+      return true;
+    }
+    return handleKeyHelpPointer(ev, (act) => triggerScreenAction(appRef, onAction, act, frame));
   }
 
   function reset(): void {
@@ -1720,9 +1794,10 @@ export function createPersonaScreen(): PersonaScreenApi {
     getStockCount: () => stock.length,
     getEquippedPersonaId: () => stock[equippedIndex]?.personaId ?? '',
     getCurrentPersonaId: () => stock[selectedIndex]?.personaId ?? '',
+    getCurrentPersonaSkills: () => stock[selectedIndex]?.skills ?? [],
     isBackgroundVisible: () => getActiveSubState() !== 'persona.statusBackgroundOff',
     getConfirmChoice: () => confirmChoice,
-    isReleaseBlockedNoticeVisible: () => releaseBlockedNoticeVisible,
+    isReleaseBlockedNoticeVisible: (atFrame?: number) => checkReleaseBlockedActive(atFrame),
     isSkillAffinityMode: () => skillAffinityMode,
   };
 }

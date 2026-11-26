@@ -160,16 +160,16 @@
     "chevronScale": 0.76,
     "tabFontSize": 60,
     "arcanaCaptionSpriteIndex": 321,
-    "arcanaCaptionX": 278,
-    "arcanaCaptionY": 120,
-    "arcanaCaptionScale": 0.72,
+    "arcanaCaptionX": 342,
+    "arcanaCaptionY": 114,
+    "arcanaCaptionScale": 0.68,
     "arcanaNameSpriteBase": 754,
-    "arcanaNameX": 365,
-    "arcanaNameY": 182,
-    "arcanaNameScale": 0.82,
-    "personaNameX": 404,
-    "personaNameY": 154,
-    "personaNameFontSize": 46,
+    "arcanaNameX": 398,
+    "arcanaNameY": 152,
+    "arcanaNameScale": 0.6,
+    "personaNameX": 528,
+    "personaNameY": 124,
+    "personaNameFontSize": 44,
     "equipCardSpriteIndex": 355,
     "equipCardX": 242,
     "equipCardY": 202,
@@ -380,6 +380,20 @@
     "blockedTextId": "bmd.BMD_CampSystem.SYS_PERSONA_DROP_NG",
     "cancelLabelTextId": "tables.DT_SystemTextName.3006"
   },
+  "releaseBlockedBanner": {
+    "x": 930,
+    "y": 878,
+    "width": 880,
+    "height": 56,
+    "borderPx": 3,
+    "slantStepX": 14,
+    "accentWidth": 10,
+    "fontSize": 25,
+    "textOffsetX": 28,
+    "textOffsetY": 12,
+    "durationFrames": 150,
+    "fallbackText": "Equipped Persona cannot be released."
+  },
   "timing": {
     "fallbackFps": 60,
     "hundred": 100,
@@ -395,6 +409,10 @@
     "half": 0.5,
     "arcanaWordPadWidth": 3,
     "personaNumPadWidth": 4,
-    "statCount": 5
+    "statCount": 5,
+    "growthSkillEventSlots": 16,
+    "skillLearnEventId": 1,
+    "skillPadWidth": 4,
+    "maxLearnedSkills": 8
   }
 }

@@ -11,6 +11,8 @@ import { params } from '../../../src/generated/params';
 import { plg } from '../../../src/generated/plg';
 import { sprites } from '../../../src/generated/sprites';
 import { createPersonaScreen } from '../../../src/screens/persona';
+import { createInitialStock, resolveSkillInfo } from '../../../src/screens/persona/data';
+import type { P3RApp } from '../../../src/app';
 
 function makeState(subStateId: SubStateId, frame: number): MenuState {
   return {
@@ -190,6 +192,83 @@ describe('Camp Persona Screen Module (persona.list, persona.status, statusBackgr
     expect(pMeas.wedges.listTopWhiteWedge[5]).toBeLessThan(280);
     expect(pMeas.list.pillCornerRadius).toBeGreaterThan(0);
     expect((pMeas.list.confettiShards ?? []).length).toBeGreaterThan(0);
+    clock.dispose();
+  });
+
+  it('BUG-UX-05: separates Temperance Arcana header from Seiryu name, populates fallback growth skills, and plays cue.cancel + timed banner on blocked release', () => {
+    // 1. Header separation on persona.status: Temperance (race 15, sprite 754 + 15) must not overlap Seiryu
+    const pMeas = measurements['persona-layout'] as {
+      status: {
+        arcanaNameSpriteBase: number;
+        arcanaNameX: number;
+        arcanaNameScale: number;
+        personaNameX: number;
+      };
+      releaseBlockedBanner: {
+        width: number;
+        height: number;
+        durationFrames: number;
+      };
+    };
+    const temperanceSpr = sprites.SPR_UI_Camp.frames['0'][pMeas.status.arcanaNameSpriteBase + 15];
+    const arcanaRightEdge = pMeas.status.arcanaNameX + (temperanceSpr.width * pMeas.status.arcanaNameScale) * 0.5;
+    expect(pMeas.status.personaNameX).toBeGreaterThanOrEqual(arcanaRightEdge + 16);
+
+    // 2. Fallback growth skills for Lv 42 Seiryu (empty in fixture) while preserving non-empty fixture skills
+    const init = createInitialStock();
+    const seiryu = init.personas.find((p) => p.personaId === 'PS0119')!;
+    expect(seiryu.level).toBe(42);
+    expect(seiryu.skills).toEqual(['SKL_0024', 'SKL_0161', 'SKL_0195', 'SKL_0215', 'SKL_0177']);
+    expect(seiryu.skills.map((sid) => resolveSkillInfo(sid).name)).toEqual([
+      'Mabufula',
+      'Mediarama',
+      'Matarunda',
+      'Tetrakarn',
+      'Amrita Drop',
+    ]);
+    expect(seiryu.nextSkill).toEqual({ level: 43, skillId: 'SKL_0022' });
+    expect(resolveSkillInfo(seiryu.nextSkill!.skillId).name).toBe('Bufudyne');
+
+    // Non-empty fixture skills remain 100% preserved
+    const baphometFixture = fixture.personas.find((p) => p.personaId === 'PS0152')!;
+    const baphomet = init.personas.find((p) => p.personaId === 'PS0152')!;
+    expect(baphomet.skills).toEqual(baphometFixture.skills);
+    expect(baphomet.nextSkill).toEqual({ level: 36, skillId: 'SKL_0851' });
+
+    // 3. Visual + Audio feedback when pressing Release (option) on equipped Persona
+    const clock = createClock('deterministic', meta.fps);
+    const fsm = createMenuMachine(menuGraph, clock);
+    fsm.dispatch('open.persona');
+
+    const playedCues: Array<{ cueId: string; frame?: number }> = [];
+    const screen = createPersonaScreen();
+    screen.setContext?.({
+      fsm,
+      clock,
+      audio: {
+        play: (cueId: string, frame?: number) => {
+          playedCues.push({ cueId, frame });
+        },
+      },
+    } as unknown as P3RApp);
+    screen.enter(makeState('persona.list', 1377), 1377);
+
+    expect(screen.getCurrentPersonaSkills()).toEqual([
+      'SKL_0024',
+      'SKL_0161',
+      'SKL_0195',
+      'SKL_0215',
+      'SKL_0177',
+    ]);
+    expect(screen.isReleaseBlockedNoticeVisible()).toBe(false);
+
+    expect(screen.onAction('option', 1500)).toBe(true);
+    expect(playedCues).toEqual([{ cueId: 'cue.cancel', frame: 1500 }]);
+    expect(screen.isReleaseBlockedNoticeVisible()).toBe(true);
+    expect(pMeas.releaseBlockedBanner.durationFrames).toBeGreaterThan(30);
+    expect(screen.isReleaseBlockedNoticeVisible(1500 + pMeas.releaseBlockedBanner.durationFrames - 1)).toBe(true);
+    expect(screen.isReleaseBlockedNoticeVisible(1500 + pMeas.releaseBlockedBanner.durationFrames)).toBe(false);
+
     clock.dispose();
   });
 });

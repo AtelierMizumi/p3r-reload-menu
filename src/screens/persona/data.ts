@@ -387,6 +387,20 @@ export interface PersonaMeasurements {
     readonly blockedTextId: string;
     readonly cancelLabelTextId: string;
   };
+  readonly releaseBlockedBanner: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    readonly borderPx: number;
+    readonly slantStepX: number;
+    readonly accentWidth: number;
+    readonly fontSize: number;
+    readonly textOffsetX: number;
+    readonly textOffsetY: number;
+    readonly durationFrames: number;
+    readonly fallbackText: string;
+  };
   readonly timing: {
     readonly fallbackFps: number;
     readonly hundred: number;
@@ -403,6 +417,10 @@ export interface PersonaMeasurements {
     readonly arcanaWordPadWidth: number;
     readonly personaNumPadWidth: number;
     readonly statCount: number;
+    readonly growthSkillEventSlots: number;
+    readonly skillLearnEventId: number;
+    readonly skillPadWidth: number;
+    readonly maxLearnedSkills: number;
   };
 }
 
@@ -525,23 +543,57 @@ export function createInitialStock(): { personas: StockPersona[]; equippedIndex:
     conception?: number;
   }> | undefined;
   const affinityTable = text.tables.DatPersonaAffinityDataAsset as Array<Record<string, number>> | undefined;
+  const growthTable = text.tables.DatPersonaGrowthDataAsset as Array<Record<string, unknown>> | undefined;
+  const T = PERSONA_MEAS.timing;
 
   let equippedIndex = 0;
   const personas: StockPersona[] = fixture.personas.map((fp, idx) => {
-    const personaNum = Number.parseInt(fp.personaId.replace(/\D/g, ''), PERSONA_MEAS.timing.digitBase);
+    const personaNum = Number.parseInt(fp.personaId.replace(/\D/g, ''), T.digitBase);
     const row = Number.isFinite(personaNum) ? personaTable?.[personaNum] : undefined;
     const raceId = row?.race ?? 1;
     const baseLevel = row?.level ?? fp.level;
     const conception = row?.conception ?? 0;
     const affRow = Number.isFinite(personaNum) ? affinityTable?.[personaNum] : undefined;
     const affinities = AFFINITY_KEYS.map((k) => affRow?.[k] ?? PERSONA_MEAS.status.affinityCodes.normal);
-    const raceStr = String(raceId).padStart(PERSONA_MEAS.timing.arcanaWordPadWidth, '0');
+    const raceStr = String(raceId).padStart(T.arcanaWordPadWidth, '0');
     const arcanaAssetKey = `textures/Xrd777/UI/Camp/Persona/Textures/T_Camp_ArcanaWord_${raceStr}.png`;
     if (fp.equipped) {
       equippedIndex = idx;
     }
 
+    const rawFixtureSkills = fp.skills ?? [];
     const ns = (fp as { nextSkill?: { level: number; skillId: string } }).nextSkill ?? null;
+    let resolvedSkills: string[] = [...rawFixtureSkills];
+    let resolvedNextSkill: { readonly level: number; readonly skillId: string } | null = ns
+      ? { level: ns.level, skillId: ns.skillId }
+      : null;
+
+    if (resolvedSkills.length === 0 && Number.isFinite(personaNum)) {
+      const growthRow = growthTable?.[personaNum];
+      if (growthRow) {
+        const learned: string[] = [];
+        for (let slot = 0; slot < T.growthSkillEventSlots; slot += 1) {
+          const evKey = slot === 0 ? 'skillEvent' : `skillEvent[${slot}]`;
+          const ev = growthRow[evKey] as
+            | { eventId?: number; level?: number; skillId?: number }
+            | undefined;
+          if (!ev || ev.eventId !== T.skillLearnEventId || !ev.skillId || ev.skillId <= 0) {
+            continue;
+          }
+          const reqLevel = baseLevel + (ev.level ?? 0);
+          const formattedId = `SKL_${String(ev.skillId).padStart(T.skillPadWidth, '0')}`;
+          if (reqLevel <= fp.level) {
+            if (learned.length < T.maxLearnedSkills) {
+              learned.push(formattedId);
+            }
+          } else if (resolvedNextSkill === null) {
+            resolvedNextSkill = { level: reqLevel, skillId: formattedId };
+          }
+        }
+        resolvedSkills = learned;
+      }
+    }
+
     const statsTuple = [
       fp.stats?.st ?? fp.level,
       fp.stats?.ma ?? fp.level,
@@ -560,8 +612,8 @@ export function createInitialStock(): { personas: StockPersona[]; equippedIndex:
       conception,
       nextExp: fp.nextExp ?? 0,
       stats: statsTuple,
-      skills: [...(fp.skills ?? [])],
-      nextSkill: ns ? { level: ns.level, skillId: ns.skillId } : null,
+      skills: resolvedSkills,
+      nextSkill: resolvedNextSkill,
       affinities,
       arcanaWordUrl: assets[arcanaAssetKey] ?? null,
     };

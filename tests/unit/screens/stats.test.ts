@@ -109,6 +109,21 @@ describe('screen/stats (partyList, characterDetail, theurgy, personaDetail, soci
     expect(makoto.seesNumber).toBe(3);
     expect(makoto.attackTypeName).toBe('Slash');
 
+    // up / down cycles party members while staying on stats.characterDetail
+    expect(stats.onAction?.('down', 2500)).toBe(true);
+    expect(fsm.state().subStateId).toBe('stats.characterDetail');
+    expect(stats.getSelectedCharacterId()).toBe('PC0002');
+    expect(stats.getPartyMembers()[stats.getSelectedPartyIndex()].attackTypeName).toBe('Pierce');
+
+    expect(stats.onAction?.('up', 2510)).toBe(true);
+    expect(fsm.state().subStateId).toBe('stats.characterDetail');
+    expect(stats.getSelectedCharacterId()).toBe('PC0001');
+
+    expect(stats.onAction?.('up', 2520)).toBe(true);
+    expect(stats.getSelectedCharacterId()).toBe('PC0006');
+    expect(stats.onAction?.('down', 2530)).toBe(true);
+    expect(stats.getSelectedCharacterId()).toBe('PC0001');
+
     // nextTab / prevTab must consume action (return true) so menuGraph does not jump to stats.theurgy
     expect(stats.onAction?.('nextTab', 2552)).toBe(true);
     expect(fsm.state().subStateId).toBe('stats.characterDetail');
@@ -133,9 +148,136 @@ describe('screen/stats (partyList, characterDetail, theurgy, personaDetail, soci
     expect(stats.onAction?.('prevSubTab', 3808)).toBe(true);
     expect(fsm.state().subStateId).toBe('stats.characterDetail');
 
+    // menuGraph detail -> stats.personaDetail, cancel -> stats.characterDetail
+    expect(stats.onAction?.('detail', 3820)).toBe(true);
+    expect(fsm.state().subStateId).toBe('stats.personaDetail');
+    expect(fsm.dispatch('cancel')).toBe(true);
+    expect(fsm.state().subStateId).toBe('stats.characterDetail');
+
+    // menuGraph right -> stats.socialStats, left -> stats.characterDetail
+    expect(stats.onAction?.('right', 3850)).toBe(true);
+    expect(fsm.state().subStateId).toBe('stats.socialStats');
+    expect(stats.onAction?.('left', 3860)).toBe(true);
+    expect(fsm.state().subStateId).toBe('stats.characterDetail');
+
     // bgToggle -> stats.socialStats
     expect(stats.onAction?.('bgToggle', 3977)).toBe(true);
     expect(fsm.state().subStateId).toBe('stats.socialStats');
+
+    clock.dispose();
+  });
+
+  it('supports clickable mouse hitRegions for THEURGY, PERSONA, and SOCIAL STATS badges and calibrated characterDetail layout', () => {
+    const clock = createClock('deterministic', meta.fps);
+    const fsm = createMenuMachine(menuGraph, clock);
+    const stats = createStatsScreen();
+    stats.setContext?.({ fsm, clock } as unknown as P3RApp);
+
+    fsm.dispatch('open.stats');
+    stats.enter({ screenId: 'root', subStateId: 'root.idle', enteredAt: 0, frame: 2049 }, 2049);
+    fsm.dispatch('confirm');
+    stats.enter({ screenId: 'stats', subStateId: 'stats.partyList', enteredAt: 2049, frame: 2441 }, 2441);
+
+    const cdMeas = (measurements['stats-layout'] as Record<string, unknown>).characterDetail as {
+      hpX: number;
+      hpScale: number;
+      hpDigitAdvance: number;
+      hpSlashOffsetX: number;
+      hpSlashSpriteIndex: number;
+      hpSlashScale: number;
+      hpMaxOffsetX: number;
+      hpMaxScale: number;
+      hpMaxDigitAdvance: number;
+      spX: number;
+      nextExpLabelX: number;
+      nextExpLabelY: number;
+      nextExpLabelScale: number;
+      nextExpValueX: number;
+      nextExpValueY: number;
+      nextExpValueScale: number;
+      attackTypeTextColor: readonly [number, number, number, number];
+      subTabs: {
+        theurgyPillX: number;
+        theurgyPillY: number;
+        personaPillX: number;
+        personaPillY: number;
+        socialPillX: number;
+        socialPillY: number;
+        hitW: number;
+        hitH: number;
+      };
+      guide: {
+        promptSpriteIndex?: number;
+      };
+    };
+
+    // Click THEURGY pill -> stats.theurgy
+    expect(
+      stats.onPointer?.(
+        {
+          type: 'down',
+          x: cdMeas.subTabs.theurgyPillX + cdMeas.subTabs.hitW * 0.5,
+          y: cdMeas.subTabs.theurgyPillY + cdMeas.subTabs.hitH * 0.5,
+        },
+        2600,
+      ),
+    ).toBe(true);
+    expect(fsm.state().subStateId).toBe('stats.theurgy');
+
+    // Return to characterDetail, click PERSONA pill -> stats.personaDetail
+    fsm.setState('stats.characterDetail', 2610);
+    expect(
+      stats.onPointer?.(
+        {
+          type: 'down',
+          x: cdMeas.subTabs.personaPillX + cdMeas.subTabs.hitW * 0.5,
+          y: cdMeas.subTabs.personaPillY + cdMeas.subTabs.hitH * 0.5,
+        },
+        2620,
+      ),
+    ).toBe(true);
+    expect(fsm.state().subStateId).toBe('stats.personaDetail');
+
+    // Return to characterDetail, click SOCIAL STATS pill -> stats.socialStats
+    fsm.setState('stats.characterDetail', 2630);
+    expect(
+      stats.onPointer?.(
+        {
+          type: 'down',
+          x: cdMeas.subTabs.socialPillX + cdMeas.subTabs.hitW * 0.5,
+          y: cdMeas.subTabs.socialPillY + cdMeas.subTabs.hitH * 0.5,
+        },
+        2640,
+      ),
+    ).toBe(true);
+    expect(fsm.state().subStateId).toBe('stats.socialStats');
+
+    // Verify HP/SP current, slash, and max horizontal separation (3-digit 395 / 395)
+    const digitSpr = sprites.SPR_UI_Camp.frames['0'][620];
+    const slashSpr = sprites.SPR_UI_Camp.frames['0'][cdMeas.hpSlashSpriteIndex];
+    const curDigitsEnd = cdMeas.hpX + 2 * cdMeas.hpDigitAdvance + digitSpr.width * cdMeas.hpScale;
+    const slashStart = cdMeas.hpX + cdMeas.hpSlashOffsetX;
+    const slashEnd = slashStart + slashSpr.width * cdMeas.hpSlashScale;
+    const maxStart = cdMeas.hpX + cdMeas.hpMaxOffsetX;
+    const maxEnd = maxStart + 2 * cdMeas.hpMaxDigitAdvance + digitSpr.width * cdMeas.hpMaxScale;
+    expect(slashStart).toBeGreaterThan(curDigitsEnd + 4);
+    expect(maxStart).toBeGreaterThan(slashEnd + 4);
+    expect(cdMeas.spX).toBeGreaterThan(maxEnd + 12);
+
+    // Verify NEXT EXP sits safely inside the upper black bar above the white diagonal edge y_bot(x)
+    const yBotAt = (x: number) => 366.0 - 0.20253 * (x - 221.3);
+    const nextExpLblH = sprites.SPR_UI_Camp.frames['0'][632].height * cdMeas.nextExpLabelScale;
+    const nextExpValH = digitSpr.height * cdMeas.nextExpValueScale;
+    expect(cdMeas.nextExpLabelY + nextExpLblH).toBeLessThan(yBotAt(cdMeas.nextExpLabelX) - 8);
+    expect(cdMeas.nextExpValueY + nextExpValH).toBeLessThan(yBotAt(cdMeas.nextExpValueX) - 8);
+
+    // Verify Attack Type text color is high-contrast dark on the white card (never white-on-white)
+    expect(cdMeas.attackTypeTextColor[0]).toBeLessThan(0.2);
+    expect(cdMeas.attackTypeTextColor[1]).toBeLessThan(0.2);
+    expect(cdMeas.attackTypeTextColor[2]).toBeLessThan(0.2);
+
+    // Verify stale partyList prompt sprite (570) is removed from characterDetail.guide
+    expect(cdMeas.guide.promptSpriteIndex).toBeUndefined();
 
     clock.dispose();
   });
