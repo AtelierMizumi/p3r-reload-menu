@@ -1094,13 +1094,14 @@ export function createEquipScreen(): EquipScreenModule {
     if (promptSpr) {
       drawSpriteWithShadow(batch, promptSpr, { x: promptX, y: g.y, scaleX: g.scale, scaleY: g.scale, color: LINEAR_WHITE }, guideShadow);
     }
+    const guideDx = promptX - g.promptX;
     const labelSpr = campFrames[EQUIP_MEAS.sprites.guideLabel];
     if (labelSpr) {
-      drawSpriteWithShadow(batch, labelSpr, { x: g.labelX, y: g.labelY, scaleX: g.labelScale, scaleY: g.labelScale, color: LINEAR_WHITE }, guideShadow);
+      drawSpriteWithShadow(batch, labelSpr, { x: g.labelX + guideDx, y: g.labelY, scaleX: g.labelScale, scaleY: g.labelScale, color: LINEAR_WHITE }, guideShadow);
     }
     const lineSpr = campFrames[EQUIP_MEAS.sprites.guideLine];
     if (lineSpr) {
-      drawSpriteWithShadow(batch, lineSpr, { x: g.lineX, y: g.lineY, scaleX: g.lineScaleX, scaleY: g.lineScaleY, color: LINEAR_WHITE }, guideShadow);
+      drawSpriteWithShadow(batch, lineSpr, { x: g.lineX + guideDx, y: g.lineY, scaleX: g.lineScaleX, scaleY: g.lineScaleY, color: LINEAR_WHITE }, guideShadow);
     }
 
     clearKeyHelpHitRegions();

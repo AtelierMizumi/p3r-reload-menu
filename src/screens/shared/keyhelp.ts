@@ -30,6 +30,7 @@ export interface KeyHelpEntry {
 interface XsxIndices {
   readonly lbIndex: number;
   readonly ltIndex: number;
+  readonly dpadIndex: number;
   readonly xIndex: number;
   readonly yIndex: number;
   readonly aIndex: number;
@@ -249,7 +250,11 @@ export function getPlatformButtonSprite(roleOrXsxIndex: PlatformButtonRole | num
     ) {
       return winFrames[win.optionIndex];
     }
-    if (roleOrXsxIndex === 'BG' || roleOrXsxIndex === xsx.viewIndex) {
+    if (
+      roleOrXsxIndex === 'BG' ||
+      roleOrXsxIndex === xsx.viewIndex ||
+      roleOrXsxIndex === xsx.dpadIndex
+    ) {
       return winFrames[win.bgToggleIndex];
     }
     if (roleOrXsxIndex === 'LB' || roleOrXsxIndex === xsx.lbIndex) {
@@ -325,7 +330,7 @@ export function inferActionForXsxButtonIndex(xsxIdx: number): Action {
   if (xsxIdx === m.buttonXIndex || xsxIdx === xsx?.menuIndex || xsxIdx === xsx?.plusIndex) {
     return 'option';
   }
-  if (xsxIdx === xsx?.viewIndex) return 'bgToggle';
+  if (xsxIdx === xsx?.viewIndex || xsxIdx === xsx?.dpadIndex) return 'bgToggle';
   if (xsxIdx === xsx?.lbIndex || xsxIdx === xsx?.lbLargeIndex || xsxIdx === xsx?.lbMidIndex) {
     return 'prevTab';
   }

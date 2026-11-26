@@ -115,6 +115,7 @@
     "xsx": {
       "lbIndex": 0,
       "ltIndex": 1,
+      "dpadIndex": 2,
       "xIndex": 8,
       "yIndex": 9,
       "aIndex": 10,

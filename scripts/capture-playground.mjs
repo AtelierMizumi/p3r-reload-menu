@@ -43,7 +43,16 @@ async function waitFrames(page, count) {
   );
 }
 
-async function waitSettled(page, frames = 25) {
+async function waitSettled(page, frames = 25, expectedSubState = null) {
+  await page.waitForFunction(
+    (sub) => {
+      const c = document.getElementById('p3r-canvas');
+      if (!window.__P3R__ || c?.dataset.loadingHold === '1') return false;
+      return sub ? window.__P3R__.state().subStateId === sub : true;
+    },
+    expectedSubState,
+    { timeout: 90_000 },
+  );
   await waitFrames(page, frames);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
@@ -110,25 +119,26 @@ async function main() {
 
     // Enter Skill (item 0 on root)
     await page.evaluate(() => window.__P3R__.input('confirm'));
-    await new Promise((r) => setTimeout(r, 3500));
-    await waitSettled(page, 25);
+    await waitSettled(page, 25, 'skill.partySelect');
+    await new Promise((r) => setTimeout(r, 1500));
+    await waitSettled(page, 15, 'skill.partySelect');
     await page.screenshot({ path: join(outDir, 'kirijo-camp-skill.png') });
 
     // Back to root, navigate down 8x to System, enter, down 1x to Config, enter
     await page.evaluate(() => window.__P3R__.input('cancel'));
-    await waitSettled(page, 20);
+    await waitSettled(page, 20, 'root.idle');
     for (let i = 0; i < 8; i += 1) {
       await page.evaluate(() => window.__P3R__.input('down'));
-      await waitSettled(page, 6);
+      await waitSettled(page, 6, 'root.idle');
     }
     await page.evaluate(() => window.__P3R__.input('confirm'));
-    await new Promise((r) => setTimeout(r, 3500));
-    await waitSettled(page, 20);
+    await waitSettled(page, 20, 'system.top');
     await page.evaluate(() => window.__P3R__.input('down'));
-    await waitSettled(page, 6);
+    await waitSettled(page, 6, 'system.top');
     await page.evaluate(() => window.__P3R__.input('confirm'));
-    await new Promise((r) => setTimeout(r, 2500));
-    await waitSettled(page, 25);
+    await waitSettled(page, 25, 'system.config');
+    await new Promise((r) => setTimeout(r, 1500));
+    await waitSettled(page, 15, 'system.config');
     await page.screenshot({ path: join(outDir, 'kirijo-system-config.png') });
 
     // 4: Default URL regression (no drawer, Makoto Blue PC0051)

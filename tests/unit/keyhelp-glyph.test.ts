@@ -22,11 +22,17 @@ describe('KeyHelp glyph platform & PC keycaps (BUG-INPUT-03 / BUG-UX-08)', () =>
     const winOption = getPlatformButtonSprite('X');
     const winLbLarge = getPlatformButtonSprite('LB_LARGE');
     const winRbLarge = getPlatformButtonSprite('RB_LARGE');
+    const winDpadBg = getPlatformButtonSprite(2);
     expect(winConfirm?.texture).toContain('/_Win64/');
     expect(winConfirm?.width).toBe(46);
     expect(winCancel?.width).toBe(46);
     expect(winDetail?.width).toBe(46);
     expect(winOption?.width).toBe(46);
+    expect(winDpadBg?.width).toBe(46);
+    expect([winDpadBg?.u0, winDpadBg?.v0]).toEqual([
+      getPlatformButtonSprite('BG')?.u0,
+      getPlatformButtonSprite('BG')?.v0,
+    ]);
     expect(winLbLarge?.width).toBe(170);
     expect(winRbLarge?.width).toBe(170);
     expect([winConfirm?.u0, winConfirm?.v0]).not.toEqual([winCancel?.u0, winCancel?.v0]);

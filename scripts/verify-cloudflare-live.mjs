@@ -123,6 +123,11 @@ async function measureLoadAndFrames(page, targetUrl, { walkScreens }) {
 
   const visitedScreens = ['root'];
   const waitFrames = async (minDelta) => {
+    await page.waitForFunction(
+      () => document.getElementById('p3r-canvas')?.dataset.loadingHold !== '1',
+      null,
+      { timeout: 60_000 },
+    );
     const startFrame = await page.evaluate(() => window.__P3R__.state().frame);
     await page.waitForFunction(
       ({ target }) => window.__P3R__.state().frame >= target,

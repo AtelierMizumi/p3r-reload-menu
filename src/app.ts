@@ -24,6 +24,7 @@ import {
   meta,
 } from './generated';
 import { characterAssetPool } from './render/chara3d';
+import { getPlaygroundState } from './playground/state';
 import { createCalendarScreen } from './screens/calendar';
 import { createEquipScreen } from './screens/equip';
 import { createItemScreen } from './screens/item';
@@ -462,6 +463,10 @@ export function createApp(config: AppConfig): P3RApp {
         ).requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1));
       idle(() => {
         if (disposed || queue.length === 0) return;
+        if (awaitingPreloadFor !== null) {
+          idlePrefetchTimer = setTimeout(runNext, runtimeMeas.prefetchStepDelayMs);
+          return;
+        }
         const nextSub = queue.shift()!;
         void preloadState(nextSub)
           .catch(() => undefined)
@@ -473,7 +478,8 @@ export function createApp(config: AppConfig): P3RApp {
       });
     };
     idlePrefetchTimer = setTimeout(() => {
-      void characterAssetPool.prefetchCharacter('PC0051').catch(() => undefined);
+      const targetCharId = getPlaygroundState().characterId;
+      void characterAssetPool.prefetchCharacter(targetCharId).catch(() => undefined);
       runNext();
     }, runtimeMeas.prefetchInitialDelayMs);
   }
