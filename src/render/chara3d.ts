@@ -107,6 +107,7 @@ export interface CharaStage {
   setRenderMode(mode: CharaRenderMode): void;
   play(animId: AnimId, startFrame: number): Promise<void>;
   render(frame: number): THREE.Texture;
+  renderForegroundBones(frame: number, bonePrefixes: readonly string[]): THREE.Texture;
   dispose(): void;
 }
 
@@ -477,12 +478,16 @@ const TOON_VERTEX_SHADER = /* glsl */ `
 #include <uv_pars_vertex>
 #include <skinning_pars_vertex>
 
+attribute float aFgBoneMask;
+
 varying vec2 vTexUv;
 varying vec3 vWorldNormal;
 varying vec3 vViewNormal;
+varying float vFgBoneMask;
 
 void main() {
   vTexUv = uv;
+  vFgBoneMask = aFgBoneMask;
   #include <beginnormal_vertex>
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
@@ -527,16 +532,19 @@ uniform vec2 uSpherePos;
 uniform float uSphereRadius;
 uniform float uSphereHardness;
 uniform float uRtShadowBlend;
+uniform float uFgMaskOnly;
 
 varying vec2 vTexUv;
 varying vec3 vWorldNormal;
 varying vec3 vViewNormal;
+varying float vFgBoneMask;
 
 vec3 srgbToLinearSafe(vec3 c) {
   return pow(max(c, vec3(0.0)), vec3(2.2));
 }
 
 void main() {
+  if (uFgMaskOnly > 0.5 && vFgBoneMask < 0.5) discard;
   vec4 texSample = uHasColorMap > 0.5 ? texture2D(uColorMap, vTexUv) : vec4(1.0);
   vec3 normalDir = normalize(vWorldNormal);
   vec3 lightDir = normalize(uLightDir);
@@ -617,11 +625,16 @@ const OUTLINE_VERTEX_SHADER = /* glsl */ `
 #include <common>
 #include <skinning_pars_vertex>
 
+attribute float aFgBoneMask;
+
 uniform float uLineWidthNear;
 uniform float uLineWidthFar;
 uniform float uOutlineSign;
 
+varying float vFgBoneMask;
+
 void main() {
+  vFgBoneMask = aFgBoneMask;
   #include <beginnormal_vertex>
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
@@ -642,8 +655,12 @@ void main() {
 const OUTLINE_FRAGMENT_SHADER = /* glsl */ `
 uniform vec3 uLineColor;
 uniform float uItemSilMode;
+uniform float uFgMaskOnly;
+
+varying float vFgBoneMask;
 
 void main() {
+  if (uFgMaskOnly > 0.5 && vFgBoneMask < 0.5) discard;
   vec3 col = uItemSilMode > 0.5
     ? mix(uLineColor * 0.03, vec3(0.003, 0.012, 0.065), 0.7)
     : mix(uLineColor * 0.04, vec3(0.006, 0.014, 0.050), 0.5);
@@ -775,6 +792,7 @@ export function createCharaStage(
   scene.add(stageCamera);
 
   const captureTarget = createRenderTarget(width, height, true);
+  const fgTarget = createRenderTarget(width, height, true);
   const gaussMaskTarget = createRenderTarget(width, height, false);
   const outputTarget = createRenderTarget(width, height, false);
 
@@ -932,6 +950,7 @@ export function createCharaStage(
           uLineColor: { value: lineCol },
           uBaseLineColor: { value: getColorFromParams(oColors, 'FillColor', darkLineColor) },
           uItemSilMode: { value: renderMode === 'itemSilhouette' ? 1 : 0 },
+          uFgMaskOnly: { value: 0 },
         },
         vertexShader: OUTLINE_VERTEX_SHADER,
         fragmentShader: OUTLINE_FRAGMENT_SHADER,
@@ -1026,6 +1045,7 @@ export function createCharaStage(
         uSphereRadius: { value: campChara.SphereRadius },
         uSphereHardness: { value: campChara.ShpereHardness },
         uRtShadowBlend: { value: campChara.RTShadowColor_Blend },
+        uFgMaskOnly: { value: 0 },
       },
       vertexShader: TOON_VERTEX_SHADER,
       fragmentShader: TOON_FRAGMENT_SHADER,
@@ -1229,6 +1249,56 @@ export function createCharaStage(
     }
   }
 
+  let activeFgMaskKey = '';
+
+  function ensureZeroFgMaskAttribute(geom: THREE.BufferGeometry): THREE.BufferAttribute {
+    const existing = geom.getAttribute('aFgBoneMask');
+    if (existing instanceof THREE.BufferAttribute) {
+      return existing;
+    }
+    const posAttr = geom.getAttribute('position');
+    const count = posAttr ? posAttr.count : 0;
+    const attr = new THREE.BufferAttribute(new Float32Array(count), 1);
+    geom.setAttribute('aFgBoneMask', attr);
+    return attr;
+  }
+
+  function updateForegroundBoneMasks(bonePrefixes: readonly string[]): void {
+    if (!activeRoot) return;
+    const key = bonePrefixes.join('|');
+    if (key === activeFgMaskKey) return;
+    activeFgMaskKey = key;
+    const fgThreshold = 1 / 2;
+
+    activeRoot.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const geom = obj.geometry;
+      const attr = ensureZeroFgMaskAttribute(geom);
+      const arr = attr.array as Float32Array;
+      arr.fill(0);
+
+      if (obj instanceof THREE.SkinnedMesh && obj.skeleton) {
+        const bones = obj.skeleton.bones;
+        const isFgBone = bones.map((b) => bonePrefixes.some((prefix) => b.name.startsWith(prefix)));
+        const skinIdx = geom.getAttribute('skinIndex');
+        const skinWt = geom.getAttribute('skinWeight');
+        if (skinIdx && skinWt) {
+          for (let v = 0; v < arr.length; v += 1) {
+            let fgWeight = 0;
+            for (let k = 0; k < 4; k += 1) {
+              const boneIdx = Math.round(skinIdx.getComponent(v, k));
+              if (isFgBone[boneIdx]) {
+                fgWeight += skinWt.getComponent(v, k);
+              }
+            }
+            arr[v] = fgWeight >= fgThreshold ? 1 : 0;
+          }
+        }
+      }
+      attr.needsUpdate = true;
+    });
+  }
+
   function applyMaterialsToSubtree(
     subtree: THREE.Object3D,
     personaEnv?: PersonaCameraConfig['environment'],
@@ -1239,6 +1309,7 @@ export function createCharaStage(
       node.frustumCulled = false;
       node.castShadow = false;
       node.receiveShadow = false;
+      ensureZeroFgMaskAttribute(node.geometry);
 
       if (Array.isArray(node.material)) {
         node.material = node.material.map((m) =>
@@ -1314,6 +1385,7 @@ export function createCharaStage(
     if (disposed || gen !== loadGeneration) return;
 
     clearActiveCharacter();
+    activeFgMaskKey = '';
 
     const rootGroup = new THREE.Group();
     rootGroup.name = `CharaStage_${id}`;
@@ -1524,12 +1596,59 @@ export function createCharaStage(
     return outputTarget.texture;
   }
 
+  function renderForegroundBones(frame: number, bonePrefixes: readonly string[]): THREE.Texture {
+    if (disposed || bonePrefixes.length === 0) {
+      return fgTarget.texture;
+    }
+
+    if (activeMixer && activeAction && currentAnimDef) {
+      const animTimeSec = menuFrameToAnimTimeSec(
+        frame,
+        currentStartFrame,
+        currentAnimDef,
+        true,
+      );
+      activeMixer.setTime(animTimeSec);
+    }
+    if (activeRoot) {
+      activeRoot.updateMatrixWorld(true);
+    }
+
+    updateForegroundBoneMasks(bonePrefixes);
+    for (const mat of managedMaterials) {
+      if (mat instanceof THREE.ShaderMaterial && mat.uniforms.uFgMaskOnly) {
+        mat.uniforms.uFgMaskOnly.value = 1;
+      }
+    }
+
+    const prevTarget = renderer.getRenderTarget();
+    renderer.getClearColor(savedClearColor);
+    const prevAlpha = renderer.getClearAlpha();
+
+    renderer.setRenderTarget(fgTarget);
+    renderer.setClearColor(bgClearColor, 0);
+    renderer.clear();
+    renderer.render(scene, stageCamera);
+
+    for (const mat of managedMaterials) {
+      if (mat instanceof THREE.ShaderMaterial && mat.uniforms.uFgMaskOnly) {
+        mat.uniforms.uFgMaskOnly.value = 0;
+      }
+    }
+    renderer.setRenderTarget(prevTarget);
+    renderer.setClearColor(savedClearColor, prevAlpha);
+
+    return fgTarget.texture;
+  }
+
   function dispose(): void {
     if (disposed) return;
     disposed = true;
     unsubPlayground();
     clearActiveCharacter();
+    activeFgMaskKey = '';
     captureTarget.dispose();
+    fgTarget.dispose();
     gaussMaskTarget.dispose();
     outputTarget.dispose();
     postQuadGeom.dispose();
@@ -1600,6 +1719,7 @@ export function createCharaStage(
     setRenderMode,
     play,
     render,
+    renderForegroundBones,
     dispose,
   };
 }

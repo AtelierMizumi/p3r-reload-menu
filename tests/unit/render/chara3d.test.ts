@@ -199,6 +199,8 @@ describe('chara3d', () => {
     expect(stage.screenId).toBe('skill');
     const skillTex = stage.render(2);
     expect(skillTex).toBeInstanceOf(THREE.Texture);
+    const handTex = stage.renderForegroundBones(2, ['Jnt_L_Hand', 'Jnt_L_Index']);
+    expect(handTex).toBeInstanceOf(THREE.Texture);
     stage.setThemeOverride({ rimColor: [1, 0, 0], outlineColor: [0, 0, 0] });
     stage.setThemeOverride(null);
     stage.dispose();

@@ -98,6 +98,8 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
     readonly plgWatermarkGrey: RgbaTuple;
     readonly circleCenterWhite: RgbaTuple;
     readonly circleCenterBlue: RgbaTuple;
+    readonly shardBlue: RgbaTuple;
+    readonly shardMagenta: RgbaTuple;
     readonly socialOverlayBg: RgbaTuple;
     readonly socialCharmCircle: RgbaTuple;
     readonly socialCourageCircle: RgbaTuple;
@@ -208,6 +210,11 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
       readonly texH: number;
       readonly tint?: RgbaTuple;
     };
+    readonly foregroundHandBonePrefixes: readonly string[];
+    readonly shards?: ReadonlyArray<{
+      readonly points: readonly number[];
+      readonly tint: 'blue' | 'magenta';
+    }>;
     readonly rightBottomWedge: readonly number[];
     readonly guide: {
       readonly promptSpriteIndex: number;
@@ -535,6 +542,7 @@ export function createStatsScreen(): StatsScreenModule {
   const heroScene = create2DScene('stats-hero3d');
   const glassMaskScene = create2DScene('stats-glass-mask');
   const glassSprScene = create2DScene('stats-glass-spr');
+  const heroHandFgScene = create2DScene('stats-hero-hand-fg');
   const portraitMaskScene = create2DScene('stats-portrait-mask');
   const portraitScene = create2DScene('stats-portrait');
   const midPolyScene = create2DScene('stats-mid-poly');
@@ -581,6 +589,21 @@ export function createStatsScreen(): StatsScreenModule {
     side: THREE.DoubleSide,
   });
   const heroBlitMesh = createMesh2D(heroQuadGeom, heroBlitMat, C.charaOffsetX, C.charaOffsetY, 0);
+
+  const heroHandFgBlitMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTex: { value: null },
+      uAlpha: { value: 1 },
+    },
+    vertexShader: SIMPLE_COPY_VERT,
+    fragmentShader: SIMPLE_COPY_FRAG,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const heroHandFgBlitMesh = createMesh2D(heroQuadGeom, heroHandFgBlitMat, C.charaOffsetX, C.charaOffsetY, 0);
+  heroHandFgScene.add(heroHandFgBlitMesh);
 
   const statsBgCopyScene = create2DScene('stats-bg-copy-scene');
   const statsBgCopyMat = new THREE.ShaderMaterial({
@@ -681,6 +704,7 @@ export function createStatsScreen(): StatsScreenModule {
   let layerHero: LayerDef | null = null;
   let layerGlassMask: LayerDef | null = null;
   let layerGlassSpr: LayerDef | null = null;
+  let layerHeroHandFg: LayerDef | null = null;
   let layerPortraitMask: LayerDef | null = null;
   let layerPortrait: LayerDef | null = null;
   let activeShowHero = false;
@@ -769,7 +793,8 @@ export function createStatsScreen(): StatsScreenModule {
     }
     if (!shape) return;
     const mat = createPlgMaterial(alpha);
-    setBasicColor(mat, [color[0], color[1], color[2], color[3] * alpha]);
+    const lin = srgbToLinearTuple([color[0], color[1], color[2], color[3] * alpha]);
+    setBasicColor(mat, lin);
     const mesh = createMesh2D(buildPlgMesh(shape), mat, x, y, 0);
     mesh.scale.set(scale, scale, 1);
     if (angleDeg !== 0) {
@@ -939,6 +964,20 @@ export function createStatsScreen(): StatsScreenModule {
       layerStatsUnderPlgRt = { id: 'stats-under-plg-rt', target: STATS_BG_TARGET, blendMode: 'normal', scene: underPlgScene, camera: cam };
       layerGlassMask = { id: 'stats-glass-mask', target: null, blendMode: 'mask', stencilRef: 1, scene: glassMaskScene, camera: cam };
       layerGlassSpr = { id: 'stats-glass-spr', target: null, blendMode: 'stencil', stencilRef: 1, scene: glassSprScene, camera: cam };
+      layerHeroHandFg = {
+        id: 'stats-hero-hand-fg',
+        target: null,
+        blendMode: 'normal',
+        render: (ctx) => {
+          if (!heroStage || !activeShowHero) return;
+          heroHandFgBlitMat.uniforms.uTex.value = heroStage.renderForegroundBones(
+            ctx.frame,
+            STATS_MEAS.partyList.foregroundHandBonePrefixes,
+          );
+        },
+        scene: heroHandFgScene,
+        camera: cam,
+      };
       layerStatsBgBlit = {
         id: 'stats-bg-blit',
         target: null,
@@ -977,6 +1016,7 @@ export function createStatsScreen(): StatsScreenModule {
         layerHero,
         layerGlassMask,
         layerGlassSpr,
+        layerHeroHandFg,
         { id: 'stats-mid-poly', target: null, blendMode: 'normal', scene: midPolyScene, camera: cam },
         { id: 'stats-mid-plg', target: null, blendMode: 'normal', scene: midPlgScene, camera: cam },
         layerPortraitMask,
@@ -1097,12 +1137,12 @@ export function createStatsScreen(): StatsScreenModule {
       Math.max(1, Number(statusParams.StatListKoshoLogoRotFrame ?? C.fullAngleDeg))) *
       C.fullAngleDeg;
     addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_SenterCircleBG', STATS_MEAS.colors.circleCenterWhite, cc.x, cc.y, cc.bgScale);
-    addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_SenterCircle', STATS_MEAS.colors.circleCenterBlue, cc.x, cc.y, cc.senterScale);
     addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_STATUS', STATS_MEAS.colors.plgWatermarkGrey, cc.x, cc.y, cc.statsScale, rotDeg);
     addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_OutsideCircle', STATS_MEAS.colors.circleCenterBlue, cc.x, cc.y, cc.outsideScale);
 
     // Top L/R banner
     const tb = pl.topBanner;
+    const tbOutline = (tb as { readonly bumperOutlinePx?: number }).bumperOutlinePx ?? 2;
     underPolyScene.add(createMesh2D(createPolygonGeometry(tb.polygon), topBannerMat, 0, 0, 0));
     drawNavChevronPair(
       mainBatch,
@@ -1117,9 +1157,29 @@ export function createStatsScreen(): StatsScreenModule {
       STATS_MEAS.colors.selectedRed,
       STATS_MEAS.colors.white,
     );
+    for (const [dx, dy] of [
+      [-tbOutline, 0],
+      [tbOutline, 0],
+      [0, -tbOutline],
+      [0, tbOutline],
+      [-tbOutline, -tbOutline],
+      [tbOutline, -tbOutline],
+      [-tbOutline, tbOutline],
+      [tbOutline, tbOutline],
+    ] as const) {
+      addTextQuad(textScene, 'partyList:L:ol', () => buildDirectTextRun('L', FONT_ID_SKIP, tb.bumperFontSize), STATS_MEAS.colors.black, tb.lLabelX + dx, tb.lLabelY + dy, 1, C.detailRotationDeg);
+      addTextQuad(textScene, 'partyList:R:ol', () => buildDirectTextRun('R', FONT_ID_SKIP, tb.bumperFontSize), STATS_MEAS.colors.black, tb.rLabelX + dx, tb.rLabelY + dy, 1, C.detailRotationDeg);
+    }
     addTextQuad(textScene, 'partyList:L', () => buildDirectTextRun('L', FONT_ID_SKIP, tb.bumperFontSize), STATS_MEAS.colors.white, tb.lLabelX, tb.lLabelY, 1, C.detailRotationDeg);
     addTextQuad(textScene, 'partyList:R', () => buildDirectTextRun('R', FONT_ID_SKIP, tb.bumperFontSize), STATS_MEAS.colors.white, tb.rLabelX, tb.rLabelY, 1, C.detailRotationDeg);
     addTextQuad(textScene, 'partyList:title', () => buildDirectTextRun(tb.titleText, FONT_ID_SKIP, tb.titleFontSize), STATS_MEAS.colors.white, tb.titleX, tb.titleY, 1, C.detailRotationDeg);
+
+    if (pl.shards) {
+      for (const shard of pl.shards) {
+        const sColor = shard.tint === 'magenta' ? STATS_MEAS.colors.shardMagenta : STATS_MEAS.colors.shardBlue;
+        overlayPolyScene.add(createMesh2D(createPolygonGeometry(shard.points), makeMat(sColor), 0, 0, 0));
+      }
+    }
 
     // 3D PC0051 + Glass cutout
     if (heroStage) {
@@ -2280,6 +2340,7 @@ export function createStatsScreen(): StatsScreenModule {
     if (layerHero) layerHero.visible = showHero || sub === 'stats.personaDetail';
     if (layerGlassMask) layerGlassMask.visible = showGlass;
     if (layerGlassSpr) layerGlassSpr.visible = showGlass;
+    if (layerHeroHandFg) layerHeroHandFg.visible = showHero;
     if (layerPortraitMask) layerPortraitMask.visible = showPortrait;
     if (layerPortrait) layerPortrait.visible = showPortrait;
 
@@ -2337,6 +2398,7 @@ export function createStatsScreen(): StatsScreenModule {
     theurgiaBgMat.dispose();
     personaBgMat.dispose();
     heroBlitMat.dispose();
+    heroHandFgBlitMat.dispose();
     personaBlitMat.dispose();
     whiteMat.dispose();
     blackMat.dispose();

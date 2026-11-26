@@ -268,6 +268,19 @@ describe('screen/stats (partyList, characterDetail, theurgy, personaDetail, soci
     expect(fsm.dispatch('cancel')).toBe(true);
     expect(fsm.state().subStateId).toBe('stats.partyList');
 
+    const statsMeas = measurements['stats-layout'] as {
+      partyList: {
+        foregroundHandBonePrefixes: readonly string[];
+        barRightTopX: number;
+        glassCutout: { polygon: readonly number[] };
+        shards?: readonly unknown[];
+      };
+    };
+    expect(statsMeas.partyList.foregroundHandBonePrefixes).toContain('Jnt_L_Hand');
+    expect(statsMeas.partyList.barRightTopX).toBeLessThanOrEqual(810);
+    expect(statsMeas.partyList.glassCutout.polygon.length).toBe(8);
+    expect((statsMeas.partyList.shards ?? []).length).toBeGreaterThan(0);
+
     clock.dispose();
   });
 });
