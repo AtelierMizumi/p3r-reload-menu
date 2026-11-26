@@ -221,6 +221,7 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
     const coldLoad = await measureLoadAndFrames(page, baseUrl, { walkScreens: true });
+    await page.goto('about:blank');
     const warmLoad = await measureLoadAndFrames(page, baseUrl, { walkScreens: false });
 
     const outDir = join(resolveExtractDir(), 'reports', 'perf');
