@@ -914,6 +914,13 @@ export function createCharaStage(
   }
 
   function resolveLightDirection(screenId: ScreenId): THREE.Vector3 {
+    if (screenId === 'equip') {
+      const lp = getCampCharaAdjustForScreen('equip', overrideLookAdjustKey).LightPosition;
+      const equipDir = new THREE.Vector3(lp.Y, lp.Z, -lp.X);
+      if (equipDir.lengthSq() > 0) {
+        return equipDir.normalize();
+      }
+    }
     const ofsKey = SCREEN_TO_LIGHT_OFFSET[screenId];
     const ofs = lookAdjust.lightVecOffsets[ofsKey];
     const dir = new THREE.Vector3(ofs.R, ofs.B, 1 + ofs.G);

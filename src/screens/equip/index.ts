@@ -116,6 +116,10 @@ interface EquipLayoutMeasurement {
     readonly uniAnim: string;
     readonly entryAnimFrames: number;
     readonly dropShadow?: CharaDropShadowConfig;
+    readonly shards?: ReadonlyArray<{
+      readonly points: readonly number[];
+      readonly tint: 'red' | 'blue';
+    }>;
   };
   readonly partyList: {
     readonly rowX: number;
@@ -671,6 +675,10 @@ export function createEquipScreen(): EquipScreenModule {
   setBasicColor(cornerShadowMat, EQUIP_MEAS.colors.cornerShadowGrey);
   const compareBgMat = createBasicMaterial2D({ opacity: EQUIP_MEAS.colors.compareOverlay[3] });
   setBasicColor(compareBgMat, EQUIP_MEAS.colors.compareOverlay);
+  const shardRedMat = createBasicMaterial2D({ opacity: EQUIP_MEAS.colors.shardRed[3] });
+  setBasicColor(shardRedMat, EQUIP_MEAS.colors.shardRed);
+  const shardBlueMat = createBasicMaterial2D({ opacity: EQUIP_MEAS.colors.shardBlue[3] });
+  setBasicColor(shardBlueMat, EQUIP_MEAS.colors.shardBlue);
   const confirmFlashMat = createBasicMaterial2D({ opacity: C.confirmFlashAlpha });
   setBasicColor(confirmFlashMat, EQUIP_MEAS.colors.white);
 
@@ -1983,6 +1991,12 @@ export function createEquipScreen(): EquipScreenModule {
     clearSceneChildren(sprScene, true);
     sprScene.add(sprBatch.buildMeshes(resolveUiTexture));
     clearSceneChildren(overlayScene, true);
+    if ((sub === 'equip.slotSelect' || sub === 'equip.itemList') && EQUIP_MEAS.chara.shards) {
+      for (const shard of EQUIP_MEAS.chara.shards) {
+        const mat = shard.tint === 'red' ? shardRedMat : shardBlueMat;
+        overlayScene.add(createMesh2D(createPolygonGeometry(shard.points), mat));
+      }
+    }
     overlayScene.add(overlayBatch.buildMeshes(resolveUiTexture));
 
     compositor.render(frame);
@@ -2032,6 +2046,8 @@ export function createEquipScreen(): EquipScreenModule {
     redMat.dispose();
     cornerShadowMat.dispose();
     compareBgMat.dispose();
+    shardRedMat.dispose();
+    shardBlueMat.dispose();
     confirmFlashMat.dispose();
     watermarkMat.dispose();
     backdrop?.dispose();

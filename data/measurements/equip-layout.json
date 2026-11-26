@@ -37,7 +37,7 @@
     "black": [0.0, 0.0, 0.0, 1.0],
     "navyPanel": [0.047, 0.122, 0.357, 1.0],
     "pillNavy": [0.039, 0.114, 0.365, 1.0],
-    "unselectedCyan": [0.275, 0.855, 1.0, 1.0],
+    "unselectedCyan": [0.16, 0.94, 1.0, 1.0],
     "selectedRed": [0.91, 0.12, 0.16, 1.0],
     "effectCyan": [0.0, 0.824, 0.96, 1.0],
     "statUpGreen": [0.16, 0.88, 0.56, 1.0],
@@ -47,15 +47,17 @@
     "watermarkBlack": [0.0, 0.0, 0.0, 0.302],
     "cornerShadowGrey": [0.608, 0.639, 0.714, 1.0],
     "guideShadow": [0.0, 0.04, 0.16, 0.65],
+    "shardRed": [0.88, 0.14, 0.36, 0.82],
+    "shardBlue": [0.08, 0.44, 0.92, 0.78],
     "compareOverlay": [0.02, 0.07, 0.22, 0.94]
   },
   "polygons": {
     "partyListSiroIta": [450, 0, 1185, 0, 1920, 735, 1920, 1080, 0, 1080, 0, 450],
-    "slotAoIta": [438, 0, 855, 0, 1567, 720, 1406, 1080, 0, 1080, 0, 545],
-    "slotSiroIta": [1567, 720, 855, 0, 1215, 0, 1905, 690, 1745, 1080, 1406, 1080],
+    "slotAoIta": [438, 0, 855, 0, 1460, 720, 1340, 1080, 0, 1080, 0, 545],
+    "slotSiroIta": [1460, 720, 855, 0, 1065, 0, 1690, 720, 1545, 1080, 1340, 1080],
     "topRightFlap": [1515, 0, 1856, 0, 1836, 224],
     "topRightFlapShadow": [1510, 0, 1846, 0, 1824, 240],
-    "slotTopBanner": [216, 82, 1030, 82, 1098, 176, 140, 176],
+    "slotTopBanner": [216, 82, 1010, 82, 1066, 156, 148, 156],
     "slotSelectedBar": [0, 266, 1177, 266, 1164, 353, 0, 353],
     "slotSelectedRedBorder": [0, 260, 1184, 260, 1170, 353, 0, 353],
     "itemEquippedBar": [0, 206, 1130, 206, 1110, 292, 0, 292],
@@ -80,11 +82,16 @@
     "entryAnimFrames": 30,
     "dropShadow": {
       "enabled": true,
-      "offsetX": 42,
-      "offsetY": 8,
-      "color": [0.22, 0.28, 0.38, 1.0],
-      "opacity": 0.72
-    }
+      "offsetX": 28,
+      "offsetY": 4,
+      "color": [0.42, 0.46, 0.56, 1.0],
+      "opacity": 0.65
+    },
+    "shards": [
+      { "points": [1436, 696, 1468, 718, 1446, 756], "tint": "red" },
+      { "points": [1380, 870, 1418, 890, 1396, 922], "tint": "blue" },
+      { "points": [1174, 838, 1196, 856, 1180, 878], "tint": "blue" }
+    ]
   },
   "partyList": {
     "rowX": 90,
@@ -262,7 +269,7 @@
     "bodyFontSize": 28
   },
   "guide": {
-    "y": 902,
+    "y": 904,
     "scale": 0.96,
     "promptX": 1195,
     "promptSlotX": 1205,
@@ -273,7 +280,7 @@
     "labelScale": 0.8,
     "lineX": 1272,
     "lineY": 958,
-    "lineScaleX": 0.34,
+    "lineScaleX": 0.58,
     "lineScaleY": 0.85,
     "keyhelpY": 1006,
     "keyhelpRightMargin": 58,

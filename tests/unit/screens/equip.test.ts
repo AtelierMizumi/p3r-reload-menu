@@ -169,4 +169,14 @@ describe('screen/equip (equip.partyList, equip.slotSelect, equip.itemList, equip
 
     clock.dispose();
   });
+
+  it('configures bright cyan text, slimmed diagonal/banner, drop shadow, and shards for GT parity', async () => {
+    const fs = await import('node:fs');
+    const meas = JSON.parse(fs.readFileSync('data/measurements/equip-layout.json', 'utf8'));
+    expect(meas.colors.unselectedCyan[1]).toBeGreaterThan(0.9);
+    expect(meas.chara.dropShadow.enabled).toBe(true);
+    expect(meas.chara.shards.length).toBeGreaterThan(0);
+    expect(meas.polygons.slotSiroIta[4]).toBeLessThan(1100);
+    expect(meas.polygons.slotTopBanner[5]).toBeLessThan(165);
+  });
 });
