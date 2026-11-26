@@ -1,0 +1,84 @@
+{
+  "id": "playground-themes",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [138, 8698],
+  "notes": "Phase 2 playground character presets (Makoto Blue & Kirijo Crimson derived from PC0005/PC0001 party colors), accessory socket mount transforms, and collapsible drawer metrics in 1920x1080 logical space.",
+  "defaultCharacterId": "PC0051",
+  "defaultThemeId": "makotoBlue",
+  "propMounts": {
+    "headphones": {
+      "anchorBone": "Jnt_C_Head_00",
+      "position": [0.0, 0.0, 0.0],
+      "rotationDeg": [0.0, 0.0, 0.0],
+      "scale": [1.02, 1.02, 1.02]
+    },
+    "mp3Player": {
+      "anchorBone": "Jnt_C_Spine_02",
+      "position": [0.08, 0.0, 0.125],
+      "rotationDeg": [0.0, 0.0, 90.0],
+      "scale": [0.9, 0.9, 0.9]
+    }
+  },
+  "themes": {
+    "makotoBlue": {
+      "id": "makotoBlue",
+      "label": "Makoto Blue",
+      "characterId": "PC0051",
+      "enablePropsByDefault": false,
+      "backdrop": {
+        "monoTint": [0.03, 0.60, 0.92, 1.0],
+        "gradA": [0.015, 0.25, 0.78, 1.0],
+        "gradB": [0.0, 0.82, 1.0, 1.0],
+        "waterA": [0.05, 0.72, 1.0, 0.85],
+        "waterB": [0.18, 0.90, 1.0, 0.70],
+        "holoColor": [0.08, 0.56, 1.0, 1.0]
+      },
+      "chara3d": {
+        "rimColor": [0.12, 0.78, 1.0],
+        "gradColorA": [0.02, 0.28, 0.85],
+        "gradColorB": [0.15, 0.72, 1.0],
+        "envFillColor": [0.45, 0.75, 1.0],
+        "outlineColor": [0.006, 0.014, 0.05]
+      },
+      "accentHex": "#26C8FF"
+    },
+    "kirijoCrimson": {
+      "id": "kirijoCrimson",
+      "label": "Kirijo Crimson",
+      "characterId": "PC0005",
+      "enablePropsByDefault": true,
+      "backdrop": {
+        "monoTint": [0.78, 0.12, 0.20, 1.0],
+        "gradA": [0.36, 0.03, 0.09, 1.0],
+        "gradB": [0.92, 0.22, 0.28, 1.0],
+        "waterA": [0.95, 0.24, 0.30, 0.85],
+        "waterB": [1.0, 0.52, 0.36, 0.70],
+        "holoColor": [0.88, 0.16, 0.24, 1.0]
+      },
+      "chara3d": {
+        "rimColor": [1.0, 0.32, 0.38],
+        "gradColorA": [0.45, 0.04, 0.10],
+        "gradColorB": [0.94, 0.24, 0.32],
+        "envFillColor": [0.92, 0.36, 0.42],
+        "outlineColor": [0.08, 0.01, 0.02]
+      },
+      "accentHex": "#E63946"
+    }
+  },
+  "drawer": {
+    "rightPx": 20,
+    "topPx": 20,
+    "widthPx": 292,
+    "padPx": 14,
+    "radiusPx": 8,
+    "zIndex": 2000,
+    "fontSizePx": 13,
+    "gapPx": 8,
+    "bgCss": "rgba(8, 12, 28, 0.88)",
+    "borderCss": "rgba(255, 255, 255, 0.22)",
+    "textCss": "#F4F7FF",
+    "mutedCss": "#A6B4D0",
+    "activeBgCss": "#FFFFFF",
+    "activeTextCss": "#0A1024"
+  }
+}

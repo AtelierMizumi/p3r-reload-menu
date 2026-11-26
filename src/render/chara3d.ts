@@ -2,7 +2,14 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { ScreenId } from '../engine/fsm';
-import { assets, camera, characters, lookAdjust, materials, meta } from '../generated';
+import { assets, camera, characters, lookAdjust, materials, measurements, meta } from '../generated';
+import { getPlaygroundState, subscribePlaygroundState } from '../playground/state';
+import {
+  mountCharacterAccessories,
+  unmountCharacterAccessories,
+  type PropAssetEntry,
+  type PropMountMap,
+} from './props';
 
 export type PlayerId = keyof typeof characters.players;
 export type PersonaId = keyof typeof characters.personas;
@@ -93,6 +100,7 @@ export interface CharaStage {
   setScreen(screenId: ScreenId): void;
   setLookAdjustKey(key: CampCharaKey | null): void;
   setThemeOverride(theme: CharaThemeOverride | null): void;
+  setAccessoriesEnabled(enabled: boolean): void;
   setBackdropTexture(tex: THREE.Texture | null, isLinear?: boolean): void;
   setBackdropOffsetPx(offsetX: number, offsetY: number): void;
   setHeroBlurStrength(strength: number): void;
@@ -823,6 +831,8 @@ export function createCharaStage(
   let currentScreenId: ScreenId = initialScreenId;
   let overrideLookAdjustKey: CampCharaKey | null = options.lookAdjustKey ?? null;
   let themeOverride: CharaThemeOverride | null = null;
+  let accessoriesEnabled = false;
+  let primaryRequestedPlayerId: CharacterId | null = null;
   let currentCharacterId: CharacterId | null = null;
   let currentDescriptor: CharacterDescriptor | null = null;
   let currentAnimId: AnimId | null = null;
@@ -1249,7 +1259,44 @@ export function createCharaStage(
     });
   }
 
-  async function setCharacter(id: CharacterId): Promise<void> {
+  async function syncAccessoriesOnActiveRoot(): Promise<void> {
+    if (disposed || !activeRoot || !currentDescriptor) return;
+    if (
+      !accessoriesEnabled ||
+      currentDescriptor.kind !== 'player' ||
+      currentDescriptor.id === 'PC0051'
+    ) {
+      unmountCharacterAccessories(activeRoot);
+      return;
+    }
+    const propDefs = (
+      characters as unknown as { props?: Record<string, PropAssetEntry> }
+    ).props;
+    const pgMeas = measurements['playground-themes'] as
+      | { propMounts?: PropMountMap }
+      | undefined;
+    if (!propDefs || !pgMeas?.propMounts) return;
+
+    const targetCharId = currentDescriptor.id;
+    const loadedProps = new Map<string, THREE.Object3D>();
+    await Promise.all(
+      Object.entries(propDefs).map(async ([key, def]) => {
+        const g = await loadGltfCached(def.url);
+        loadedProps.set(key, g.scene);
+      }),
+    );
+    if (disposed || !activeRoot || currentDescriptor.id !== targetCharId) return;
+
+    const pendingPropTex: Promise<unknown>[] = [];
+    mountCharacterAccessories(activeRoot, loadedProps, pgMeas.propMounts, (subtree) => {
+      applyMaterialsToSubtree(subtree, undefined, pendingPropTex);
+    });
+    if (pendingPropTex.length > 0) {
+      await Promise.all(pendingPropTex);
+    }
+  }
+
+  async function loadResolvedCharacter(id: CharacterId): Promise<void> {
     if (disposed) return;
     const gen = ++loadGeneration;
     const desc = getCharacterDescriptor(id, options.costumePart);
@@ -1322,11 +1369,29 @@ export function createCharaStage(
     currentDescriptor = desc;
     activeMixer = new THREE.AnimationMixer(masterScene);
     scene.add(rootGroup);
+    await syncAccessoriesOnActiveRoot();
+    if (disposed || gen !== loadGeneration) return;
     applyStageTransformAndCamera();
 
     if (currentAnimId) {
       await play(currentAnimId, currentStartFrame);
     }
+  }
+
+  async function setCharacter(id: CharacterId): Promise<void> {
+    if (isPlayerId(id)) {
+      primaryRequestedPlayerId = id;
+      const pgState = getPlaygroundState();
+      if (pgState.active) {
+        accessoriesEnabled = pgState.propsEnabled;
+        themeOverride = pgState.theme?.chara3d ?? null;
+        await loadResolvedCharacter(pgState.characterId);
+        return;
+      }
+    } else {
+      primaryRequestedPlayerId = null;
+    }
+    await loadResolvedCharacter(id);
   }
 
   function setScreen(screenId: ScreenId): void {
@@ -1342,6 +1407,11 @@ export function createCharaStage(
   function setThemeOverride(theme: CharaThemeOverride | null): void {
     themeOverride = theme;
     applyStageTransformAndCamera();
+  }
+
+  function setAccessoriesEnabled(enabled: boolean): void {
+    accessoriesEnabled = enabled;
+    void syncAccessoriesOnActiveRoot();
   }
 
   function setBackdropTexture(tex: THREE.Texture | null, isLinear = false): void {
@@ -1457,6 +1527,7 @@ export function createCharaStage(
   function dispose(): void {
     if (disposed) return;
     disposed = true;
+    unsubPlayground();
     clearActiveCharacter();
     captureTarget.dispose();
     gaussMaskTarget.dispose();
@@ -1473,6 +1544,34 @@ export function createCharaStage(
       tex.dispose();
     }
     loadedTextures.clear();
+  }
+
+  const unsubPlayground = subscribePlaygroundState((pgState) => {
+    if (!pgState.active) {
+      themeOverride = null;
+      accessoriesEnabled = false;
+      if (primaryRequestedPlayerId && currentCharacterId !== primaryRequestedPlayerId) {
+        void loadResolvedCharacter(primaryRequestedPlayerId);
+      } else {
+        void syncAccessoriesOnActiveRoot();
+        applyStageTransformAndCamera();
+      }
+      return;
+    }
+    themeOverride = pgState.theme?.chara3d ?? null;
+    accessoriesEnabled = pgState.propsEnabled;
+    if (primaryRequestedPlayerId && currentCharacterId !== pgState.characterId) {
+      void loadResolvedCharacter(pgState.characterId);
+    } else {
+      void syncAccessoriesOnActiveRoot();
+      applyStageTransformAndCamera();
+    }
+  });
+
+  const initialPg = getPlaygroundState();
+  if (initialPg.active) {
+    themeOverride = initialPg.theme?.chara3d ?? null;
+    accessoriesEnabled = initialPg.propsEnabled;
   }
 
   applyStageTransformAndCamera();
@@ -1494,6 +1593,7 @@ export function createCharaStage(
     setScreen,
     setLookAdjustKey,
     setThemeOverride,
+    setAccessoriesEnabled,
     setBackdropTexture,
     setBackdropOffsetPx,
     setHeroBlurStrength,
