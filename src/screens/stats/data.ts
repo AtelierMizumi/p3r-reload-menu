@@ -128,6 +128,9 @@ export interface StatsMeasurementData {
     readonly affinityNeutral: number;
     readonly affinityAttrIndices: readonly number[];
     readonly dimRowAlpha: number;
+    readonly skillLearnEventId: number;
+    readonly growthSkillEventSlots: number;
+    readonly bannerSlopeTan: number;
   };
   readonly characterMap: {
     readonly seesNumber: Record<string, number>;
@@ -353,6 +356,38 @@ export function resolvePersonaSnapshot(
         }
       }
       skills = learned;
+    } else {
+      const stockGrowthTable = text.tables.DatPersonaGrowthDataAsset as
+        | Array<Record<string, unknown>>
+        | undefined;
+      const stockGrowthRow = stockGrowthTable?.[pid];
+      if (stockGrowthRow) {
+        const baseLv = Number(pRow.level ?? 1);
+        const learned: StatsPersonaSkill[] = [];
+        for (let slot = 0; slot < MEAS.constants.growthSkillEventSlots; slot += 1) {
+          const evKey = slot === 0 ? 'skillEvent' : `skillEvent[${slot}]`;
+          const ev = stockGrowthRow[evKey] as
+            | { eventId?: number; level?: number; skillId?: number }
+            | undefined;
+          if (!ev || ev.eventId !== MEAS.constants.skillLearnEventId || !ev.skillId) continue;
+          const reqLevel = baseLv + Number(ev.level ?? 0);
+          const sid = `SKL_${String(ev.skillId).padStart(MEAS.constants.padFour, '0')}`;
+          const info = resolveSkillEntry(sid);
+          if (reqLevel <= member.level) {
+            if (learned.length < MEAS.constants.personaSkillSlots) {
+              learned.push({ skillId: sid, index: info.index, name: info.name, attr: info.attr });
+            }
+          } else if (!nextSkill) {
+            nextSkill = {
+              level: reqLevel,
+              skillId: sid,
+              name: info.name,
+              attr: info.attr,
+            };
+          }
+        }
+        skills = learned;
+      }
     }
   }
 

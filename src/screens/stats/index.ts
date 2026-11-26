@@ -45,6 +45,10 @@ import {
   drawSpriteWithShadow,
   getKeyHelpGlyphPlatform,
   getKeyHelpTextureUrls,
+  getPlatformButtonSprite,
+  handleKeyHelpPointer,
+  registerKeyHelpHitRegion,
+  type PlatformButtonRole,
 } from '../shared/keyhelp';
 import {
   applyPartyOrderSwap,
@@ -87,6 +91,7 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
   readonly colors: {
     readonly white: RgbaTuple;
     readonly black: RgbaTuple;
+    readonly attackTypeIconTint: RgbaTuple;
     readonly selectedRed: RgbaTuple;
     readonly hpCyan: RgbaTuple;
     readonly spYellow: RgbaTuple;
@@ -509,8 +514,10 @@ export function createStatsScreen(): StatsScreenModule {
   const statusParams = params.DT_CampParamStatus.NewRow as Record<string, unknown>;
   const campFrames = sprites.SPR_UI_Camp.frames['0'];
   const theurgiaFrames = sprites.SPR_UI_Camp_Theurgia.frames['0'];
+  const keyhelpLabelFrames = sprites.SPR_UI_Keyhelp_Camp.frames['0'] as unknown as SpriteDef[];
 
   let appRef: P3RApp | null = null;
+  let unsubFsmTransition: (() => void) | null = null;
   let partyMembers: StatsPartyMember[] = buildInitialStatsParty();
   let selectedPartyIndex = 0;
   let selectedTheurgyIndex = 0;
@@ -694,6 +701,7 @@ export function createStatsScreen(): StatsScreenModule {
   const LINEAR_ARCANA_GREY = srgbToLinearTuple(STATS_MEAS.colors.personaArcanaGrey);
   const LINEAR_NEXT_BLUE = srgbToLinearTuple(STATS_MEAS.colors.personaNextBlue);
   const LINEAR_CHARA_SHADOW = srgbToLinearTuple(STATS_MEAS.colors.charaShadowTint);
+  const LINEAR_ATK_ICON_TINT = srgbToLinearTuple(STATS_MEAS.colors.attackTypeIconTint);
 
   const mainBatch = createSpriteBatch();
   const rotBatch = createSpriteBatch();
@@ -1057,6 +1065,7 @@ export function createStatsScreen(): StatsScreenModule {
     commaIdx?: number,
     commaAdvance?: number,
     commaOffsetY = 0,
+    slopeTan = 0,
   ): void {
     const str =
       commaIdx !== undefined
@@ -1064,10 +1073,11 @@ export function createStatsScreen(): StatsScreenModule {
         : String(Math.max(0, Math.floor(value)));
     let cx = x;
     for (const ch of str) {
+      const cy = y + (cx - x) * slopeTan;
       if (ch === ',' && commaIdx !== undefined) {
         const cSpr = frames[commaIdx];
         if (cSpr) {
-          drawSprite(batch, cSpr, { x: cx, y: y + commaOffsetY, scaleX: scale, scaleY: scale, color });
+          drawSprite(batch, cSpr, { x: cx, y: cy + commaOffsetY, scaleX: scale, scaleY: scale, color });
         }
         cx += commaAdvance ?? advance;
         continue;
@@ -1076,10 +1086,86 @@ export function createStatsScreen(): StatsScreenModule {
       if (code >= CHAR_CODE_ZERO && code <= CHAR_CODE_NINE) {
         const spr = frames[startSpriteIdx + (code - CHAR_CODE_ZERO)];
         if (spr) {
-          drawSprite(batch, spr, { x: cx, y, scaleX: scale, scaleY: scale, color });
+          drawSprite(batch, spr, { x: cx, y: cy, scaleX: scale, scaleY: scale, color });
         }
       }
       cx += advance;
+    }
+  }
+
+  function drawPlatformBadge(
+    batch: SpriteBatch,
+    role: PlatformButtonRole,
+    x: number,
+    y: number,
+    scale: number,
+    angleDeg = 0,
+  ): void {
+    const spr = getPlatformButtonSprite(role);
+    if (!spr) return;
+    drawSprite(batch, spr, {
+      x,
+      y,
+      scaleX: scale,
+      scaleY: scale,
+      originX: C.half,
+      originY: C.half,
+      angleDeg,
+      color: STATS_MEAS.colors.white,
+    });
+  }
+
+  function drawPersonaDetailKeyHelp(gd: Record<string, number>): void {
+    const entries: ReadonlyArray<{ role: PlatformButtonRole; labelIdx: number; action: Action }> = [
+      { role: 'BG', labelIdx: gd.bgLabelIndex, action: 'bgToggle' },
+      { role: 'Y', labelIdx: gd.skillsAffinityLabelIndex, action: 'detail' },
+      { role: 'A', labelIdx: gd.backLabelIndex, action: 'cancel' },
+    ];
+    const shadowSpec = {
+      color: STATS_MEAS.colors.helpShadow,
+      offsetX: gd.shadowOffsetX,
+      offsetY: gd.shadowOffsetY,
+    };
+    let cursorX = meta.logicalWidth - gd.keyhelpRightMargin;
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      const item = entries[i];
+      const lbl = keyhelpLabelFrames[item.labelIdx];
+      const btn = getPlatformButtonSprite(item.role);
+      if (!lbl || !btn) continue;
+      const lblW = lbl.width * gd.labelScale;
+      const lblH = lbl.height * gd.labelScale;
+      const btnW = btn.width * gd.buttonScale;
+      const btnH = btn.height * gd.buttonScale;
+      const totalW = btnW + gd.buttonLabelGap + lblW;
+      const boxH = Math.max(btnH, lblH);
+      const yOffsetBtn = (lblH - btnH) * C.half;
+      const startX = cursorX - totalW;
+      registerKeyHelpHitRegion(startX, gd.keyhelpY, totalW, boxH, item.action);
+      drawSpriteWithShadow(
+        guideBatch,
+        btn,
+        {
+          x: startX,
+          y: gd.keyhelpY + yOffsetBtn,
+          scaleX: gd.buttonScale,
+          scaleY: gd.buttonScale,
+          color: STATS_MEAS.colors.white,
+        },
+        shadowSpec,
+      );
+      drawSpriteWithShadow(
+        guideBatch,
+        lbl,
+        {
+          x: startX + btnW + gd.buttonLabelGap,
+          y: gd.keyhelpY,
+          scaleX: gd.labelScale,
+          scaleY: gd.labelScale,
+          color: STATS_MEAS.colors.white,
+        },
+        shadowSpec,
+      );
+      cursorX = startX - gd.itemGap;
     }
   }
 
@@ -1456,23 +1542,35 @@ export function createStatsScreen(): StatsScreenModule {
       STATS_MEAS.colors.selectedRed,
       STATS_MEAS.colors.white,
     );
-    addTextQuad(textScene, 'cd:L', () => buildDirectTextRun('L', FONT_ID_SKIP, tn.bumperFontSize), STATS_MEAS.colors.white, tn.lX, tn.lY, 1, C.detailRotationDeg);
-    addTextQuad(textScene, 'cd:R', () => buildDirectTextRun('R', FONT_ID_SKIP, tn.bumperFontSize), STATS_MEAS.colors.white, tn.rX, tn.rY, 1, C.detailRotationDeg);
+    drawPlatformBadge(mainBatch, 'LB', tn.lX, tn.lY, tn.bumperScale, C.detailRotationDeg);
+    drawPlatformBadge(mainBatch, 'RB', tn.rX, tn.rY, tn.bumperScale, C.detailRotationDeg);
     drawTopDots(mainBatch, tn.dotsStartX, tn.dotsStartY, tn.dotsPitchX, tn.dotsPitchY, tn.dotSpriteIndex, tn.dotActiveSpriteIndex, tn.dotScale);
 
-    // Sub-tabs (ZL THEURGY / PERSONA ZR)
+    // Sub-tabs (LT/[Z] THEURGY, PERSONA RT/[C], SOCIAL STATS BG/[V])
     const st = cd.subTabs as Record<string, unknown>;
     const pillSpr = campFrames[Number(st.pillSpriteIndex)];
     if (pillSpr) {
       drawSprite(mainBatch, pillSpr, { x: Number(st.theurgyPillX), y: Number(st.theurgyPillY), scaleX: Number(st.pillScaleX), scaleY: Number(st.pillScaleY), angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.theurgiaPillNavy });
       drawSprite(mainBatch, pillSpr, { x: Number(st.personaPillX), y: Number(st.personaPillY), scaleX: Number(st.pillScaleX), scaleY: Number(st.pillScaleY), angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.theurgiaPillNavy });
+      drawSprite(mainBatch, pillSpr, { x: Number(st.socialPillX), y: Number(st.socialPillY), scaleX: Number(st.pillScaleX), scaleY: Number(st.pillScaleY), angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.theurgiaPillNavy });
     }
     const thWord = campFrames[Number(st.theurgyWordSpriteIndex)];
     const peWord = campFrames[Number(st.personaWordSpriteIndex)];
     if (thWord) drawSprite(mainBatch, thWord, { x: Number(st.theurgyWordX), y: Number(st.theurgyWordY), scaleX: Number(st.wordScale), scaleY: Number(st.wordScale), color: STATS_MEAS.colors.white });
     if (peWord) drawSprite(mainBatch, peWord, { x: Number(st.personaWordX), y: Number(st.personaWordY), scaleX: Number(st.wordScale), scaleY: Number(st.wordScale), color: STATS_MEAS.colors.white });
-    addTextQuad(textScene, 'cd:zl', () => buildDirectTextRun(String(st.zlText), FONT_ID_SKIP, Number(st.badgeFontSize)), STATS_MEAS.colors.white, Number(st.zlX), Number(st.zlY), 1, C.detailRotationDeg);
-    addTextQuad(textScene, 'cd:zr', () => buildDirectTextRun(String(st.zrText), FONT_ID_SKIP, Number(st.badgeFontSize)), STATS_MEAS.colors.white, Number(st.zrX), Number(st.zrY), 1, C.detailRotationDeg);
+    addTextQuad(
+      textScene,
+      'cd:social-tab',
+      () => buildDirectTextRun(String(st.socialLabelText), FONT_ID_SKIP, Number(st.socialWordFontSize)),
+      STATS_MEAS.colors.white,
+      Number(st.socialWordX),
+      Number(st.socialWordY),
+      1,
+      C.detailRotationDeg,
+    );
+    drawPlatformBadge(mainBatch, 'LT', Number(st.ltBadgeX), Number(st.ltBadgeY), Number(st.badgeScale), C.detailRotationDeg);
+    drawPlatformBadge(mainBatch, 'RT', Number(st.rtBadgeX), Number(st.rtBadgeY), Number(st.badgeScale), C.detailRotationDeg);
+    drawPlatformBadge(mainBatch, 'BG', Number(st.socialBadgeX), Number(st.socialBadgeY), Number(st.badgeScale), C.detailRotationDeg);
 
     // Character detail text & stats
     const infoAlpha = panelT;
@@ -1495,25 +1593,76 @@ export function createStatsScreen(): StatsScreenModule {
     if (lvLbl) drawSprite(mainBatch, lvLbl, { x: Number(cd.lvLabelX), y: Number(cd.lvLabelY), scaleX: Number(cd.lvLabelScale), scaleY: Number(cd.lvLabelScale), color: STATS_MEAS.colors.white });
     drawDigitString(mainBatch, campFrames, member.level, Number(cd.lvDigitStartIndex), Number(cd.lvDigitX), Number(cd.lvDigitY), Number(cd.lvDigitScale), Number(cd.lvDigitAdvance), STATS_MEAS.colors.white);
 
-    // HP / SP + NEXT EXP
-    const hpValStr = String(member.hp);
-    drawDigitString(mainBatch, campFrames, member.hp, Number(cd.hpDigitStartIndex), Number(cd.hpX), Number(cd.hpY), Number(cd.hpScale), Number(cd.nextExpDigitAdvance), STATS_MEAS.colors.white);
-    drawDigitString(mainBatch, campFrames, member.maxHp, Number(cd.hpDigitStartIndex), Number(cd.hpX) + hpValStr.length * Number(cd.nextExpDigitAdvance) + Number(cd.nextExpCommaAdvance), Number(cd.hpY) + Number(cd.nameLinePitch) * C.quarter, Number(cd.hpMaxScale), Number(cd.nextExpDigitAdvance) * C.half, STATS_MEAS.colors.white);
+    // HP / SP (current + slash + max with clear horizontal breathing room) + NEXT EXP inside upper black bar
+    const hpSlashSpr = campFrames[Number(cd.hpSlashSpriteIndex)];
+    drawDigitString(mainBatch, campFrames, member.hp, Number(cd.hpDigitStartIndex), Number(cd.hpX), Number(cd.hpY), Number(cd.hpScale), Number(cd.hpDigitAdvance), STATS_MEAS.colors.white);
+    if (hpSlashSpr) {
+      drawSprite(mainBatch, hpSlashSpr, {
+        x: Number(cd.hpX) + Number(cd.hpSlashOffsetX),
+        y: Number(cd.hpY) + Number(cd.hpSlashOffsetY),
+        scaleX: Number(cd.hpSlashScale),
+        scaleY: Number(cd.hpSlashScale),
+        color: STATS_MEAS.colors.white,
+      });
+    }
+    drawDigitString(
+      mainBatch,
+      campFrames,
+      member.maxHp,
+      Number(cd.hpDigitStartIndex),
+      Number(cd.hpX) + Number(cd.hpMaxOffsetX),
+      Number(cd.hpY) + Number(cd.hpMaxOffsetY),
+      Number(cd.hpMaxScale),
+      Number(cd.hpMaxDigitAdvance),
+      STATS_MEAS.colors.white,
+    );
     const hpLbl = campFrames[Number(cd.hpLabelSpriteIndex)];
     const uLine = campFrames[Number(cd.underlineSpriteIndex)];
     if (hpLbl) drawSprite(mainBatch, hpLbl, { x: Number(cd.hpLabelX), y: Number(cd.hpLabelY), scaleX: Number(cd.hpLabelScale), scaleY: Number(cd.hpLabelScale), angleDeg: C.detailRotationDeg, color: LINEAR_HP_CYAN });
-    if (uLine) drawSprite(mainBatch, uLine, { x: Number(cd.hpLabelX), y: Number(cd.hpLabelY) - Number(cd.nameLinePitch) * C.quarter, scaleX: Number(cd.underlineScaleX), scaleY: Number(cd.underlineScaleY), angleDeg: C.detailRotationDeg, color: LINEAR_HP_CYAN });
+    if (uLine) drawSprite(mainBatch, uLine, { x: Number(cd.hpLabelX), y: Number(cd.hpLabelY) - Number(cd.underlineOffsetY), scaleX: Number(cd.underlineScaleX), scaleY: Number(cd.underlineScaleY), angleDeg: C.detailRotationDeg, color: LINEAR_HP_CYAN });
 
-    const spValStr = String(member.sp);
-    drawDigitString(mainBatch, campFrames, member.sp, Number(cd.hpDigitStartIndex), Number(cd.spX), Number(cd.spY), Number(cd.hpScale), Number(cd.nextExpDigitAdvance), STATS_MEAS.colors.white);
-    drawDigitString(mainBatch, campFrames, member.maxSp, Number(cd.hpDigitStartIndex), Number(cd.spX) + spValStr.length * Number(cd.nextExpDigitAdvance) + Number(cd.nextExpCommaAdvance), Number(cd.spY) + Number(cd.nameLinePitch) * C.quarter, Number(cd.hpMaxScale), Number(cd.nextExpDigitAdvance) * C.half, STATS_MEAS.colors.white);
+    drawDigitString(mainBatch, campFrames, member.sp, Number(cd.hpDigitStartIndex), Number(cd.spX), Number(cd.spY), Number(cd.hpScale), Number(cd.hpDigitAdvance), STATS_MEAS.colors.white);
+    if (hpSlashSpr) {
+      drawSprite(mainBatch, hpSlashSpr, {
+        x: Number(cd.spX) + Number(cd.hpSlashOffsetX),
+        y: Number(cd.spY) + Number(cd.hpSlashOffsetY),
+        scaleX: Number(cd.hpSlashScale),
+        scaleY: Number(cd.hpSlashScale),
+        color: STATS_MEAS.colors.white,
+      });
+    }
+    drawDigitString(
+      mainBatch,
+      campFrames,
+      member.maxSp,
+      Number(cd.hpDigitStartIndex),
+      Number(cd.spX) + Number(cd.hpMaxOffsetX),
+      Number(cd.spY) + Number(cd.hpMaxOffsetY),
+      Number(cd.hpMaxScale),
+      Number(cd.hpMaxDigitAdvance),
+      STATS_MEAS.colors.white,
+    );
     const spLbl = campFrames[Number(cd.spLabelSpriteIndex)];
     if (spLbl) drawSprite(mainBatch, spLbl, { x: Number(cd.spLabelX), y: Number(cd.spLabelY), scaleX: Number(cd.hpLabelScale), scaleY: Number(cd.hpLabelScale), angleDeg: C.detailRotationDeg, color: LINEAR_SP_YELLOW });
-    if (uLine) drawSprite(mainBatch, uLine, { x: Number(cd.spLabelX), y: Number(cd.spLabelY) - Number(cd.nameLinePitch) * C.quarter, scaleX: Number(cd.underlineScaleX), scaleY: Number(cd.underlineScaleY), angleDeg: C.detailRotationDeg, color: LINEAR_SP_YELLOW });
+    if (uLine) drawSprite(mainBatch, uLine, { x: Number(cd.spLabelX), y: Number(cd.spLabelY) - Number(cd.underlineOffsetY), scaleX: Number(cd.underlineScaleX), scaleY: Number(cd.underlineScaleY), angleDeg: C.detailRotationDeg, color: LINEAR_SP_YELLOW });
 
     const nextExpLbl = campFrames[Number(cd.nextExpLabelSpriteIndex)];
     if (nextExpLbl) drawSprite(mainBatch, nextExpLbl, { x: Number(cd.nextExpLabelX), y: Number(cd.nextExpLabelY), scaleX: Number(cd.nextExpLabelScale), scaleY: Number(cd.nextExpLabelScale), angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.white });
-    drawDigitString(mainBatch, campFrames, member.nextExp, Number(cd.hpDigitStartIndex), Number(cd.nextExpValueX), Number(cd.nextExpValueY), Number(cd.nextExpValueScale), Number(cd.nextExpDigitAdvance), STATS_MEAS.colors.white, Number(cd.nextExpCommaIndex), Number(cd.nextExpCommaAdvance), Number(cd.nextExpCommaOffsetY ?? 0));
+    drawDigitString(
+      mainBatch,
+      campFrames,
+      member.nextExp,
+      Number(cd.hpDigitStartIndex),
+      Number(cd.nextExpValueX),
+      Number(cd.nextExpValueY),
+      Number(cd.nextExpValueScale),
+      Number(cd.nextExpDigitAdvance),
+      STATS_MEAS.colors.white,
+      Number(cd.nextExpCommaIndex),
+      Number(cd.nextExpCommaAdvance),
+      Number(cd.nextExpCommaOffsetY ?? 0),
+      -C.bannerSlopeTan,
+    );
 
     if (cancelExitFrame !== null && frame >= cancelExitFrame) {
       const outT = evaluateAnimFrames(
@@ -1533,7 +1682,7 @@ export function createStatsScreen(): StatsScreenModule {
       }
     }
 
-    // Rotated Persona row + Attack Type + Attack/Defense
+    // Rotated Persona row + Attack Type + Attack/Defense (all dark-on-light against white card)
     const snap = resolvePersonaSnapshot(member, true, false);
     const arcIdx = Number(cd.arcanaSpriteStartIndex) + Math.max(0, snap.race - 1);
     const arcSpr = campFrames[arcIdx];
@@ -1546,10 +1695,11 @@ export function createStatsScreen(): StatsScreenModule {
     const atkIcons = cd.attackTypeIconSprites as Record<string, number>;
     const atkIconIdx = atkIcons[member.attackTypeId];
     const atkIconSpr = atkIconIdx !== undefined ? campFrames[atkIconIdx] : campFrames[Number(cd.attackTypeDashSpriteIndex)];
-    if (atkIconSpr) drawSprite(rotBatch, atkIconSpr, { x: Number(cd.attackTypeIconX), y: Number(cd.attackTypeIconY), scaleX: Number(cd.attackTypeIconScale), scaleY: Number(cd.attackTypeIconScale), color: STATS_MEAS.colors.white });
+    if (atkIconSpr) drawSprite(rotBatch, atkIconSpr, { x: Number(cd.attackTypeIconX), y: Number(cd.attackTypeIconY), scaleX: Number(cd.attackTypeIconScale), scaleY: Number(cd.attackTypeIconScale), color: LINEAR_ATK_ICON_TINT });
     const atkHdr = campFrames[Number(cd.attackTypeLabelSpriteIndex)];
-    if (atkHdr) drawSprite(rotBatch, atkHdr, { x: Number(cd.attackTypeHeaderX), y: Number(cd.attackTypeHeaderY), scaleX: Number(cd.attackTypeHeaderScale), scaleY: Number(cd.attackTypeHeaderScale), color: STATS_MEAS.colors.white });
-    addTextQuad(rotGroup, `cd:atype:${member.characterId}`, () => buildDirectTextRun(member.attackTypeName, FONT_ID_SKIP, Number(cd.attackTypeTextFontSize)), STATS_MEAS.colors.white, Number(cd.attackTypeTextX), Number(cd.attackTypeTextY), infoAlpha);
+    if (atkHdr) drawSprite(rotBatch, atkHdr, { x: Number(cd.attackTypeHeaderX), y: Number(cd.attackTypeHeaderY), scaleX: Number(cd.attackTypeHeaderScale), scaleY: Number(cd.attackTypeHeaderScale), color: STATS_MEAS.colors.black });
+    const atkTextColor = (cd.attackTypeTextColor as RgbaTuple | undefined) ?? STATS_MEAS.colors.black;
+    addTextQuad(rotGroup, `cd:atype:${member.characterId}`, () => buildDirectTextRun(member.attackTypeName, FONT_ID_SKIP, Number(cd.attackTypeTextFontSize)), atkTextColor, Number(cd.attackTypeTextX), Number(cd.attackTypeTextY), infoAlpha);
 
     const atkWord = campFrames[Number(cd.attackWordSpriteIndex)];
     const defWord = campFrames[Number(cd.defenseWordSpriteIndex)];
@@ -1581,15 +1731,12 @@ export function createStatsScreen(): StatsScreenModule {
       }
 
       const gd = cd.guide as Record<string, number>;
-      const pSpr = campFrames[gd.promptSpriteIndex];
-      if (pSpr) drawSprite(guideBatch, pSpr, { x: gd.promptX, y: gd.promptY, scaleX: gd.promptScale, scaleY: gd.promptScale, color: STATS_MEAS.colors.white });
-      const gLbl = campFrames[gd.labelSpriteIndex];
-      if (gLbl) drawSprite(guideBatch, gLbl, { x: gd.labelX, y: gd.labelY, scaleX: gd.labelScale, scaleY: gd.labelScale, color: STATS_MEAS.colors.white });
-      const gLine = campFrames[gd.lineSpriteIndex];
-      if (gLine) drawSprite(guideBatch, gLine, { x: gd.lineX, y: gd.lineY, scaleX: gd.lineScaleX, scaleY: gd.lineScaleY, color: STATS_MEAS.colors.white });
       drawKeyHelpBar(
         guideBatch,
-        [{ button: 'Y', label: 'confirm' }, { button: 'A', label: 'back' }],
+        [
+          { button: 'Y', label: 'stats', action: 'detail' },
+          { button: 'A', label: 'back', action: 'cancel' },
+        ],
         { y: gd.keyhelpY, rightX: meta.logicalWidth - gd.keyhelpRightMargin, color: STATS_MEAS.colors.white },
       );
     }
@@ -1642,10 +1789,10 @@ export function createStatsScreen(): StatsScreenModule {
       STATS_MEAS.colors.selectedRed,
       STATS_MEAS.colors.white,
     );
-    addTextQuad(textScene, 'th:L', () => buildDirectTextRun('L', FONT_ID_SKIP, tn.bumperFontSize), STATS_MEAS.colors.white, tn.lX, tn.lY, 1, C.detailRotationDeg);
-    addTextQuad(textScene, 'th:R', () => buildDirectTextRun('R', FONT_ID_SKIP, tn.bumperFontSize), STATS_MEAS.colors.white, tn.rX, tn.rY, 1, C.detailRotationDeg);
-    addTextQuad(textScene, `th:full:${member.characterId}`, () => buildDirectTextRun(member.fullName, FONT_ID_SKIP, tn.nameFontSize), STATS_MEAS.colors.white, tn.nameX, tn.nameY, 1, C.detailRotationDeg);
     const cdTopNav = (STATS_MEAS.characterDetail as Record<string, unknown>).topNav as Record<string, number>;
+    drawPlatformBadge(mainBatch, 'LB', tn.lX, tn.lY, cdTopNav.bumperScale, C.detailRotationDeg);
+    drawPlatformBadge(mainBatch, 'RB', tn.rX, tn.rY, cdTopNav.bumperScale, C.detailRotationDeg);
+    addTextQuad(textScene, `th:full:${member.characterId}`, () => buildDirectTextRun(member.fullName, FONT_ID_SKIP, tn.nameFontSize), STATS_MEAS.colors.white, tn.nameX, tn.nameY, 1, C.detailRotationDeg);
     drawTopDots(mainBatch, tn.dotsStartX, tn.dotsStartY, tn.dotsPitchX, tn.dotsPitchY, cdTopNav.dotSpriteIndex, cdTopNav.dotActiveSpriteIndex, cdTopNav.dotScale);
 
     // Personality section (bottom left)
@@ -1680,7 +1827,7 @@ export function createStatsScreen(): StatsScreenModule {
     if (pillSpr) drawSprite(mainBatch, pillSpr, { x: sp.pillX, y: sp.pillY, scaleX: cdSub.pillScaleX, scaleY: cdSub.pillScaleY, angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.theurgiaPillNavy });
     const statsWord = theurgiaFrames[sp.wordSpriteIndex];
     if (statsWord) drawSprite(mainBatch, statsWord, { x: sp.wordX, y: sp.wordY, scaleX: sp.wordScale, scaleY: sp.wordScale, color: STATS_MEAS.colors.white });
-    addTextQuad(textScene, 'th:zr', () => buildDirectTextRun('ZR', FONT_ID_SKIP, cdSub.badgeFontSize), STATS_MEAS.colors.white, sp.zrX, sp.zrY, 1, C.detailRotationDeg);
+    drawPlatformBadge(mainBatch, 'RT', sp.zrX, sp.zrY, sp.badgeScale, C.detailRotationDeg);
 
     // Right white card + THEURGY watermark + SEES number + Theurgy card
     const rc = th.rightCard as Record<string, unknown>;
@@ -1737,7 +1884,7 @@ export function createStatsScreen(): StatsScreenModule {
     if (gLbl) drawSprite(guideBatch, gLbl, { x: gd.labelX, y: gd.labelY, scaleX: gd.labelScale, scaleY: gd.labelScale, color: STATS_MEAS.colors.white });
     const gLine = campFrames[gd.lineSpriteIndex];
     if (gLine) drawSprite(guideBatch, gLine, { x: gd.lineX, y: gd.lineY, scaleX: gd.lineScaleX, scaleY: gd.lineScaleY, color: STATS_MEAS.colors.white });
-    drawKeyHelpBar(guideBatch, [{ button: 'Y', label: 'confirm' }, { button: 'A', label: 'back' }], { y: gd.keyhelpY, rightX: meta.logicalWidth - gd.keyhelpRightMargin, color: STATS_MEAS.colors.white });
+    drawKeyHelpBar(guideBatch, [{ button: 'A', label: 'back' }], { y: gd.keyhelpY, rightX: meta.logicalWidth - gd.keyhelpRightMargin, color: STATS_MEAS.colors.white });
   }
 
   function renderPersonaDetail(frame: number): void {
@@ -1783,8 +1930,8 @@ export function createStatsScreen(): StatsScreenModule {
       STATS_MEAS.colors.selectedRed,
       STATS_MEAS.colors.white,
     );
-    addTextQuad(textScene, 'pd:L', () => buildDirectTextRun('L', FONT_ID_SKIP, hdr.bumperFontSize), STATS_MEAS.colors.black, hdr.lX, hdr.lY, 1, C.detailRotationDeg);
-    addTextQuad(textScene, 'pd:R', () => buildDirectTextRun('R', FONT_ID_SKIP, hdr.bumperFontSize), STATS_MEAS.colors.black, hdr.rX, hdr.rY, 1, C.detailRotationDeg);
+    drawPlatformBadge(mainBatch, 'LB', hdr.lX, hdr.lY, hdr.bumperScale, C.detailRotationDeg);
+    drawPlatformBadge(mainBatch, 'RB', hdr.rX, hdr.rY, hdr.bumperScale, C.detailRotationDeg);
 
     const arcCap = campFrames[hdr.arcanaCaptionSpriteIndex];
     if (arcCap) drawSprite(mainBatch, arcCap, { x: hdr.arcanaCaptionX, y: hdr.arcanaCaptionY, scaleX: hdr.arcanaCaptionScale, scaleY: hdr.arcanaCaptionScale, angleDeg: C.detailRotationDeg, color: LINEAR_ARCANA_GREY });
@@ -1879,7 +2026,7 @@ export function createStatsScreen(): StatsScreenModule {
     }
 
     const gd = pd.guide as Record<string, number>;
-    drawKeyHelpBar(guideBatch, [{ button: 'Y', label: 'confirm' }, { button: 'A', label: 'back' }], { y: gd.keyhelpY, rightX: meta.logicalWidth - gd.keyhelpRightMargin, color: STATS_MEAS.colors.white });
+    drawPersonaDetailKeyHelp(gd);
   }
 
   function renderSocialStats(frame: number): void {
@@ -1951,6 +2098,19 @@ export function createStatsScreen(): StatsScreenModule {
 
   function setContext(app: P3RApp): void {
     appRef = app;
+    unsubFsmTransition?.();
+    unsubFsmTransition = app.fsm.onTransition((ev) => {
+      if (ev.from.screenId === 'stats' && ev.to.screenId === 'stats') {
+        subTabEnterFrame = ev.to.frame;
+        if (ev.to.subStateId === 'stats.personaDetail') {
+          void ensurePersonaStageForActive();
+        }
+        if (ev.to.subStateId === 'stats.partyOrder') {
+          partyOrderCursor = 0;
+          partyOrderSwapSource = null;
+        }
+      }
+    });
     ensurePipeline();
   }
 
@@ -2032,65 +2192,96 @@ export function createStatsScreen(): StatsScreenModule {
 
     const cd = STATS_MEAS.characterDetail as Record<string, unknown>;
     const tn = cd.topNav as Record<string, number>;
-    hitRegions.addRect(
-      'stats-detail-prev-member',
-      tn.leftArrowX,
-      tn.rightArrowY,
-      tn.dotsStartX - tn.leftArrowX,
-      tn.lY - tn.rightArrowY + tn.bumperFontSize,
-      {
-        onClick: () => {
-          triggerScreenAction(appRef, onAction, 'prevTab', frame);
-          return true;
-        },
-      },
-    );
-    hitRegions.addRect(
-      'stats-detail-next-member',
-      tn.rX,
-      tn.rightArrowY,
-      tn.rightArrowX - tn.rX + tn.bumperFontSize,
-      tn.rY - tn.rightArrowY + tn.bumperFontSize,
-      {
-        onClick: () => {
-          triggerScreenAction(appRef, onAction, 'nextTab', frame);
-          return true;
-        },
-      },
-    );
 
-    const st = cd.subTabs as Record<string, number>;
-    hitRegions.addRect(
-      'stats-subtab-prev',
-      st.theurgyPillX,
-      st.theurgyWordY,
-      st.zrX - st.theurgyPillX,
-      st.badgeFontSize * 2,
-      {
+    if (sub === 'stats.characterDetail') {
+      hitRegions.addRect(
+        'stats-detail-prev-member',
+        tn.leftArrowX,
+        tn.rightArrowY,
+        tn.dotsStartX - tn.leftArrowX,
+        tn.lY - tn.rightArrowY + tn.bumperFontSize,
+        {
+          onClick: () => {
+            triggerScreenAction(appRef, onAction, 'prevTab', frame);
+            return true;
+          },
+        },
+      );
+      hitRegions.addRect(
+        'stats-detail-next-member',
+        tn.rX,
+        tn.rightArrowY,
+        tn.rightArrowX - tn.rX + tn.bumperFontSize,
+        tn.rY - tn.rightArrowY + tn.bumperFontSize,
+        {
+          onClick: () => {
+            triggerScreenAction(appRef, onAction, 'nextTab', frame);
+            return true;
+          },
+        },
+      );
+
+      const st = cd.subTabs as Record<string, number>;
+      hitRegions.addRect('stats-subtab-theurgy', st.theurgyPillX, st.theurgyPillY, st.hitW, st.hitH, {
         onClick: () => {
           triggerScreenAction(appRef, onAction, 'prevSubTab', frame);
           return true;
         },
-      },
-    );
-    hitRegions.addRect(
-      'stats-subtab-next',
-      st.personaPillX,
-      st.personaWordY,
-      st.zrX - st.personaPillX + st.badgeFontSize * 2,
-      st.badgeFontSize * 2,
-      {
+      });
+      hitRegions.addRect('stats-subtab-persona', st.personaPillX, st.personaPillY, st.hitW, st.hitH, {
         onClick: () => {
           triggerScreenAction(appRef, onAction, 'nextSubTab', frame);
           return true;
         },
-      },
-    );
+      });
+      hitRegions.addRect('stats-subtab-social', st.socialPillX, st.socialPillY, st.hitW, st.hitH, {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'right', frame);
+          return true;
+        },
+      });
+      return;
+    }
 
     if (sub === 'stats.theurgy') {
       const th = STATS_MEAS.theurgy as Record<string, unknown>;
+      const thTn = th.topNav as Record<string, number>;
+      const sp = th.statsPill as Record<string, number>;
       const rc = th.rightCard as Record<string, number>;
       const box = tn.bumperFontSize;
+
+      hitRegions.addRect(
+        'stats-theurgy-prev-member',
+        thTn.leftArrowX,
+        thTn.rightArrowY,
+        thTn.dotsStartX - thTn.leftArrowX,
+        thTn.lY - thTn.rightArrowY + thTn.bumperFontSize,
+        {
+          onClick: () => {
+            triggerScreenAction(appRef, onAction, 'prevTab', frame);
+            return true;
+          },
+        },
+      );
+      hitRegions.addRect(
+        'stats-theurgy-next-member',
+        thTn.rX,
+        thTn.rightArrowY,
+        thTn.rightArrowX - thTn.rX + thTn.bumperFontSize,
+        thTn.rY - thTn.rightArrowY + thTn.bumperFontSize,
+        {
+          onClick: () => {
+            triggerScreenAction(appRef, onAction, 'nextTab', frame);
+            return true;
+          },
+        },
+      );
+      hitRegions.addRect('stats-theurgy-back-stats', sp.pillX, sp.pillY, sp.hitW, sp.hitH, {
+        onClick: () => {
+          triggerScreenAction(appRef, onAction, 'nextSubTab', frame);
+          return true;
+        },
+      });
       hitRegions.addRect('stats-theurgy-prev', rc.leftArrowX - box * C.half, rc.leftArrowY - box * C.half, box, box, {
         onClick: () => {
           triggerScreenAction(appRef, onAction, 'left', frame);
@@ -2103,6 +2294,37 @@ export function createStatsScreen(): StatsScreenModule {
           return true;
         },
       });
+      return;
+    }
+
+    if (sub === 'stats.personaDetail') {
+      const hdr = pdMeas.topHeader as Record<string, number>;
+      hitRegions.addRect(
+        'stats-pdetail-prev-member',
+        hdr.leftArrowX,
+        hdr.lY - hdr.bumperFontSize * C.half,
+        hdr.lX - hdr.leftArrowX + hdr.bumperFontSize,
+        hdr.bumperFontSize,
+        {
+          onClick: () => {
+            triggerScreenAction(appRef, onAction, 'prevTab', frame);
+            return true;
+          },
+        },
+      );
+      hitRegions.addRect(
+        'stats-pdetail-next-member',
+        hdr.rX - hdr.bumperFontSize * C.half,
+        hdr.rightArrowY,
+        hdr.rightArrowX - hdr.rX + hdr.bumperFontSize,
+        hdr.bumperFontSize,
+        {
+          onClick: () => {
+            triggerScreenAction(appRef, onAction, 'nextTab', frame);
+            return true;
+          },
+        },
+      );
     }
   }
 
@@ -2180,11 +2402,11 @@ export function createStatsScreen(): StatsScreenModule {
     }
 
     if (sub === 'stats.characterDetail') {
-      if (action === 'nextTab') {
+      if (action === 'down' || action === 'nextTab') {
         stepPartyIndex(1, frame);
         return true;
       }
-      if (action === 'prevTab') {
+      if (action === 'up' || action === 'prevTab') {
         stepPartyIndex(-1, frame);
         return true;
       }
@@ -2198,6 +2420,23 @@ export function createStatsScreen(): StatsScreenModule {
         subTabEnterFrame = frame;
         appRef?.fsm.setState('stats.personaDetail', frame);
         void ensurePersonaStageForActive();
+        return true;
+      }
+      if (action === 'detail') {
+        subTabEnterFrame = frame;
+        void ensurePersonaStageForActive();
+        if (appRef?.fsm.dispatch('detail')) {
+          return true;
+        }
+        appRef?.fsm.setState('stats.personaDetail', frame);
+        return true;
+      }
+      if (action === 'right') {
+        subTabEnterFrame = frame;
+        if (appRef?.fsm.dispatch('right')) {
+          return true;
+        }
+        appRef?.fsm.setState('stats.socialStats', frame);
         return true;
       }
       if (action === 'bgToggle') {
@@ -2274,6 +2513,19 @@ export function createStatsScreen(): StatsScreenModule {
     }
 
     // stats.socialStats
+    if (action === 'left') {
+      subTabEnterFrame = frame;
+      if (appRef?.fsm.dispatch('left')) {
+        return true;
+      }
+      appRef?.fsm.setState('stats.characterDetail', frame);
+      return true;
+    }
+    if (action === 'bgToggle') {
+      subTabEnterFrame = frame;
+      appRef?.fsm.setState('stats.characterDetail', frame);
+      return true;
+    }
     return;
   }
 
@@ -2301,7 +2553,10 @@ export function createStatsScreen(): StatsScreenModule {
 
   function onPointer(ev: PointerInput, frame: number): boolean {
     syncHitRegions(frame);
-    return hitRegions.handlePointer(ev, frame);
+    if (hitRegions.handlePointer(ev, frame)) {
+      return true;
+    }
+    return handleKeyHelpPointer(ev, (act) => triggerScreenAction(appRef, onAction, act, frame));
   }
 
   function render(frame: number): void {
@@ -2404,7 +2659,13 @@ export function createStatsScreen(): StatsScreenModule {
     mainSprScene.add(mainBatch.buildMeshes(resolveUiTexture));
 
     const rotMeshes = rotBatch.buildMeshes(resolveUiTexture);
-    rotGroup.add(rotMeshes);
+    if (rotGroup.children.length > 0) {
+      const existing = [...rotGroup.children];
+      rotGroup.clear();
+      rotGroup.add(rotMeshes, ...existing);
+    } else {
+      rotGroup.add(rotMeshes);
+    }
 
     clearSceneMeshes(overlaySprScene, true);
     overlaySprScene.add(overlayBatch.buildMeshes(resolveUiTexture));
@@ -2416,6 +2677,8 @@ export function createStatsScreen(): StatsScreenModule {
   }
 
   function dispose(): void {
+    unsubFsmTransition?.();
+    unsubFsmTransition = null;
     clearSceneMeshes(underPolyScene, false);
     clearSceneMeshes(underPlgScene, true);
     clearSceneMeshes(glassMaskScene, false);
