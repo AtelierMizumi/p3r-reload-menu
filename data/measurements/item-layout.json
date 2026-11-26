@@ -53,6 +53,14 @@
     "silDark": [0.006, 0.055, 0.24, 1.0],
     "silLight": [0.025, 0.135, 0.36, 1.0],
     "silAlpha": 0.96,
+    "silhouetteShader": {
+      "skinCobalt": [0.065, 0.28, 0.68],
+      "hairCobalt": [0.004, 0.020, 0.105],
+      "outlineCobalt": [0.001, 0.006, 0.040],
+      "backdropMix": 0.12,
+      "inkThresholdLow": 0.14,
+      "inkThresholdHigh": 0.48
+    },
     "shards": [
       { "points": [908, 634, 926, 650, 916, 672], "tint": "orange" },
       { "points": [962, 742, 992, 756, 976, 780], "tint": "pink" },

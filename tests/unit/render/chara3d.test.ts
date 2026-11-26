@@ -7,6 +7,7 @@ import { camera, characters, lookAdjust, materials, meta, assets } from '../../.
 import type { ScreenId } from '../../../src/engine/fsm';
 import {
   buildPostChainConfig,
+  classifyCampMaterial,
   createCharaStage,
   getAnimTiming,
   getCampCharaAdjustForScreen,
@@ -14,6 +15,7 @@ import {
   getPersonaCameraConfig,
   getScreenCameraConfig,
   menuFrameToAnimTimeSec,
+  sanitizeAndRetargetClip,
   SCREEN_TO_CAMERA_ROW,
 } from '../../../src/render/chara3d';
 
@@ -229,5 +231,59 @@ describe('chara3d', () => {
       'SK_PC0051_F000',
       'SK_PC0051_H000',
     ]);
+  });
+
+  it('classifies ADR 0008 Camp materials & Universal F_camp(PC000x) conversion modes and retargets clips cleanly', () => {
+    const makotoHair = classifyCampMaterial('MI_PC0051_H000_00_CaRtOp', 'PC0051');
+    expect(makotoHair.isSilhouette).toBe(true);
+    expect(makotoHair.campConvertMode).toBe(0);
+
+    const makotoCord = classifyCampMaterial('MI_PC0051_C002_02_CaFiOp', 'PC0051');
+    expect(makotoCord.isFillOnly).toBe(true);
+
+    const makotoOutline = classifyCampMaterial('MI_PC0051_OlOpCamp', 'PC0051');
+    expect(makotoOutline.isOutline).toBe(true);
+    expect(makotoOutline.outlineSign).toBe(1);
+    expect(makotoOutline.outlineSide).toBe(THREE.BackSide);
+
+    const mitsuruHair = classifyCampMaterial('MI_PC0005_H000_00_FuHaMk', 'PC0005');
+    expect(mitsuruHair.campConvertMode).toBe(1);
+    expect(mitsuruHair.isSilhouette).toBe(true);
+
+    const mitsuruFace = classifyCampMaterial('MI_PC0005_F000_00_FuSkMk', 'PC0005');
+    expect(mitsuruFace.campConvertMode).toBe(2);
+
+    const mitsuruCostume = classifyCampMaterial('MI_PC0005_C002_00_FuBaMk', 'PC0005');
+    expect(mitsuruCostume.campConvertMode).toBe(3);
+
+    const mitsuruRibbon = classifyCampMaterial('MI_PC0005_C351_00_FuBaMk', 'PC0005');
+    expect(mitsuruRibbon.campConvertMode).toBe(3);
+
+    const mitsuruEyes = classifyCampMaterial('MI_PC0005_E000_00_EyBaMk', 'PC0005');
+    expect(mitsuruEyes.isEye).toBe(true);
+
+    const mitsuruOutline = classifyCampMaterial('MI_CH_OlMk', 'PC0005');
+    expect(mitsuruOutline.isOutline).toBe(true);
+    expect(mitsuruOutline.outlineSign).toBe(1);
+    expect(mitsuruOutline.outlineSide).toBe(THREE.BackSide);
+
+    const rawClip = new THREE.AnimationClip('test_camp', 1.0, [
+      new THREE.VectorKeyframeTrack('Jnt_C_Head_00.position', [0, 1], [0.105, 0, 0, 0.105, 0, 0]),
+      new THREE.QuaternionKeyframeTrack('Jnt_C_Head_00.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+      new THREE.VectorKeyframeTrack('Jnt_LF_HolsterA_00.position', [0, 1], [0, 0, 0, 0, 0, 0]),
+      new THREE.QuaternionKeyframeTrack('Jnt_C_AttachRoot_00.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+    ]);
+    const validNodes = new Set(['Jnt_C_Head_00']);
+    const srcRest = new Map([['Jnt_C_Head_00', new THREE.Vector3(0.105, 0, 0)]]);
+    const dstRest = new Map([['Jnt_C_Head_00', new THREE.Vector3(0.078, 0, 0)]]);
+
+    const retargeted = sanitizeAndRetargetClip(rawClip, validNodes, srcRest, dstRest);
+    expect(retargeted.tracks.map((t) => t.name)).toEqual([
+      'Jnt_C_Head_00.position',
+      'Jnt_C_Head_00.quaternion',
+    ]);
+    const posTrack = retargeted.tracks[0];
+    expect(posTrack.values[0]).toBeCloseTo(0.078, 5);
+    expect(posTrack.values[3]).toBeCloseTo(0.078, 5);
   });
 });

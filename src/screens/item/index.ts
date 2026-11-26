@@ -84,9 +84,7 @@ uniform float uSilAlpha;
 varying vec2 vUv;
 void main() {
   vec4 chara = texture2D(uCharaTex, vUv);
-  float luma = clamp(dot(chara.rgb, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
-  vec3 sil = mix(uSilDark, uSilLight, luma);
-  gl_FragColor = vec4(sil, chara.a * uSilAlpha);
+  gl_FragColor = vec4(chara.rgb, chara.a * uSilAlpha);
   #include <colorspace_fragment>
 }
 `;

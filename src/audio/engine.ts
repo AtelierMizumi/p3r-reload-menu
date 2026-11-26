@@ -1,4 +1,4 @@
-import { meta } from '../generated';
+import { measurements, meta } from '../generated';
 import type { audio as generatedAudio } from '../generated';
 
 export type GeneratedAudio = typeof generatedAudio;
@@ -11,12 +11,40 @@ export interface ScheduledAudioEvent {
   readonly url: string | null;
 }
 
+export interface AudioSettings {
+  readonly masterVolume: number;
+  readonly bgmVolume: number;
+  readonly seVolume: number;
+  readonly bgmMuted: boolean;
+  readonly unfocusedDucking: number;
+}
+
 export interface AudioEngine {
   play(cueId: string | number, frame: number): void;
   startBgm(trackId: string): void;
   unlock(): void;
   scheduledEvents(): readonly ScheduledAudioEvent[];
+  getSettings(): AudioSettings;
+  updateSettings(patch: Partial<AudioSettings>): AudioSettings;
+  setMuted(muted: boolean): void;
+  isMuted(): boolean;
+  setFocusState(focused: boolean): void;
+  subscribeSettings(cb: (settings: AudioSettings) => void): () => void;
   dispose(): void;
+}
+
+interface AudioRuntimeConfig {
+  readonly storageKey: string;
+  readonly defaultMasterVolume: number;
+  readonly defaultBgmVolume: number;
+  readonly defaultSeVolume: number;
+  readonly defaultUnfocusedDucking: number;
+  readonly focusLowpassHz: number;
+  readonly unfocusedLowpassHz: number;
+  readonly filterQ: number;
+  readonly duckOutSec: number;
+  readonly duckInSec: number;
+  readonly minRampGain: number;
 }
 
 interface DecodedCueEntry {
@@ -43,6 +71,18 @@ interface DecodedTracksShape {
   >;
 }
 
+function getAudioRuntimeConfig(): AudioRuntimeConfig {
+  const rootMeas = measurements['root-layout'] as {
+    readonly runtime: { readonly audio: AudioRuntimeConfig };
+  };
+  return rootMeas.runtime.audio;
+}
+
+function clampUnit(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(1, value));
+}
+
 function getAudioContextCtor(): (new () => AudioContext) | null {
   const g = globalThis as unknown as {
     AudioContext?: new () => AudioContext;
@@ -56,7 +96,59 @@ function pickUrl(entry: { ogg?: string; wav?: string } | undefined): string | nu
   return entry.ogg ?? entry.wav ?? null;
 }
 
+function getSafeLocalStorage(): Storage | null {
+  try {
+    const desc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    if (desc && 'value' in desc) {
+      return (desc.value as Storage | undefined) ?? null;
+    }
+    if (typeof window !== 'undefined' && 'localStorage' in window) {
+      return window.localStorage;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function readStoredSettings(cfg: AudioRuntimeConfig): AudioSettings {
+  const defaults: AudioSettings = {
+    masterVolume: cfg.defaultMasterVolume,
+    bgmVolume: cfg.defaultBgmVolume,
+    seVolume: cfg.defaultSeVolume,
+    bgmMuted: false,
+    unfocusedDucking: cfg.defaultUnfocusedDucking,
+  };
+  try {
+    const store = getSafeLocalStorage();
+    if (!store || typeof store.getItem !== 'function') return defaults;
+    const raw = store.getItem(cfg.storageKey);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<AudioSettings>;
+    return {
+      masterVolume: clampUnit(parsed.masterVolume, defaults.masterVolume),
+      bgmVolume: clampUnit(parsed.bgmVolume, defaults.bgmVolume),
+      seVolume: clampUnit(parsed.seVolume, defaults.seVolume),
+      bgmMuted: typeof parsed.bgmMuted === 'boolean' ? parsed.bgmMuted : defaults.bgmMuted,
+      unfocusedDucking: clampUnit(parsed.unfocusedDucking, defaults.unfocusedDucking),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function writeStoredSettings(cfg: AudioRuntimeConfig, settings: AudioSettings): void {
+  try {
+    const store = getSafeLocalStorage();
+    if (!store || typeof store.setItem !== 'function') return;
+    store.setItem(cfg.storageKey, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
+
 export function createAudio(cues: GeneratedAudio): AudioEngine {
+  const cfg = getAudioRuntimeConfig();
   const decoded = (cues.decodedTracks ?? {}) as DecodedTracksShape;
   const cuesByKey = decoded.cues ?? {};
   const bgmById = decoded.bgm ?? {};
@@ -71,8 +163,16 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
 
   const events: ScheduledAudioEvent[] = [];
   const bufferCache = new Map<string, Promise<AudioBuffer | null>>();
+  const settingsListeners = new Set<(s: AudioSettings) => void>();
 
+  let settings: AudioSettings = readStoredSettings(cfg);
   let ctx: AudioContext | null = null;
+  let masterGain: GainNode | null = null;
+  let bgmGain: GainNode | null = null;
+  let bgmDuckGain: GainNode | null = null;
+  let seGain: GainNode | null = null;
+  let bgmFilter: BiquadFilterNode | null = null;
+  let windowFocused = true;
   let unlocked = false;
   let disposed = false;
   let pendingBgmTrackId: string | null = null;
@@ -120,12 +220,91 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
     return null;
   }
 
+  function syncStaticGains(): void {
+    const now = ctx && typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+    if (masterGain) {
+      masterGain.gain.cancelScheduledValues?.(now);
+      masterGain.gain.value = settings.masterVolume;
+      masterGain.gain.setValueAtTime?.(settings.masterVolume, now);
+    }
+    if (bgmGain) {
+      const targetBgm = settings.bgmMuted ? 0 : settings.bgmVolume;
+      bgmGain.gain.cancelScheduledValues?.(now);
+      bgmGain.gain.value = targetBgm;
+      bgmGain.gain.setValueAtTime?.(targetBgm, now);
+    }
+    if (seGain) {
+      seGain.gain.cancelScheduledValues?.(now);
+      seGain.gain.value = settings.seVolume;
+      seGain.gain.setValueAtTime?.(settings.seVolume, now);
+    }
+  }
+
+  function applyFocusDuckingRamp(focused: boolean, immediate = false): void {
+    if (!ctx) return;
+    const now = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+    const dur = immediate ? 0 : focused ? cfg.duckInSec : cfg.duckOutSec;
+    const targetDuck = focused ? 1 : settings.unfocusedDucking;
+    const targetHz = focused ? cfg.focusLowpassHz : cfg.unfocusedLowpassHz;
+
+    if (bgmDuckGain) {
+      bgmDuckGain.gain.cancelScheduledValues?.(now);
+      const curVal = typeof bgmDuckGain.gain.value === 'number' ? bgmDuckGain.gain.value : 1;
+      bgmDuckGain.gain.setValueAtTime?.(curVal, now);
+      if (dur > 0 && typeof bgmDuckGain.gain.linearRampToValueAtTime === 'function') {
+        bgmDuckGain.gain.linearRampToValueAtTime(targetDuck, now + dur);
+      } else {
+        bgmDuckGain.gain.value = targetDuck;
+      }
+    }
+
+    if (bgmFilter) {
+      bgmFilter.frequency.cancelScheduledValues?.(now);
+      const curHz = Math.max(
+        1,
+        typeof bgmFilter.frequency.value === 'number' ? bgmFilter.frequency.value : cfg.focusLowpassHz,
+      );
+      bgmFilter.frequency.setValueAtTime?.(curHz, now);
+      if (dur > 0 && typeof bgmFilter.frequency.exponentialRampToValueAtTime === 'function') {
+        bgmFilter.frequency.exponentialRampToValueAtTime(Math.max(1, targetHz), now + dur);
+      } else if (dur > 0 && typeof bgmFilter.frequency.linearRampToValueAtTime === 'function') {
+        bgmFilter.frequency.linearRampToValueAtTime(targetHz, now + dur);
+      } else {
+        bgmFilter.frequency.value = targetHz;
+      }
+    }
+  }
+
   function ensureContext(): AudioContext | null {
     if (disposed || !unlocked) return null;
     if (ctx) return ctx;
     const Ctor = getAudioContextCtor();
     if (!Ctor) return null;
     ctx = new Ctor();
+
+    if (typeof ctx.createGain === 'function') {
+      masterGain = ctx.createGain();
+      bgmGain = ctx.createGain();
+      bgmDuckGain = ctx.createGain();
+      seGain = ctx.createGain();
+
+      masterGain.connect(ctx.destination);
+      bgmGain.connect(masterGain);
+      bgmDuckGain.connect(bgmGain);
+      seGain.connect(masterGain);
+
+      if (typeof ctx.createBiquadFilter === 'function') {
+        bgmFilter = ctx.createBiquadFilter();
+        bgmFilter.type = 'lowpass';
+        bgmFilter.Q.value = cfg.filterQ;
+        bgmFilter.frequency.value = windowFocused ? cfg.focusLowpassHz : cfg.unfocusedLowpassHz;
+        bgmFilter.connect(bgmDuckGain);
+      }
+
+      syncStaticGains();
+      applyFocusDuckingRamp(windowFocused, true);
+    }
+
     return ctx;
   }
 
@@ -167,7 +346,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
       if (!buf || disposed || !ctx) return;
       const src = ctx.createBufferSource();
       src.buffer = buf;
-      src.connect(ctx.destination);
+      src.connect(seGain ?? ctx.destination);
       activeCueSources.add(src);
       src.onended = () => {
         activeCueSources.delete(src);
@@ -191,7 +370,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.loop = true;
-      src.connect(ctx.destination);
+      src.connect(bgmFilter ?? bgmDuckGain ?? bgmGain ?? ctx.destination);
       activeBgmSource = src;
       src.start();
     });
@@ -232,6 +411,71 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
     }
   }
 
+  function getSettings(): AudioSettings {
+    return { ...settings };
+  }
+
+  function notifySettings(): void {
+    const snap = getSettings();
+    for (const cb of [...settingsListeners]) {
+      cb(snap);
+    }
+  }
+
+  function updateSettings(patch: Partial<AudioSettings>): AudioSettings {
+    settings = {
+      masterVolume: clampUnit(patch.masterVolume, settings.masterVolume),
+      bgmVolume: clampUnit(patch.bgmVolume, settings.bgmVolume),
+      seVolume: clampUnit(patch.seVolume, settings.seVolume),
+      bgmMuted: typeof patch.bgmMuted === 'boolean' ? patch.bgmMuted : settings.bgmMuted,
+      unfocusedDucking: clampUnit(patch.unfocusedDucking, settings.unfocusedDucking),
+    };
+    writeStoredSettings(cfg, settings);
+    syncStaticGains();
+    if (!windowFocused) {
+      applyFocusDuckingRamp(false);
+    }
+    notifySettings();
+    return getSettings();
+  }
+
+  function setMuted(muted: boolean): void {
+    updateSettings({ bgmMuted: muted });
+  }
+
+  function isMuted(): boolean {
+    return settings.bgmMuted;
+  }
+
+  function setFocusState(focused: boolean): void {
+    if (disposed) return;
+    windowFocused = focused;
+    applyFocusDuckingRamp(focused, false);
+  }
+
+  function subscribeSettings(cb: (s: AudioSettings) => void): () => void {
+    settingsListeners.add(cb);
+    return () => {
+      settingsListeners.delete(cb);
+    };
+  }
+
+  const onWindowBlur = (): void => setFocusState(false);
+  const onWindowFocus = (): void => setFocusState(true);
+  const onVisibilityChange = (): void => {
+    if (typeof document !== 'undefined') {
+      setFocusState(document.visibilityState !== 'hidden');
+    }
+  };
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('focus', onWindowFocus);
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
+
   function scheduledEvents(): readonly ScheduledAudioEvent[] {
     return [...events];
   }
@@ -239,6 +483,14 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
   function dispose(): void {
     if (disposed) return;
     disposed = true;
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('focus', onWindowFocus);
+    }
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
+    settingsListeners.clear();
     stopBgmSource();
     for (const src of [...activeCueSources]) {
       try {
@@ -254,6 +506,11 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
       void ctx.close();
     }
     ctx = null;
+    masterGain = null;
+    bgmGain = null;
+    bgmDuckGain = null;
+    seGain = null;
+    bgmFilter = null;
   }
 
   return {
@@ -261,6 +518,12 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
     startBgm,
     unlock,
     scheduledEvents,
+    getSettings,
+    updateSettings,
+    setMuted,
+    isMuted,
+    setFocusState,
+    subscribeSettings,
     dispose,
   };
 }

@@ -35,7 +35,7 @@ if (playgroundActive) {
 const app = createApp({ canvas, mode });
 
 if (playgroundActive) {
-  mountPlaygroundDrawer(() => app.renderFrame());
+  mountPlaygroundDrawer(() => app.renderFrame(), app.audio);
   window.__P3R_PLAYGROUND__ = {
     setCharacter: setPlaygroundCharacter,
     setTheme: setPlaygroundTheme,

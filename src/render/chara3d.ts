@@ -9,6 +9,7 @@ import {
   mountCharacterAccessories,
   unmountCharacterAccessories,
   type PropAssetEntry,
+  type PropBoundsRef,
   type PropMountMap,
 } from './props';
 
@@ -88,6 +89,7 @@ export interface CharaStageOptions {
   readonly heroBlurStrength?: number;
   readonly renderMode?: CharaRenderMode;
   readonly lookAdjustKey?: CampCharaKey | null;
+  readonly clockMode?: 'realtime' | 'deterministic';
 }
 
 export interface CharaStage {
@@ -500,6 +502,170 @@ void main() {
 }
 `;
 
+interface CampShaderConfig {
+  readonly shadowDesaturation: number;
+  readonly celStepEdge: number;
+  readonly gradStrength: number;
+  readonly gradBoost: number;
+  readonly gradMix: number;
+  readonly sphereBoost: number;
+  readonly sphereExpMax: number;
+  readonly paintBlend: number;
+  readonly crossFadeSec: number;
+  readonly maxRealtimeDeltaSec: number;
+  readonly msPerSec: number;
+  readonly fCamp: {
+    readonly darkLumaMax: number;
+    readonly brightLumaMin: number;
+    readonly lowSatMax: number;
+    readonly accentSatMin: number;
+    readonly inkLumaLow: number;
+    readonly inkLumaHigh: number;
+    readonly inkMinVal: number;
+  };
+}
+
+interface ItemSilhouetteShaderConfig {
+  readonly skinCobalt: RgbTuple;
+  readonly hairCobalt: RgbTuple;
+  readonly outlineCobalt: RgbTuple;
+  readonly backdropMix: number;
+  readonly inkThresholdLow: number;
+  readonly inkThresholdHigh: number;
+}
+
+function getCampShaderConfig(): CampShaderConfig {
+  const pg = measurements['playground-themes'] as { readonly campShader: CampShaderConfig };
+  return pg.campShader;
+}
+
+function getItemSilhouetteShaderConfig(): ItemSilhouetteShaderConfig {
+  const im = measurements['item-layout'] as {
+    readonly hero: { readonly silhouetteShader: ItemSilhouetteShaderConfig };
+  };
+  return im.hero.silhouetteShader;
+}
+
+export type CampConvertMode = 0 | 1 | 2 | 3;
+
+export interface CampMaterialClassification {
+  readonly isOutline: boolean;
+  readonly outlineSign: number;
+  readonly outlineSide: THREE.Side;
+  readonly isSilhouette: boolean;
+  readonly isFillOnly: boolean;
+  readonly isEye: boolean;
+  readonly campConvertMode: CampConvertMode;
+}
+
+/**
+ * Classify a P3R material under ADR 0008 Flat Graphic Camp rules and Universal `F_camp(PC000x)` conversion.
+ * - `campConvertMode = 0`: Native Camp (`PC0051`) or Persona (`Ps*`)
+ * - `campConvertMode = 1`: `F_camp` Hair (`FuHaMk`/`H000`) -> `CaRtOp` theme backdrop cutout
+ * - `campConvertMode = 2`: `F_camp` Face/Skin (`FuSkMk`/`F000`) -> bleached `#FFFFFF` `CaBaOp` preserving ink lines
+ * - `campConvertMode = 3`: `F_camp` Costume (`FuBaMk`) -> HSV partition (`CaRtOp` / bleached `CaBaOp` / flat `CaFiOp`)
+ */
+export function classifyCampMaterial(
+  matName: string,
+  characterId?: CharacterId | null,
+): CampMaterialClassification {
+  const isOutline = matName.includes('OlOpCamp') || matName.includes('OlMk');
+  if (isOutline) {
+    return {
+      isOutline: true,
+      outlineSign: 1,
+      outlineSide: THREE.BackSide,
+      isSilhouette: false,
+      isFillOnly: false,
+      isEye: false,
+      campConvertMode: 0,
+    };
+  }
+
+  const isEye = matName.includes('CaEyOp') || matName.includes('EyBaMk');
+  const isFieldPlayer = Boolean(
+    characterId && isPlayerId(characterId) && characterId !== 'PC0051',
+  );
+
+  let campConvertMode: CampConvertMode = 0;
+  if (isFieldPlayer && !isEye) {
+    if (matName.includes('FuHaMk') || matName.includes('_H000_') || matName.includes('TiFiOp')) {
+      campConvertMode = 1;
+    } else if (matName.includes('FuSkMk') || matName.includes('_F000_')) {
+      campConvertMode = 2;
+    } else if (matName.includes('FuBaMk')) {
+      campConvertMode = 3;
+    }
+  }
+
+  const record = materials[matName] as MaterialRecord | undefined;
+  const switches = record?.parameters?.switches;
+  const isSilhouette =
+    campConvertMode === 1 || Boolean(switches?.ModeSihouette && switches?.UseRenderTexture);
+  const isFillOnly = !isSilhouette && matName.includes('CaFiOp');
+
+  return {
+    isOutline: false,
+    outlineSign: 1,
+    outlineSide: THREE.FrontSide,
+    isSilhouette,
+    isFillOnly,
+    isEye,
+    campConvertMode,
+  };
+}
+
+/**
+ * Strip unbound (`Jnt_LF_Holster*`, `Jnt_*_Attach*`, or missing target bone) keyframe tracks so
+ * `THREE.PropertyBinding` emits zero console warnings, and preserve target bone rest-lengths
+ * when retargeting `PC0051` Camp animations onto another `BaseSkelton` character (`PC000x`).
+ */
+export function sanitizeAndRetargetClip(
+  clip: THREE.AnimationClip,
+  validNodeNames: ReadonlySet<string>,
+  srcRestPositions?: ReadonlyMap<string, THREE.Vector3>,
+  dstRestPositions?: ReadonlyMap<string, THREE.Vector3>,
+): THREE.AnimationClip {
+  const nextTracks: THREE.KeyframeTrack[] = [];
+  const stride = 3;
+
+  for (const track of clip.tracks) {
+    const dotIdx = track.name.lastIndexOf('.');
+    if (dotIdx <= 0) continue;
+    const nodeName = track.name.slice(0, dotIdx);
+    const propName = track.name.slice(dotIdx + 1);
+    if (!validNodeNames.has(nodeName)) {
+      continue;
+    }
+
+    if (
+      propName === 'position' &&
+      srcRestPositions &&
+      dstRestPositions &&
+      srcRestPositions.has(nodeName) &&
+      dstRestPositions.has(nodeName)
+    ) {
+      const src = srcRestPositions.get(nodeName)!;
+      const dst = dstRestPositions.get(nodeName)!;
+      const dx = dst.x - src.x;
+      const dy = dst.y - src.y;
+      const dz = dst.z - src.z;
+      const cloned = track.clone();
+      const vals = cloned.values;
+      for (let i = 0; i + 2 < vals.length; i += stride) {
+        vals[i] += dx;
+        vals[i + 1] += dy;
+        vals[i + 2] += dz;
+      }
+      nextTracks.push(cloned);
+    } else {
+      nextTracks.push(track);
+    }
+  }
+
+  return new THREE.AnimationClip(clip.name, clip.duration, nextTracks, clip.blendMode);
+}
+
 const TOON_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uColorMap;
 uniform float uHasColorMap;
@@ -520,11 +686,28 @@ uniform vec3 uLightDir;
 uniform float uToonThreshold;
 uniform float uToonSoftness;
 uniform float uToon2Softness;
+uniform float uCelStepEdge;
+uniform float uShadowDesaturation;
 uniform float uPaintIntensity;
 uniform float uIsSilhouette;
 uniform float uIsFillOnly;
+uniform float uIsEye;
 uniform float uIsPersona;
+uniform float uCampConvertMode;
+uniform float uFCampDarkLumaMax;
+uniform float uFCampBrightLumaMin;
+uniform float uFCampLowSatMax;
+uniform float uFCampAccentSatMin;
+uniform float uFCampInkLow;
+uniform float uFCampInkHigh;
+uniform float uFCampInkMin;
 uniform float uItemSilMode;
+uniform vec3 uItemSkinCobalt;
+uniform vec3 uItemHairCobalt;
+uniform vec3 uItemOutlineCobalt;
+uniform float uItemBackdropMix;
+uniform float uItemInkLow;
+uniform float uItemInkHigh;
 uniform vec3 uGradColorA;
 uniform vec3 uGradColorB;
 uniform float uGradOff;
@@ -545,26 +728,42 @@ vec3 srgbToLinearSafe(vec3 c) {
   return pow(max(c, vec3(0.0)), vec3(2.2));
 }
 
+vec3 linearToSrgbSafe(vec3 c) {
+  return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+}
+
+vec3 evalBackdropCutout(vec3 bgLin, vec2 screenUv) {
+  vec2 topDownUv = vec2(screenUv.x, 1.0 - screenUv.y);
+  float distPx = length((topDownUv - uSpherePos) * max(uViewportSize, vec2(1.0)));
+  float sphereFalloff = clamp(1.0 - distPx / max(uSphereRadius, 1.0), 0.0, 1.0);
+  float sphereWeight = pow(sphereFalloff, mix(1.0, 3.0, clamp(uSphereHardness, 0.0, 1.0))) * uSphereColor.a;
+
+  vec3 gradTint = mix(uGradColorA, uGradColorB, clamp(topDownUv.y, 0.0, 1.0));
+  float gradStrength = uGradOff > 0.5 ? 0.0 : 0.16;
+
+  vec3 flatCutout = mix(bgLin, bgLin * mix(vec3(1.0), gradTint * 1.2, 0.85), gradStrength);
+  flatCutout += uSphereColor.rgb * sphereWeight * 0.06;
+  return clamp(flatCutout, 0.0, 1.0);
+}
+
 void main() {
   if (uFgMaskOnly > 0.5 && vFgBoneMask < 0.5) discard;
   vec4 texSample = uHasColorMap > 0.5 ? texture2D(uColorMap, vTexUv) : vec4(1.0);
+  vec3 cSrgb = linearToSrgbSafe(texSample.rgb);
+  float cMax = max(cSrgb.r, max(cSrgb.g, cSrgb.b));
+  float cMin = min(cSrgb.r, min(cSrgb.g, cSrgb.b));
+  float satSrgb = cMax > 0.001 ? (cMax - cMin) / cMax : 0.0;
+  float lumSrgb = dot(cSrgb, vec3(0.299, 0.587, 0.114));
+
   vec3 normalDir = normalize(vWorldNormal);
   vec3 lightDir = normalize(uLightDir);
   float ndotl = dot(normalDir, lightDir);
 
-  float litBand = smoothstep(
-    uToonThreshold - uToonSoftness,
-    uToonThreshold + uToonSoftness,
+  float crispBand = smoothstep(
+    uToonThreshold - uCelStepEdge,
+    uToonThreshold + uCelStepEdge,
     ndotl
   );
-  float midBand = smoothstep(
-    uToonThreshold - uToonSoftness - uToon2Softness,
-    uToonThreshold - uToonSoftness,
-    ndotl
-  );
-
-  vec3 celTint = mix(uShadow2Color, uShadowColor, midBand);
-  celTint = mix(celTint, uLightColor, litBand);
 
   vec2 screenUv = clamp(
     (gl_FragCoord.xy + vec2(uBackdropOffsetPx.x, -uBackdropOffsetPx.y)) / max(uViewportSize, vec2(1.0)),
@@ -575,58 +774,99 @@ void main() {
   vec3 bgLin = uHasBackdrop > 0.5
     ? (uBackdropIsLinear > 0.5 ? rawBg : srgbToLinearSafe(rawBg))
     : srgbToLinearSafe(uSilhouetteBgColor);
-  float fresnel = pow(clamp(1.0 - abs(normalize(vViewNormal).z), 0.0, 1.0), 3.0);
 
+  // ADR 0008 #4: Three-tier flat cobalt Item Silhouette (backdrop > face/hands > hair/jacket & ink)
   if (uItemSilMode > 0.5) {
-    if (uIsSilhouette > 0.5) {
-      vec3 itemBg = mix(bgLin, bgLin * vec3(0.012, 0.052, 0.25), 0.80);
-      vec3 shaded = itemBg * mix(0.28, 0.54, litBand);
-      gl_FragColor = vec4(clamp(shaded + uRimColor * fresnel * 0.03, 0.0, 1.0), 1.0);
+    bool isDarkCutout = uIsSilhouette > 0.5 ||
+      (uCampConvertMode > 2.5 && satSrgb < uFCampAccentSatMin && lumSrgb < uFCampDarkLumaMax);
+    if (isDarkCutout) {
+      vec3 hairTier = mix(uItemHairCobalt, bgLin * uItemBackdropMix, uItemBackdropMix);
+      gl_FragColor = vec4(clamp(hairTier, 0.0, 1.0), 1.0);
       return;
     }
-    float lum = dot(texSample.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 itemDeep = mix(vec3(0.001, 0.005, 0.055), vec3(0.009, 0.052, 0.24), smoothstep(0.08, 0.90, lum) * 0.50 + litBand * 0.50);
-    vec3 outItem = mix(bgLin * 0.08, itemDeep, 0.92) + uRimColor * fresnel * 0.03;
-    gl_FragColor = vec4(clamp(outItem, 0.0, 1.0), 1.0);
+    float inkMask = smoothstep(uItemInkLow, uItemInkHigh, lumSrgb);
+    float celLift = mix(0.82, 1.0, crispBand);
+    vec3 skinTier = mix(uItemOutlineCobalt, uItemSkinCobalt * celLift, inkMask);
+    gl_FragColor = vec4(clamp(skinTier, 0.0, 1.0), 1.0);
     return;
   }
 
-  vec3 finalColor;
-  if (uIsSilhouette > 0.5) {
-    vec2 topDownUv = vec2(screenUv.x, 1.0 - screenUv.y);
-    float distPx = length((topDownUv - uSpherePos) * max(uViewportSize, vec2(1.0)));
-    float sphereFalloff = clamp(1.0 - distPx / max(uSphereRadius, 1.0), 0.0, 1.0);
-    float sphereWeight = pow(sphereFalloff, mix(1.0, 3.0, clamp(uSphereHardness, 0.0, 1.0))) * uSphereColor.a;
-
-    vec3 gradTint = mix(uGradColorA, uGradColorB, clamp(topDownUv.y, 0.0, 1.0));
-    float gradStrength = uGradOff > 0.5 ? 0.0 : 0.16;
-
-    float rtShade = mix(1.0 - 0.38 * uRtShadowBlend, 1.0, litBand);
-    vec3 backdropLit = bgLin * rtShade;
-    backdropLit = mix(backdropLit, backdropLit * mix(vec3(1.0), gradTint * 1.2, 0.85), gradStrength);
-    backdropLit += uSphereColor.rgb * sphereWeight * 0.06;
-    backdropLit += uRimColor * fresnel * 0.12;
-    finalColor = clamp(backdropLit, 0.0, 1.0);
-  } else {
+  // Persona 3D stage keeps its dedicated multi-band shading & subtle astral rim
+  if (uIsPersona > 0.5) {
+    float pLit = smoothstep(uToonThreshold - uToonSoftness, uToonThreshold + uToonSoftness, ndotl);
+    float pMid = smoothstep(uToonThreshold - uToonSoftness - uToon2Softness, uToonThreshold - uToonSoftness, ndotl);
     vec3 litSample = texSample.rgb * uLightColor;
     vec3 shadowSample = uHasShadowMap > 0.5
       ? texture2D(uShadowMap, vTexUv).rgb * uShadowColor
-      : texSample.rgb * mix(uShadow2Color, uShadowColor, midBand);
-    vec3 baseColor = uIsFillOnly > 0.5
-      ? uFillColor * celTint
-      : mix(shadowSample, litSample, litBand);
-    vec3 tinted = mix(baseColor, baseColor * uEnvFillColor, uPaintIntensity * 0.18);
-    if (uIsPersona > 0.5) {
-      vec3 emissiveWarm = max(texSample.rgb - vec3(0.28, 0.08, 0.08), vec3(0.0));
-      vec3 boosted = tinted * 1.18 + vec3(0.045, 0.04, 0.07) * texSample.rgb + emissiveWarm * 0.42;
-      vec3 personaRim = mix(uRimColor, vec3(0.84, 0.88, 1.0), 0.65);
-      finalColor = clamp(boosted + personaRim * fresnel * 0.36, 0.0, 1.0);
-    } else {
-      finalColor = clamp(tinted + uRimColor * fresnel * 0.04, 0.0, 1.0);
-    }
+      : texSample.rgb * mix(uShadow2Color, uShadowColor, pMid);
+    vec3 baseP = mix(shadowSample, litSample, pLit);
+    vec3 tintedP = mix(baseP, baseP * uEnvFillColor, uPaintIntensity * 0.18);
+    float fresnel = pow(clamp(1.0 - abs(normalize(vViewNormal).z), 0.0, 1.0), 3.0);
+    vec3 emissiveWarm = max(texSample.rgb - vec3(0.28, 0.08, 0.08), vec3(0.0));
+    vec3 boosted = tintedP * 1.18 + vec3(0.045, 0.04, 0.07) * texSample.rgb + emissiveWarm * 0.42;
+    vec3 personaRim = mix(uRimColor, vec3(0.84, 0.88, 1.0), 0.65);
+    gl_FragColor = vec4(clamp(boosted + personaRim * fresnel * 0.36, 0.0, 1.0), 1.0);
+    return;
   }
 
-  gl_FragColor = vec4(finalColor, 1.0);
+  // ADR 0008 #1: CaRtOp flat screen-aligned backdrop cutout (zero Fresnel, zero directional N·L)
+  if (uIsSilhouette > 0.5) {
+    gl_FragColor = vec4(evalBackdropCutout(bgLin, screenUv), 1.0);
+    return;
+  }
+
+  // ADR 0008 #2: CaFiOp 100% unlit flat FillColor (zero celTint, zero Fresnel)
+  if (uIsFillOnly > 0.5) {
+    vec3 flatFill = uHasColorMap > 0.5 ? texSample.rgb * uFillColor : uFillColor;
+    gl_FragColor = vec4(clamp(flatFill, 0.0, 1.0), 1.0);
+    return;
+  }
+
+  // ADR 0008 #5: CaEyOp / EyBaMk preserves full iris saturation without bleaching or Fresnel
+  if (uIsEye > 0.5) {
+    gl_FragColor = vec4(clamp(texSample.rgb, 0.0, 1.0), 1.0);
+    return;
+  }
+
+  float shLuma = dot(uShadowColor, vec3(0.299, 0.587, 0.114));
+  vec3 desatShadow = mix(uShadowColor, vec3(shLuma), clamp(uShadowDesaturation, 0.0, 1.0));
+
+  // ADR 0008 #5: Universal F_camp(PC000x) Face/Skin procedural paper-white bleach preserving ink line-art
+  vec3 fCampShadow = mix(desatShadow, mix(vec3(0.86), uEnvFillColor, 0.22), step(1.5, uCampConvertMode));
+  if (uCampConvertMode > 1.5 && uCampConvertMode < 2.5) {
+    float inkFactor = smoothstep(uFCampInkLow, uFCampInkHigh, lumSrgb);
+    float paperSrgb = mix(uFCampInkMin, 1.0, inkFactor);
+    vec3 bleachedAlbedo = srgbToLinearSafe(vec3(paperSrgb));
+    vec3 campSkin = mix(bleachedAlbedo * fCampShadow, bleachedAlbedo * uLightColor, crispBand);
+    gl_FragColor = vec4(clamp(campSkin, 0.0, 1.0), 1.0);
+    return;
+  }
+
+  // ADR 0008 #5: Universal F_camp(PC000x) Costume HSV Partition (CaRtOp / bleached CaBaOp / flat CaFiOp)
+  if (uCampConvertMode > 2.5) {
+    if (satSrgb >= uFCampAccentSatMin) {
+      gl_FragColor = vec4(clamp(texSample.rgb, 0.0, 1.0), 1.0);
+      return;
+    }
+    if (lumSrgb < uFCampDarkLumaMax) {
+      gl_FragColor = vec4(evalBackdropCutout(bgLin, screenUv), 1.0);
+      return;
+    }
+    float shirtFactor = smoothstep(uFCampDarkLumaMax * 0.5, uFCampBrightLumaMin, lumSrgb);
+    vec3 bleachedShirt = srgbToLinearSafe(vec3(mix(uFCampInkMin, 1.0, shirtFactor)));
+    vec3 campShirt = mix(bleachedShirt * fCampShadow, bleachedShirt * uLightColor, crispBand);
+    gl_FragColor = vec4(clamp(campShirt, 0.0, 1.0), 1.0);
+    return;
+  }
+
+  // ADR 0008 #3: Native CaBaOp crisp 2-tone cel + ShadowColorDesaturation (0.5) + zero Fresnel
+  vec3 litSample = texSample.rgb * uLightColor;
+  vec3 shadowSample = uHasShadowMap > 0.5
+    ? texture2D(uShadowMap, vTexUv).rgb * desatShadow
+    : texSample.rgb * desatShadow;
+  vec3 baseColor = mix(shadowSample, litSample, crispBand);
+  vec3 tinted = mix(baseColor, baseColor * uEnvFillColor, uPaintIntensity * 0.18);
+  gl_FragColor = vec4(clamp(tinted, 0.0, 1.0), 1.0);
 }
 `;
 
@@ -663,6 +903,7 @@ void main() {
 
 const OUTLINE_FRAGMENT_SHADER = /* glsl */ `
 uniform vec3 uLineColor;
+uniform vec3 uItemOutlineCobalt;
 uniform float uItemSilMode;
 uniform float uFgMaskOnly;
 
@@ -671,8 +912,8 @@ varying float vFgBoneMask;
 void main() {
   if (uFgMaskOnly > 0.5 && vFgBoneMask < 0.5) discard;
   vec3 col = uItemSilMode > 0.5
-    ? mix(uLineColor * 0.03, vec3(0.003, 0.012, 0.065), 0.7)
-    : mix(uLineColor * 0.04, vec3(0.006, 0.014, 0.050), 0.5);
+    ? uItemOutlineCobalt
+    : mix(uLineColor * 0.08, vec3(0.004, 0.010, 0.036), 0.5);
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -937,10 +1178,27 @@ export function createCharaStage(
   let currentDescriptor: CharacterDescriptor | null = null;
   let currentAnimId: AnimId | null = null;
   let currentAnimDef: AnimDef | null = null;
+  const campShaderCfg = getCampShaderConfig();
+  const itemSilCfg = getItemSilhouetteShaderConfig();
+  const stageClockMode: 'realtime' | 'deterministic' =
+    options.clockMode ??
+    (typeof window !== 'undefined' &&
+    typeof window.location?.search === 'string' &&
+    !new URLSearchParams(window.location.search).has('replay')
+      ? 'realtime'
+      : 'deterministic');
+
   let currentStartFrame = 0;
   let activeRoot: THREE.Group | null = null;
   let activeMixer: THREE.AnimationMixer | null = null;
   let activeAction: THREE.AnimationAction | null = null;
+  let activeActionCharacterId: CharacterId | null = null;
+  let validNodeNames = new Set<string>();
+  let activeRestPositions = new Map<string, THREE.Vector3>();
+  let pc0051RestPositions: Map<string, THREE.Vector3> | null = null;
+  const clipCache = new Map<string, THREE.AnimationClip>();
+  let lastPerfNowMs: number | null = null;
+  let lastSteppedMenuFrame = -1;
   let loadGeneration = 0;
   let animGeneration = 0;
   let disposed = false;
@@ -991,19 +1249,20 @@ export function createCharaStage(
     origMaterial: THREE.Material,
     personaEnv?: PersonaCameraConfig['environment'],
     pendingTextures?: Promise<unknown>[],
+    ownerCharacterId?: CharacterId | null,
   ): THREE.Material {
     const custom = options.resolveMaterial?.(matName, origMaterial);
     if (custom) {
       return custom;
     }
 
+    const cls = classifyCampMaterial(matName, ownerCharacterId);
     const record = materials[matName] as MaterialRecord | undefined;
     const colors = record?.parameters?.colors;
     const scalars = record?.parameters?.scalars;
-    const switches = record?.parameters?.switches;
     const textures = record?.parameters?.textures;
 
-    if (matName.includes('OlOpCamp') || matName.includes('OlMk')) {
+    if (cls.isOutline) {
       const outlineRecord = record ?? (materials.MI_PC0051_OlOpCamp as MaterialRecord | undefined);
       const oColors = colors ?? outlineRecord?.parameters?.colors;
       const oScalars = scalars ?? outlineRecord?.parameters?.scalars;
@@ -1012,20 +1271,20 @@ export function createCharaStage(
         : getColorFromParams(oColors, 'FillColor', darkLineColor);
       const nearWidth = getScalarFromParams(oScalars, 'LineWidthNear', 1) / CM_PER_METER;
       const farWidth = getScalarFromParams(oScalars, 'LineWidthFar', 1) / CM_PER_METER;
-      const isInvertedHull = matName.includes('OlOpCamp');
       const outlineMat = new THREE.ShaderMaterial({
         uniforms: {
           uLineWidthNear: { value: nearWidth },
           uLineWidthFar: { value: farWidth },
-          uOutlineSign: { value: isInvertedHull ? -1 : 1 },
+          uOutlineSign: { value: cls.outlineSign },
           uLineColor: { value: lineCol },
           uBaseLineColor: { value: getColorFromParams(oColors, 'FillColor', darkLineColor) },
+          uItemOutlineCobalt: { value: new THREE.Color(...itemSilCfg.outlineCobalt) },
           uItemSilMode: { value: renderMode === 'itemSilhouette' ? 1 : 0 },
           uFgMaskOnly: { value: 0 },
         },
         vertexShader: OUTLINE_VERTEX_SHADER,
         fragmentShader: OUTLINE_FRAGMENT_SHADER,
-        side: THREE.FrontSide,
+        side: cls.outlineSide,
         depthTest: true,
         depthWrite: true,
       });
@@ -1035,8 +1294,12 @@ export function createCharaStage(
 
     const screenFill = getFillColorForScreen(currentScreenId);
     const campChara = getCampCharaAdjustForScreen(currentScreenId, overrideLookAdjustKey);
+    const campSkinRef = (materials.MI_PC0051_F000_00_CaBaOp as MaterialRecord | undefined)?.parameters?.colors;
     let lightColor = getColorFromParams(colors, 'LightColor', whiteColor);
-    let shadowColor = getColorFromParams(colors, 'ShadowColor', whiteColor);
+    let shadowColor =
+      cls.campConvertMode >= 2 && !colors?.ShadowColor
+        ? getColorFromParams(campSkinRef, 'ShadowColor', whiteColor)
+        : getColorFromParams(colors, 'ShadowColor', whiteColor);
     let shadow2Color = getColorFromParams(colors, 'Shadow2Color', shadowColor);
 
     if (personaEnv) {
@@ -1051,11 +1314,11 @@ export function createCharaStage(
     }
 
     const fillColor = getColorFromParams(colors, 'FillColor', whiteColor);
-    const isSilhouette = Boolean(switches?.ModeSihouette && switches?.UseRenderTexture);
-    const isFillOnly =
-      !isSilhouette &&
-      matName.includes('CaFiOp') &&
-      !matName.includes('TxRs');
+    const shadowDesat = getScalarFromParams(
+      scalars,
+      'ShadowColorDesaturation',
+      campShaderCfg.shadowDesaturation,
+    );
 
     const mat = new THREE.ShaderMaterial({
       uniforms: {
@@ -1078,11 +1341,28 @@ export function createCharaStage(
         uToonThreshold: { value: getScalarFromParams(scalars, 'ToonThreshold_TS', 0) },
         uToonSoftness: { value: getScalarFromParams(scalars, 'ToonSoftness_TS', ONE_THIRD) },
         uToon2Softness: { value: getScalarFromParams(scalars, 'Toon2Softness_TS', ONE_THIRD) },
+        uCelStepEdge: { value: campShaderCfg.celStepEdge },
+        uShadowDesaturation: { value: shadowDesat },
         uPaintIntensity: { value: getScalarFromParams(scalars, 'PaintIntensity_TS', QUARTER) },
-        uIsSilhouette: { value: isSilhouette ? 1 : 0 },
-        uIsFillOnly: { value: isFillOnly ? 1 : 0 },
+        uIsSilhouette: { value: cls.isSilhouette ? 1 : 0 },
+        uIsFillOnly: { value: cls.isFillOnly ? 1 : 0 },
+        uIsEye: { value: cls.isEye ? 1 : 0 },
         uIsPersona: { value: personaEnv ? 1 : 0 },
+        uCampConvertMode: { value: cls.campConvertMode },
+        uFCampDarkLumaMax: { value: campShaderCfg.fCamp.darkLumaMax },
+        uFCampBrightLumaMin: { value: campShaderCfg.fCamp.brightLumaMin },
+        uFCampLowSatMax: { value: campShaderCfg.fCamp.lowSatMax },
+        uFCampAccentSatMin: { value: campShaderCfg.fCamp.accentSatMin },
+        uFCampInkLow: { value: campShaderCfg.fCamp.inkLumaLow },
+        uFCampInkHigh: { value: campShaderCfg.fCamp.inkLumaHigh },
+        uFCampInkMin: { value: campShaderCfg.fCamp.inkMinVal },
         uItemSilMode: { value: renderMode === 'itemSilhouette' ? 1 : 0 },
+        uItemSkinCobalt: { value: new THREE.Color(...itemSilCfg.skinCobalt) },
+        uItemHairCobalt: { value: new THREE.Color(...itemSilCfg.hairCobalt) },
+        uItemOutlineCobalt: { value: new THREE.Color(...itemSilCfg.outlineCobalt) },
+        uItemBackdropMix: { value: itemSilCfg.backdropMix },
+        uItemInkLow: { value: itemSilCfg.inkThresholdLow },
+        uItemInkHigh: { value: itemSilCfg.inkThresholdHigh },
         uGradColorA: {
           value: new THREE.Color(
             campChara.GradationColorA.R,
@@ -1375,6 +1655,7 @@ export function createCharaStage(
     subtree: THREE.Object3D,
     personaEnv?: PersonaCameraConfig['environment'],
     pendingTextures?: Promise<unknown>[],
+    ownerCharacterId?: CharacterId | null,
   ): void {
     subtree.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return;
@@ -1385,7 +1666,7 @@ export function createCharaStage(
 
       if (Array.isArray(node.material)) {
         node.material = node.material.map((m) =>
-          buildMaterialForPrimitive(m.name, m, personaEnv, pendingTextures),
+          buildMaterialForPrimitive(m.name, m, personaEnv, pendingTextures, ownerCharacterId),
         );
       } else if (node.material) {
         if (node.material.name === 'MI_CH_Hide' || node.material.name === 'MI_CH_00_MsTr') {
@@ -1397,6 +1678,7 @@ export function createCharaStage(
           node.material,
           personaEnv,
           pendingTextures,
+          ownerCharacterId,
         );
       }
     });
@@ -1416,7 +1698,7 @@ export function createCharaStage(
       characters as unknown as { props?: Record<string, PropAssetEntry> }
     ).props;
     const pgMeas = measurements['playground-themes'] as
-      | { propMounts?: PropMountMap }
+      | { propMounts?: PropMountMap; propBoundsRef?: PropBoundsRef }
       | undefined;
     if (!propDefs || !pgMeas?.propMounts) return;
 
@@ -1431,12 +1713,32 @@ export function createCharaStage(
     if (disposed || !activeRoot || currentDescriptor.id !== targetCharId) return;
 
     const pendingPropTex: Promise<unknown>[] = [];
-    mountCharacterAccessories(activeRoot, loadedProps, pgMeas.propMounts, (subtree) => {
-      applyMaterialsToSubtree(subtree, undefined, pendingPropTex);
-    });
+    mountCharacterAccessories(
+      activeRoot,
+      loadedProps,
+      pgMeas.propMounts,
+      (subtree) => {
+        applyMaterialsToSubtree(subtree, undefined, pendingPropTex, 'PC0051');
+      },
+      pgMeas.propBoundsRef,
+    );
     if (pendingPropTex.length > 0) {
       await Promise.all(pendingPropTex);
     }
+  }
+
+  async function ensurePc0051RestPositions(): Promise<Map<string, THREE.Vector3>> {
+    if (pc0051RestPositions) return pc0051RestPositions;
+    const pc0051BaseUrl = characters.players.PC0051.meshes.SK_PC0051_BaseSkelton.url;
+    const gltf = await loadGltfCached(pc0051BaseUrl);
+    const map = new Map<string, THREE.Vector3>();
+    gltf.scene.traverse((obj) => {
+      if (obj instanceof THREE.Bone) {
+        map.set(obj.name, obj.position.clone());
+      }
+    });
+    pc0051RestPositions = map;
+    return map;
   }
 
   async function loadResolvedCharacter(id: CharacterId): Promise<void> {
@@ -1445,7 +1747,10 @@ export function createCharaStage(
     const desc = getCharacterDescriptor(id, options.costumePart);
 
     const masterMeshDef = desc.meshes[desc.masterMeshName];
-    const masterGltf = await loadGltfCached(masterMeshDef.url);
+    const [masterGltf] = await Promise.all([
+      loadGltfCached(masterMeshDef.url),
+      desc.kind === 'player' && id !== 'PC0051' ? ensurePc0051RestPositions() : Promise.resolve(),
+    ]);
     if (disposed || gen !== loadGeneration) return;
 
     const partGltfs =
@@ -1464,9 +1769,15 @@ export function createCharaStage(
 
     const masterScene = SkeletonUtils.clone(masterGltf.scene);
     const masterBones = new Map<string, THREE.Bone>();
+    const nextValidNodes = new Set<string>();
+    const nextRestPositions = new Map<string, THREE.Vector3>();
     masterScene.traverse((obj) => {
+      if (obj.name) {
+        nextValidNodes.add(obj.name);
+      }
       if (obj instanceof THREE.Bone) {
         masterBones.set(obj.name, obj);
+        nextRestPositions.set(obj.name, obj.position.clone());
       }
       if (obj instanceof THREE.SkinnedMesh) {
         obj.frustumCulled = false;
@@ -1486,7 +1797,7 @@ export function createCharaStage(
 
     const pendingTextures: Promise<unknown>[] = [];
     if (desc.kind === 'persona') {
-      applyMaterialsToSubtree(masterScene, personaEnv, pendingTextures);
+      applyMaterialsToSubtree(masterScene, personaEnv, pendingTextures, id);
     }
     rootGroup.add(masterScene);
 
@@ -1501,7 +1812,7 @@ export function createCharaStage(
           obj.bind(sharedSkeleton, obj.bindMatrix);
         }
       });
-      applyMaterialsToSubtree(partClone, personaEnv, pendingTextures);
+      applyMaterialsToSubtree(partClone, personaEnv, pendingTextures, id);
       rootGroup.add(partClone);
     }
 
@@ -1511,6 +1822,10 @@ export function createCharaStage(
     activeRoot = rootGroup;
     currentCharacterId = id;
     currentDescriptor = desc;
+    validNodeNames = nextValidNodes;
+    activeRestPositions = nextRestPositions;
+    activeAction = null;
+    activeActionCharacterId = null;
     activeMixer = new THREE.AnimationMixer(masterScene);
     scene.add(rootGroup);
     await syncAccessoriesOnActiveRoot();
@@ -1587,12 +1902,18 @@ export function createCharaStage(
     return null;
   }
 
+  function readPerfNowMs(): number {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  }
+
   async function play(animId: AnimId, startFrame: number): Promise<void> {
     currentAnimId = animId;
-    currentStartFrame = startFrame;
     const animDef = resolveAnimDef(animId);
-    currentAnimDef = animDef;
     if (!animDef || !activeMixer) {
+      currentStartFrame = startFrame;
+      currentAnimDef = animDef;
       return;
     }
 
@@ -1600,24 +1921,73 @@ export function createCharaStage(
     const animGltf = await loadGltfCached(animDef.url);
     if (disposed || gen !== animGeneration || !activeMixer) return;
 
-    const clip =
+    const rawClip =
       animGltf.animations.find((c) => c.name === animId) ?? animGltf.animations[0];
-    if (!clip) return;
+    if (!rawClip) return;
 
-    if (activeAction) {
-      activeAction.stop();
+    const cacheKey = `${currentCharacterId ?? 'none'}:${rawClip.uuid}`;
+    let preparedClip = clipCache.get(cacheKey);
+    if (!preparedClip) {
+      const needsRetarget =
+        currentDescriptor?.kind === 'player' &&
+        currentCharacterId !== 'PC0051' &&
+        pc0051RestPositions !== null;
+      preparedClip = sanitizeAndRetargetClip(
+        rawClip,
+        validNodeNames,
+        needsRetarget ? pc0051RestPositions! : undefined,
+        needsRetarget ? activeRestPositions : undefined,
+      );
+      clipCache.set(cacheKey, preparedClip);
     }
-    activeAction = activeMixer.clipAction(clip);
-    activeAction.reset();
-    activeAction.play();
+
+    // ADR 0007: Commit startFrame AFTER async load resolves so there is zero rubber-banding.
+    currentStartFrame = startFrame;
+    currentAnimDef = animDef;
+
+    const prevAction = activeAction;
+    const prevCharId = activeActionCharacterId;
+    const nextAction = activeMixer.clipAction(preparedClip);
+
+    if (
+      stageClockMode === 'realtime' &&
+      prevAction &&
+      prevAction !== nextAction &&
+      prevCharId === currentCharacterId
+    ) {
+      nextAction.reset();
+      nextAction.play();
+      prevAction.crossFadeTo(nextAction, campShaderCfg.crossFadeSec, false);
+    } else {
+      if (prevAction && prevAction !== nextAction) {
+        prevAction.stop();
+      }
+      nextAction.reset();
+      nextAction.play();
+      if (stageClockMode === 'realtime') {
+        lastPerfNowMs = readPerfNowMs();
+      }
+    }
+
+    activeAction = nextAction;
+    activeActionCharacterId = currentCharacterId;
   }
 
-  function render(frame: number): THREE.Texture {
-    if (disposed) {
-      return outputTarget.texture;
-    }
-
-    if (activeMixer && activeAction && currentAnimDef) {
+  function stepStageAnimation(frame: number): void {
+    if (!activeMixer || !activeAction || !currentAnimDef) return;
+    if (stageClockMode === 'realtime') {
+      if (lastSteppedMenuFrame === frame) return;
+      lastSteppedMenuFrame = frame;
+      const nowMs = readPerfNowMs();
+      const rawDtSec =
+        lastPerfNowMs !== null ? (nowMs - lastPerfNowMs) / campShaderCfg.msPerSec : 0;
+      lastPerfNowMs = nowMs;
+      const clampedDtSec = Math.min(
+        campShaderCfg.maxRealtimeDeltaSec,
+        Math.max(0, rawDtSec),
+      );
+      activeMixer.update(clampedDtSec);
+    } else {
       const animTimeSec = menuFrameToAnimTimeSec(
         frame,
         currentStartFrame,
@@ -1626,6 +1996,14 @@ export function createCharaStage(
       );
       activeMixer.setTime(animTimeSec);
     }
+  }
+
+  function render(frame: number): THREE.Texture {
+    if (disposed) {
+      return outputTarget.texture;
+    }
+
+    stepStageAnimation(frame);
     if (activeRoot) {
       activeRoot.updateMatrixWorld(true);
     }
@@ -1673,15 +2051,7 @@ export function createCharaStage(
       return fgTarget.texture;
     }
 
-    if (activeMixer && activeAction && currentAnimDef) {
-      const animTimeSec = menuFrameToAnimTimeSec(
-        frame,
-        currentStartFrame,
-        currentAnimDef,
-        true,
-      );
-      activeMixer.setTime(animTimeSec);
-    }
+    stepStageAnimation(frame);
     if (activeRoot) {
       activeRoot.updateMatrixWorld(true);
     }

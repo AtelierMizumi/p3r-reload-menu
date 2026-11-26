@@ -158,6 +158,19 @@
     "prefetchInitialDelayMs": 250,
     "prefetchStepDelayMs": 120,
     "campBgmTrackId": "bgm_045",
+    "audio": {
+      "storageKey": "p3r.audio.settings.v1",
+      "defaultMasterVolume": 0.8,
+      "defaultBgmVolume": 0.6,
+      "defaultSeVolume": 0.85,
+      "defaultUnfocusedDucking": 0.25,
+      "focusLowpassHz": 20000,
+      "unfocusedLowpassHz": 900,
+      "filterQ": 0.7,
+      "duckOutSec": 0.32,
+      "duckInSec": 0.28,
+      "minRampGain": 0.0001
+    },
     "loadingBadge": {
       "rightPx": 48,
       "bottomPx": 76,

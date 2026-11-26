@@ -1,3 +1,4 @@
+import type { AudioEngine } from '../audio/engine';
 import {
   enablePlayground,
   getPlaygroundState,
@@ -25,7 +26,10 @@ export interface PlaygroundController {
  * Mount the collapsible `?mode=playground` control drawer into `document.body`.
  * Reads all pixel dimensions and CSS colors from `measurements['playground-themes'].drawer`.
  */
-export function mountPlaygroundDrawer(onChanged?: () => void): () => void {
+export function mountPlaygroundDrawer(
+  onChanged?: () => void,
+  audio?: Pick<AudioEngine, 'isMuted' | 'setMuted' | 'unlock' | 'subscribeSettings'>,
+): () => void {
   const m = getPlaygroundMeasurements().drawer;
   let collapsed = false;
 
@@ -145,6 +149,16 @@ export function mountPlaygroundDrawer(onChanged?: () => void): () => void {
   });
   body.append(makeSectionLabel('Makoto Accessories'), propsBtn);
 
+  const muteBtn = makeChoiceButton('Camp Audio BGM: ON', () => {
+    if (!audio) return;
+    audio.unlock();
+    audio.setMuted(!audio.isMuted());
+    syncUi();
+  });
+  if (audio) {
+    body.append(makeSectionLabel('Audio'), muteBtn);
+  }
+
   function syncUi(): void {
     const s = getPlaygroundState();
     const activeAccent = getPlaygroundTheme(s.themeId).accentHex;
@@ -167,6 +181,12 @@ export function mountPlaygroundDrawer(onChanged?: () => void): () => void {
       : 'Headphones + MP3 Props: OFF';
     propsBtn.style.background = s.propsEnabled ? m.activeBgCss : 'transparent';
     propsBtn.style.color = s.propsEnabled ? m.activeTextCss : m.textCss;
+    if (audio) {
+      const muted = audio.isMuted();
+      muteBtn.textContent = muted ? 'Camp Audio BGM: MUTED' : 'Camp Audio BGM: ON';
+      muteBtn.style.background = muted ? 'transparent' : m.activeBgCss;
+      muteBtn.style.color = muted ? m.mutedCss : m.activeTextCss;
+    }
   }
 
   toggleBtn.addEventListener('click', (e) => {
@@ -188,11 +208,13 @@ export function mountPlaygroundDrawer(onChanged?: () => void): () => void {
   });
 
   const unsub = subscribePlaygroundState(syncUi);
+  const unsubAudio = audio?.subscribeSettings ? audio.subscribeSettings(() => syncUi()) : null;
   syncUi();
   document.body.appendChild(container);
 
   return () => {
     unsub();
+    unsubAudio?.();
     container.remove();
   };
 }

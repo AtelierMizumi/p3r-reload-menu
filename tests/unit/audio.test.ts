@@ -145,4 +145,122 @@ describe('audio engine', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('supports Master/BGM/SE gain graph, localStorage persistence, quick mute, and osu!lazer smooth focus ducking', () => {
+    const gainRamps: Array<{ label: string; value: number; endTime: number }> = [];
+    const freqRamps: Array<{ value: number; endTime: number }> = [];
+    let gainCounter = 0;
+
+    class FullAudioContext {
+      state: AudioContextState = 'running';
+      currentTime = 1.0;
+      destination = {};
+      async resume(): Promise<void> {}
+      async close(): Promise<void> {}
+      async decodeAudioData(): Promise<AudioBuffer> {
+        return { duration: 1, length: 16, numberOfChannels: 2, sampleRate: 48000 } as AudioBuffer;
+      }
+      createBufferSource(): AudioBufferSourceNode {
+        return {
+          buffer: null,
+          loop: false,
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+          disconnect: vi.fn(),
+        } as unknown as AudioBufferSourceNode;
+      }
+      createGain(): GainNode {
+        const idx = gainCounter++;
+        const label = idx === 0 ? 'master' : idx === 1 ? 'bgm' : idx === 2 ? 'bgmDuck' : 'se';
+        const param = {
+          value: 1,
+          cancelScheduledValues: vi.fn(),
+          setValueAtTime: vi.fn((v: number) => {
+            param.value = v;
+          }),
+          linearRampToValueAtTime: vi.fn((v: number, t: number) => {
+            param.value = v;
+            gainRamps.push({ label, value: v, endTime: t });
+          }),
+        };
+        return {
+          gain: param,
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+        } as unknown as GainNode;
+      }
+      createBiquadFilter(): BiquadFilterNode {
+        const freqParam = {
+          value: 20000,
+          cancelScheduledValues: vi.fn(),
+          setValueAtTime: vi.fn((v: number) => {
+            freqParam.value = v;
+          }),
+          exponentialRampToValueAtTime: vi.fn((v: number, t: number) => {
+            freqParam.value = v;
+            freqRamps.push({ value: v, endTime: t });
+          }),
+          linearRampToValueAtTime: vi.fn((v: number, t: number) => {
+            freqParam.value = v;
+            freqRamps.push({ value: v, endTime: t });
+          }),
+        };
+        return {
+          type: 'lowpass',
+          frequency: freqParam,
+          Q: { value: 1 },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+        } as unknown as BiquadFilterNode;
+      }
+    }
+
+    const storage = new Map<string, string>();
+    vi.stubGlobal('AudioContext', FullAudioContext);
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storage.set(k, v);
+      },
+      removeItem: (k: string) => {
+        storage.delete(k);
+      },
+    });
+
+    try {
+      const engine = createAudio(generatedAudio);
+      expect(engine.getSettings()).toEqual({
+        masterVolume: 0.8,
+        bgmVolume: 0.6,
+        seVolume: 0.85,
+        bgmMuted: false,
+        unfocusedDucking: 0.25,
+      });
+
+      engine.unlock();
+      engine.setFocusState(false);
+      expect(gainRamps.some((r) => Math.abs(r.value - 0.25) < 1e-4)).toBe(true);
+      expect(freqRamps.some((r) => r.value === 900)).toBe(true);
+
+      engine.setFocusState(true);
+      expect(gainRamps.some((r) => Math.abs(r.value - 1.0) < 1e-4)).toBe(true);
+      expect(freqRamps.some((r) => r.value === 20000)).toBe(true);
+
+      engine.setMuted(true);
+      expect(engine.isMuted()).toBe(true);
+      engine.updateSettings({ masterVolume: 0.5, seVolume: 0.7 });
+      expect(storage.size).toBe(1);
+
+      const engineReloaded = createAudio(generatedAudio);
+      expect(engineReloaded.getSettings().masterVolume).toBeCloseTo(0.5, 4);
+      expect(engineReloaded.getSettings().seVolume).toBeCloseTo(0.7, 4);
+      expect(engineReloaded.isMuted()).toBe(true);
+
+      engine.dispose();
+      engineReloaded.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

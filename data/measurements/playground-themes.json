@@ -5,6 +5,13 @@
   "notes": "Phase 2 playground character presets (Makoto Blue & Kirijo Crimson derived from PC0005/PC0001 party colors), accessory socket mount transforms, and collapsible drawer metrics in 1920x1080 logical space.",
   "defaultCharacterId": "PC0051",
   "defaultThemeId": "makotoBlue",
+  "propBoundsRef": {
+    "headWidthMeters": 0.212,
+    "chestMaxZMeters": 0.191,
+    "minScaleRatio": 0.85,
+    "maxScaleRatio": 1.35,
+    "extraChestClearanceZ": 0.012
+  },
   "propMounts": {
     "headphones": {
       "anchorBone": "Jnt_C_Head_00",
@@ -14,9 +21,31 @@
     },
     "mp3Player": {
       "anchorBone": "Jnt_C_Spine_02",
-      "position": [0.04, -0.05, 0.165],
+      "position": [0.02, -0.02, 0.145],
       "rotationDeg": [0.0, 0.0, 90.0],
-      "scale": [1.2, 1.2, 1.2]
+      "scale": [0.85, 0.85, 0.85]
+    }
+  },
+  "campShader": {
+    "shadowDesaturation": 0.5,
+    "celStepEdge": 0.015,
+    "gradStrength": 0.16,
+    "gradBoost": 1.2,
+    "gradMix": 0.85,
+    "sphereBoost": 0.06,
+    "sphereExpMax": 3.0,
+    "paintBlend": 0.18,
+    "crossFadeSec": 0.16,
+    "maxRealtimeDeltaSec": 0.1,
+    "msPerSec": 1000,
+    "fCamp": {
+      "darkLumaMax": 0.42,
+      "brightLumaMin": 0.58,
+      "lowSatMax": 0.22,
+      "accentSatMin": 0.25,
+      "inkLumaLow": 0.14,
+      "inkLumaHigh": 0.50,
+      "inkMinVal": 0.08
     }
   },
   "themes": {

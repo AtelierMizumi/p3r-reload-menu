@@ -10,6 +10,7 @@ import {
   characterAssetPool,
   createCharaStage,
   getScreenCameraConfig,
+  sanitizeAndRetargetClip,
   type CharaStage,
 } from '../../render/chara3d';
 import {
@@ -539,7 +540,11 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
         side: THREE.DoubleSide,
       });
 
+      const pp2001ValidNodes = new Set<string>();
       clone.traverse((node) => {
+        if (node.name) {
+          pp2001ValidNodes.add(node.name);
+        }
         if (!(node instanceof THREE.Mesh)) return;
         node.frustumCulled = false;
         if (Array.isArray(node.material)) {
@@ -573,7 +578,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
           try {
             const ag = await loadGltf(url);
             if (ag.animations[0]) {
-              pp2001Clips.set(k, ag.animations[0]);
+              pp2001Clips.set(k, sanitizeAndRetargetClip(ag.animations[0], pp2001ValidNodes));
             }
           } catch {
             // Optional anim clip

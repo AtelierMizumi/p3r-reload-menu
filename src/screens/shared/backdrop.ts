@@ -397,10 +397,11 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
 
   const zeroClearColor = new THREE.Color(0, 0, 0);
   const savedClearColor = new THREE.Color();
+  const HOLO_RAW_TARGET = 'RT_UI_Camp_HoloRaw';
 
-  const screenBlitScene = create2DScene('backdrop-screen-blit');
-  const screenBlitQuad = createFullscreenQuadGeometry();
-  const screenBlitMat = new THREE.ShaderMaterial({
+  const themeBlitScene = create2DScene('backdrop-theme-blit');
+  const themeBlitQuad = createFullscreenQuadGeometry();
+  const themeBlitMat = new THREE.ShaderMaterial({
     uniforms: {
       uTex: { value: null },
       uThemeTint: { value: new THREE.Vector4(1, 1, 1, 0) },
@@ -424,6 +425,34 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       '    tex.rgb = mix(tex.rgb, clamp(tinted, 0.0, 1.0), uThemeTint.a);',
       '  }',
       '  gl_FragColor = tex;',
+      '}',
+    ].join('\n'),
+    blending: THREE.NoBlending,
+    transparent: false,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  themeBlitScene.add(createMesh2D(themeBlitQuad, themeBlitMat, 0, 0, 0));
+
+  const screenBlitScene = create2DScene('backdrop-screen-blit');
+  const screenBlitQuad = createFullscreenQuadGeometry();
+  const screenBlitMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTex: { value: null },
+    },
+    vertexShader: [
+      'varying vec2 vUv;',
+      'void main() {',
+      '  vUv = uv;',
+      '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+      '}',
+    ].join('\n'),
+    fragmentShader: [
+      'uniform sampler2D uTex;',
+      'varying vec2 vUv;',
+      'void main() {',
+      '  gl_FragColor = texture2D(uTex, vUv);',
       '}',
     ].join('\n'),
     blending: THREE.NoBlending,
@@ -606,13 +635,24 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       },
       {
         id: 'backdrop-hologram-blit',
-        target: BACKDROP_FINAL_TARGET,
+        target: HOLO_RAW_TARGET,
         clear: true,
         blendMode: 'opaque',
         render: (ctx) => {
           holoMat.uniforms.u_BlendFunc_DefBase.value = ctx.getTargetTexture('RT_UI_Camp_Temp1');
         },
         scene: holoScene,
+        camera,
+      },
+      {
+        id: 'backdrop-theme-blit',
+        target: BACKDROP_FINAL_TARGET,
+        clear: true,
+        blendMode: 'opaque',
+        render: (ctx) => {
+          themeBlitMat.uniforms.uTex.value = ctx.getTargetTexture(HOLO_RAW_TARGET);
+        },
+        scene: themeBlitScene,
         camera,
       },
       {
@@ -630,7 +670,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   }
 
   function setThemeOverride(theme: CharacterThemeToken | null): void {
-    const uTint = screenBlitMat.uniforms.uThemeTint.value as THREE.Vector4;
+    const uTint = themeBlitMat.uniforms.uThemeTint.value as THREE.Vector4;
     if (!theme) {
       waterAMat.color.copy(baseWaterAColor);
       waterAMat.opacity = baseWaterAOpacity;
@@ -680,6 +720,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     holoQuad.dispose();
     waterBlurHQuad.dispose();
     waterBlurVQuad.dispose();
+    themeBlitQuad.dispose();
     screenBlitQuad.dispose();
     monoMat.dispose();
     gradMat.dispose();
@@ -689,6 +730,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     holoMat.dispose();
     waterBlurHMat.dispose();
     waterBlurVMat.dispose();
+    themeBlitMat.dispose();
     screenBlitMat.dispose();
     for (const tex of ownedTextures) {
       tex.dispose();

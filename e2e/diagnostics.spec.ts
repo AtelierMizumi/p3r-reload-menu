@@ -298,6 +298,7 @@ test.describe('P3R 60FPS Zero-Churn, Asset Pool, Canvas Isolation & Audio Diagno
     }
     const duplicateAssetRequests = [...counts.entries()].filter(([, c]) => c > 1);
     expect(duplicateAssetRequests).toEqual([]);
+    expect(propertyBindingWarnings).toEqual([]);
 
     // Verify Web Audio started >= 1 source after user gesture
     await expect
