@@ -284,6 +284,10 @@ export interface SystemLayoutMeasurement {
       readonly textYOffset: number;
       readonly fontSize: number;
       readonly valueX: number;
+      readonly bgmValueX?: number;
+      readonly bgmValueYOffset?: number;
+      readonly bgmValueFontSize?: number;
+      readonly bgmValueMaxWidth?: number;
       readonly sliderX: number;
       readonly sliderWidth: number;
       readonly sliderHeight: number;

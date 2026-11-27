@@ -203,7 +203,7 @@ export function createApp(config: AppConfig): P3RApp {
   const screens = new Map<ScreenId, ScreenModule>();
 
   if (mode === 'realtime') {
-    audio.startBgm(runtimeMeas.campBgmTrackId);
+    audio.startBgm(audio.getSettings().bgmTrackId || runtimeMeas.campBgmTrackId);
   }
 
   const renderer = createWebGL2Renderer(canvas, mode);

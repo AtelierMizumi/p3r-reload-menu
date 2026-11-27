@@ -28,7 +28,10 @@ export interface PlaygroundController {
  */
 export function mountPlaygroundDrawer(
   onChanged?: () => void,
-  audio?: Pick<AudioEngine, 'isMuted' | 'setMuted' | 'unlock' | 'subscribeSettings'>,
+  audio?: Pick<
+    AudioEngine,
+    'isMuted' | 'setMuted' | 'unlock' | 'subscribeSettings' | 'getSettings' | 'getBgmTracks' | 'setBgmTrack'
+  >,
 ): () => void {
   const m = getPlaygroundMeasurements().drawer;
   let collapsed = false;
@@ -155,8 +158,39 @@ export function mountPlaygroundDrawer(
     audio.setMuted(!audio.isMuted());
     syncUi();
   });
+  let bgmSelect: HTMLSelectElement | null = null;
   if (audio) {
     body.append(makeSectionLabel('Audio'), muteBtn);
+    const tracks = audio.getBgmTracks?.() ?? [];
+    if (tracks.length > 0) {
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', 'Background Music Track');
+      select.style.width = '100%';
+      select.style.padding = '5px 8px';
+      select.style.borderRadius = `${m.radiusPx / 2}px`;
+      select.style.border = `1px solid ${m.borderCss}`;
+      select.style.background = m.bgCss;
+      select.style.color = m.textCss;
+      select.style.fontSize = 'inherit';
+      select.style.cursor = 'pointer';
+      for (const tr of tracks) {
+        const opt = document.createElement('option');
+        opt.value = tr.id;
+        opt.textContent = tr.title;
+        select.appendChild(opt);
+      }
+      select.addEventListener('click', (e) => {
+        e.stopPropagation();
+      });
+      select.addEventListener('change', (e) => {
+        e.stopPropagation();
+        audio.unlock();
+        audio.setBgmTrack(select.value);
+        syncUi();
+      });
+      bgmSelect = select;
+      body.append(makeSectionLabel('BGM Track (P3R OST)'), select);
+    }
   }
 
   function syncUi(): void {
@@ -186,6 +220,12 @@ export function mountPlaygroundDrawer(
       muteBtn.textContent = muted ? 'Camp Audio BGM: MUTED' : 'Camp Audio BGM: ON';
       muteBtn.style.background = muted ? 'transparent' : m.activeBgCss;
       muteBtn.style.color = muted ? m.mutedCss : m.activeTextCss;
+      if (bgmSelect) {
+        const curTrack = audio.getSettings().bgmTrackId;
+        if (bgmSelect.value !== curTrack) {
+          bgmSelect.value = curTrack;
+        }
+      }
     }
   }
 

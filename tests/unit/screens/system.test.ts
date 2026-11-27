@@ -471,6 +471,7 @@ describe('system screen FSM and all 9 sub-states', () => {
       seVolume: 0.85,
       bgmMuted: false,
       unfocusedDucking: 0.25,
+      bgmTrackId: 'bgm_045',
     };
     const testAudio: AudioEngine = {
       play: () => undefined,
@@ -481,6 +482,15 @@ describe('system screen FSM and all 9 sub-states', () => {
       updateSettings: (patch) => {
         audioState = { ...audioState, ...patch };
         return { ...audioState };
+      },
+      getBgmTracks: () => [
+        { id: 'bgm_017', title: "It's Going Down Now" },
+        { id: 'bgm_037', title: 'Color Your Night' },
+        { id: 'bgm_045', title: 'Changing Seasons -Reload-' },
+        { id: 'bgm_060', title: "When The Moon's Reaching Out Stars -Reload-" },
+      ],
+      setBgmTrack: (trackId) => {
+        audioState = { ...audioState, bgmTrackId: trackId };
       },
       setMuted: (muted) => {
         audioState = { ...audioState, bgmMuted: muted };
@@ -535,5 +545,16 @@ describe('system screen FSM and all 9 sub-states', () => {
     expect(screen.getDebugState().configDetailSelectedValue).toBe('25%');
     expect(screen.onAction?.('right', 7921)).toBe(true);
     expect(audioState.unfocusedDucking).toBeCloseTo(0.3, 5);
+
+    // Row 5: Background Music (default Changing Seasons -Reload- -> When The Moon's Reaching Out Stars -Reload-)
+    screen.onAction?.('down', 7922);
+    expect(screen.getDebugState().configDetailSelectedValue).toBe('Changing Seasons -Reload-');
+    expect(screen.onAction?.('right', 7923)).toBe(true);
+    expect(audioState.bgmTrackId).toBe('bgm_060');
+    expect(screen.getDebugState().configDetailSelectedValue).toBe("When The Moon's Reaching Out Stars -Reload-");
+    expect(screen.onAction?.('left', 7924)).toBe(true);
+    expect(screen.onAction?.('left', 7925)).toBe(true);
+    expect(audioState.bgmTrackId).toBe('bgm_037');
+    expect(screen.getDebugState().configDetailSelectedValue).toBe('Color Your Night');
   });
 });

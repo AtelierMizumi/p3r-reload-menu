@@ -11,12 +11,18 @@ export interface ScheduledAudioEvent {
   readonly url: string | null;
 }
 
+export interface BgmTrackOption {
+  readonly id: string;
+  readonly title: string;
+}
+
 export interface AudioSettings {
   readonly masterVolume: number;
   readonly bgmVolume: number;
   readonly seVolume: number;
   readonly bgmMuted: boolean;
   readonly unfocusedDucking: number;
+  readonly bgmTrackId: string;
 }
 
 export interface AudioEngine {
@@ -26,6 +32,8 @@ export interface AudioEngine {
   scheduledEvents(): readonly ScheduledAudioEvent[];
   getSettings(): AudioSettings;
   updateSettings(patch: Partial<AudioSettings>): AudioSettings;
+  getBgmTracks(): readonly BgmTrackOption[];
+  setBgmTrack(trackId: string): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
   setFocusState(focused: boolean): void;
@@ -38,6 +46,8 @@ interface AudioRuntimeConfig {
   readonly defaultMasterVolume: number;
   readonly defaultBgmVolume: number;
   readonly defaultSeVolume: number;
+  readonly defaultBgmTrackId?: string;
+  readonly bgmTracks?: readonly BgmTrackOption[];
   readonly defaultUnfocusedDucking: number;
   readonly focusLowpassHz: number;
   readonly unfocusedLowpassHz: number;
@@ -111,13 +121,22 @@ function getSafeLocalStorage(): Storage | null {
   }
 }
 
+function resolveValidBgmTrackId(cfg: AudioRuntimeConfig, candidate: unknown, fallback: string): string {
+  if (typeof candidate !== 'string' || !candidate) return fallback;
+  const tracks = cfg.bgmTracks;
+  if (!tracks || tracks.length === 0) return candidate;
+  return tracks.some((t) => t.id === candidate) ? candidate : fallback;
+}
+
 function readStoredSettings(cfg: AudioRuntimeConfig): AudioSettings {
+  const defaultTrackId = cfg.defaultBgmTrackId ?? 'bgm_045';
   const defaults: AudioSettings = {
     masterVolume: cfg.defaultMasterVolume,
     bgmVolume: cfg.defaultBgmVolume,
     seVolume: cfg.defaultSeVolume,
     bgmMuted: false,
     unfocusedDucking: cfg.defaultUnfocusedDucking,
+    bgmTrackId: defaultTrackId,
   };
   try {
     const store = getSafeLocalStorage();
@@ -131,6 +150,7 @@ function readStoredSettings(cfg: AudioRuntimeConfig): AudioSettings {
       seVolume: clampUnit(parsed.seVolume, defaults.seVolume),
       bgmMuted: typeof parsed.bgmMuted === 'boolean' ? parsed.bgmMuted : defaults.bgmMuted,
       unfocusedDucking: clampUnit(parsed.unfocusedDucking, defaults.unfocusedDucking),
+      bgmTrackId: resolveValidBgmTrackId(cfg, parsed.bgmTrackId, defaults.bgmTrackId),
     };
   } catch {
     return defaults;
@@ -423,20 +443,34 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
   }
 
   function updateSettings(patch: Partial<AudioSettings>): AudioSettings {
+    const nextTrackId = resolveValidBgmTrackId(cfg, patch.bgmTrackId, settings.bgmTrackId);
+    const trackChanged = nextTrackId !== settings.bgmTrackId;
     settings = {
       masterVolume: clampUnit(patch.masterVolume, settings.masterVolume),
       bgmVolume: clampUnit(patch.bgmVolume, settings.bgmVolume),
       seVolume: clampUnit(patch.seVolume, settings.seVolume),
       bgmMuted: typeof patch.bgmMuted === 'boolean' ? patch.bgmMuted : settings.bgmMuted,
       unfocusedDucking: clampUnit(patch.unfocusedDucking, settings.unfocusedDucking),
+      bgmTrackId: nextTrackId,
     };
     writeStoredSettings(cfg, settings);
     syncStaticGains();
     if (!windowFocused) {
       applyFocusDuckingRamp(false);
     }
+    if (trackChanged) {
+      startBgm(nextTrackId);
+    }
     notifySettings();
     return getSettings();
+  }
+
+  function getBgmTracks(): readonly BgmTrackOption[] {
+    return [...(cfg.bgmTracks ?? [])];
+  }
+
+  function setBgmTrack(trackId: string): void {
+    updateSettings({ bgmTrackId: trackId });
   }
 
   function setMuted(muted: boolean): void {
@@ -520,6 +554,8 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
     scheduledEvents,
     getSettings,
     updateSettings,
+    getBgmTracks,
+    setBgmTrack,
     setMuted,
     isMuted,
     setFocusState,

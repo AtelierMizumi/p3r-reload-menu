@@ -5,7 +5,13 @@ export type SoundSettingField =
   | 'bgmVolume'
   | 'seVolume'
   | 'bgmMuted'
-  | 'unfocusedDucking';
+  | 'unfocusedDucking'
+  | 'bgmTrackId';
+
+export interface SoundTrackOption {
+  readonly id: string;
+  readonly title: string;
+}
 
 export type SystemTopKey =
   | 'TUTORIAL'
@@ -473,6 +479,27 @@ function resolveOptionsForConfigId(cfgId: string): {
   };
 }
 
+export function getBgmTrackOptions(): readonly SoundTrackOption[] {
+  const rootMeas = measurements['root-layout'] as {
+    readonly runtime?: {
+      readonly audio?: {
+        readonly bgmTracks?: readonly SoundTrackOption[];
+      };
+    };
+  };
+  return rootMeas.runtime?.audio?.bgmTracks ?? [];
+}
+
+export function getDefaultBgmTrackId(): string {
+  const rootMeas = measurements['root-layout'] as {
+    readonly runtime?: {
+      readonly campBgmTrackId?: string;
+      readonly audio?: { readonly defaultBgmTrackId?: string };
+    };
+  };
+  return rootMeas.runtime?.audio?.defaultBgmTrackId ?? rootMeas.runtime?.campBgmTrackId ?? 'bgm_045';
+}
+
 function buildPercentageOptions(): readonly string[] {
   const { soundStepUnit, hundred } = getLayoutData().constants;
   const steps = Math.round(1 / soundStepUnit);
@@ -531,6 +558,17 @@ export function buildConfigDetailEntries(categoryId: string): ConfigDetailEntry[
         options: pctOptions,
         defaultOptionIndex: Math.round(c.defaultUnfocusedDucking / c.soundStepUnit),
         audioField: 'unfocusedDucking',
+      },
+      {
+        id: 'AUDIO_BGM_TRACK',
+        label: 'Background Music',
+        description: 'Select a track from the Persona 3 Reload soundtrack.',
+        options: getBgmTrackOptions().map((t) => t.title),
+        defaultOptionIndex: Math.max(
+          0,
+          getBgmTrackOptions().findIndex((t) => t.id === getDefaultBgmTrackId()),
+        ),
+        audioField: 'bgmTrackId',
       },
     ];
     const extraIds = ['CFG_03', 'CFG_04', 'CFG_32', 'CFG_33', 'CFG_08'];

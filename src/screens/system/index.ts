@@ -45,9 +45,11 @@ import {
   computeSystemTopItemRects,
   formatPlayTime,
   getActionConfirmCopy,
+  getBgmTrackOptions,
   getCampParamSystem,
   getCampSystemLayoutRows,
   getCampSystemTriangles,
+  getDefaultBgmTrackId,
   getReturnToTitleText,
   resolveLocationName,
   type ConfigCategory,
@@ -341,6 +343,7 @@ export function createSystemScreen(): SystemScreenModule {
       seVolume: c.defaultSeVolume,
       bgmMuted: false,
       unfocusedDucking: c.defaultUnfocusedDucking,
+      bgmTrackId: getDefaultBgmTrackId(),
     };
   }
 
@@ -356,6 +359,11 @@ export function createSystemScreen(): SystemScreenModule {
   function formatSoundRowValue(field: SoundSettingField, audio: AudioSettings): string {
     if (field === 'bgmMuted') {
       return audio.bgmMuted ? 'ON' : 'OFF';
+    }
+    if (field === 'bgmTrackId') {
+      const tracks = getBgmTrackOptions();
+      const hit = tracks.find((t) => t.id === audio.bgmTrackId);
+      return hit?.title ?? audio.bgmTrackId;
     }
     const pct = Math.round(audio[field] * getSystemLayout().constants.hundred);
     return `${pct}%`;
@@ -373,6 +381,20 @@ export function createSystemScreen(): SystemScreenModule {
       }
       return;
     }
+    if (field === 'bgmTrackId') {
+      const tracks = getBgmTrackOptions();
+      if (tracks.length === 0) return;
+      const curIdx = Math.max(0, tracks.findIndex((t) => t.id === cur.bgmTrackId));
+      const nextTrack = tracks[(curIdx + direction + tracks.length) % tracks.length] ?? tracks[0];
+      if (appRef?.audio) {
+        appRef.audio.unlock();
+        appRef.audio.setBgmTrack(nextTrack.id);
+        localAudioSettings = appRef.audio.getSettings();
+      } else {
+        localAudioSettings = { ...cur, bgmTrackId: nextTrack.id };
+      }
+      return;
+    }
     const step = getSystemLayout().constants.soundStepUnit;
     const rawNext = Math.min(1, Math.max(0, Math.round((cur[field] + direction * step) / step) * step));
     const patch: Partial<AudioSettings> = { [field]: rawNext };
@@ -385,14 +407,8 @@ export function createSystemScreen(): SystemScreenModule {
 
   function setSoundSettingRatio(field: SoundSettingField, ratio: number): void {
     const cur = readAudioSettings();
-    if (field === 'bgmMuted') {
-      const nextMuted = !cur.bgmMuted;
-      if (appRef?.audio) {
-        appRef.audio.setMuted(nextMuted);
-        localAudioSettings = appRef.audio.updateSettings({ bgmMuted: nextMuted });
-      } else {
-        localAudioSettings = { ...cur, bgmMuted: nextMuted };
-      }
+    if (field === 'bgmMuted' || field === 'bgmTrackId') {
+      stepSoundSetting(field, 1);
       return;
     }
     const step = getSystemLayout().constants.soundStepUnit;
@@ -1527,7 +1543,7 @@ export function createSystemScreen(): SystemScreenModule {
           color: selected ? c.black : c.unselectedCyan,
           maxWidth: cfg.list.maxWidth,
         });
-        if (row.audioField && row.audioField !== 'bgmMuted') {
+        if (row.audioField && row.audioField !== 'bgmMuted' && row.audioField !== 'bgmTrackId') {
           const ratio = Math.min(1, Math.max(0, curAudio[row.audioField]));
           const trackGeom = createTopDownRectGeometry(
             cfg.list.sliderWidth,
@@ -1580,12 +1596,14 @@ export function createSystemScreen(): SystemScreenModule {
             color: selected ? c.black : c.brightIceCyan,
           });
         } else {
+          const isTrackRow = row.audioField === 'bgmTrackId';
           textCache.draw(subTextScene, {
             fontId: FONT_CAMP_ID,
             textId: selected ? `< ${valText} >` : valText,
-            x: cfg.list.valueX,
-            y: rowY + cfg.list.textYOffset,
-            fontSize: cfg.list.fontSize,
+            x: isTrackRow ? (cfg.list.bgmValueX ?? cfg.list.valueX) : cfg.list.valueX,
+            y: rowY + (isTrackRow ? (cfg.list.bgmValueYOffset ?? cfg.list.textYOffset) : cfg.list.textYOffset),
+            fontSize: isTrackRow ? (cfg.list.bgmValueFontSize ?? cfg.list.fontSize) : cfg.list.fontSize,
+            maxWidth: isTrackRow ? cfg.list.bgmValueMaxWidth : undefined,
             color: selected ? c.black : c.brightIceCyan,
           });
         }
@@ -2517,7 +2535,7 @@ export function createSystemScreen(): SystemScreenModule {
             return true;
           },
         });
-        if (row?.audioField && row.audioField !== 'bgmMuted') {
+        if (row?.audioField && row.audioField !== 'bgmMuted' && row.audioField !== 'bgmTrackId') {
           const field = row.audioField;
           hitRegions.addRect(`sys-cfg-slider-${r}`, cl.sliderX, ry, cl.sliderWidth, cl.pillHeight, {
             onHover: () => {
@@ -3067,7 +3085,7 @@ export function createSystemScreen(): SystemScreenModule {
         .map(([k, v]) => `${k}:${v}`)
         .join(',');
       const curAudio = readAudioSettings();
-      const audioSnapshot = `${curAudio.masterVolume}|${curAudio.bgmVolume}|${curAudio.seVolume}|${curAudio.bgmMuted ? 1 : 0}|${curAudio.unfocusedDucking}`;
+      const audioSnapshot = `${curAudio.masterVolume}|${curAudio.bgmVolume}|${curAudio.seVolume}|${curAudio.bgmMuted ? 1 : 0}|${curAudio.unfocusedDucking}|${curAudio.bgmTrackId}`;
       const uiKey = `${currentSubState}|${topIndex}|${topNum9Vis}|${tutorialTabIndex}|${tutorialCursor}|${tutorialScroll}|${tutorialDetailOpen ? 1 : 0}|${configCategoryIndex}|${configDetailCursor}|${configDetailScroll}|${dictionaryCursor}|${dictionaryScroll}|${dictionaryDetailOpen ? 1 : 0}|${rewindCursor}|${rewindConfirmOpen ? 1 : 0}|${saveLoadCursor}|${saveLoadScroll}|${saveLoadConfirmOpen ? 1 : 0}|${confirmChoice ? 1 : 0}|${saveMutationCount}|${optSnapshot}|${audioSnapshot}|${getKeyHelpGlyphPlatform()}`;
       if (isSettled && uiKey === lastSteadyUiKey) {
         if (

@@ -146,7 +146,7 @@ describe('audio engine', () => {
     }
   });
 
-  it('supports Master/BGM/SE gain graph, localStorage persistence, quick mute, and osu!lazer smooth focus ducking', () => {
+  it('supports Master/BGM/SE gain graph, localStorage persistence, quick mute, multi-track switching, and osu!lazer smooth focus ducking', async () => {
     const gainRamps: Array<{ label: string; value: number; endTime: number }> = [];
     const freqRamps: Array<{ value: number; endTime: number }> = [];
     let gainCounter = 0;
@@ -236,7 +236,23 @@ describe('audio engine', () => {
         seVolume: 0.85,
         bgmMuted: false,
         unfocusedDucking: 0.25,
+        bgmTrackId: 'bgm_045',
       });
+
+      const playlist = engine.getBgmTracks();
+      expect(playlist.length).toBeGreaterThanOrEqual(10);
+      expect(playlist[0]).toEqual({ id: 'bgm_017', title: "It's Going Down Now" });
+      expect(playlist[1]).toEqual({ id: 'bgm_037', title: 'Color Your Night' });
+      const bgmMap = (generatedAudio.decodedTracks as { bgm: Record<string, { ogg?: string }> }).bgm;
+      for (const tr of playlist) {
+        expect(bgmMap[tr.id]?.ogg).toContain('/@p3r/audio/bgm/');
+      }
+
+      const fetchSpy = vi.fn(async () => ({
+        ok: true,
+        arrayBuffer: async () => new ArrayBuffer(16),
+      }));
+      vi.stubGlobal('fetch', fetchSpy);
 
       engine.unlock();
       engine.setFocusState(false);
@@ -249,12 +265,18 @@ describe('audio engine', () => {
 
       engine.setMuted(true);
       expect(engine.isMuted()).toBe(true);
+      engine.setBgmTrack('bgm_017');
+      expect(engine.getSettings().bgmTrackId).toBe('bgm_017');
+      await vi.waitFor(() => {
+        expect(fetchSpy).toHaveBeenCalledWith(bgmMap.bgm_017.ogg);
+      });
       engine.updateSettings({ masterVolume: 0.5, seVolume: 0.7 });
       expect(storage.size).toBe(1);
 
       const engineReloaded = createAudio(generatedAudio);
       expect(engineReloaded.getSettings().masterVolume).toBeCloseTo(0.5, 4);
       expect(engineReloaded.getSettings().seVolume).toBeCloseTo(0.7, 4);
+      expect(engineReloaded.getSettings().bgmTrackId).toBe('bgm_017');
       expect(engineReloaded.isMuted()).toBe(true);
 
       engine.dispose();
