@@ -59,10 +59,12 @@ function collectRuntimeAssetKeys() {
       rawKeys.add(key);
     }
   }
-  const storyHtmlPath = join(REPO_ROOT, 'public', 'story', 'index.html');
-  if (existsSync(storyHtmlPath)) {
-    const storySrc = readFileSync(storyHtmlPath, 'utf8');
-    for (const m of storySrc.matchAll(/["']\/@p3r\/([^"']+)["']/g)) {
+  for (const relPath of ['index.html', join('public', 'story', 'index.html'), join('public', 'site.webmanifest')]) {
+    const filePath = join(REPO_ROOT, relPath);
+    if (!existsSync(filePath)) continue;
+    const content = readFileSync(filePath, 'utf8');
+    for (const m of content.matchAll(/["'](?:https:\/\/p3r-menu\.minhthuan\.dev)?\/@p3r\/([^"']+)["']/g)) {
+      if (m[1].includes('*')) continue;
       rawKeys.add(m[1]);
     }
   }

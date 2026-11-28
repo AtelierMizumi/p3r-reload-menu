@@ -1,0 +1,24 @@
+{
+  "name": "Persona 3 Reload — Interactive 3D Camp Menu",
+  "short_name": "P3R Menu",
+  "description": "Interactive 60 FPS WebGL2 reconstruction of Persona 3 Reload's 3D Camp Menu with authentic Makoto & Mitsuru shaders, animated UI transitions, and P3R OST audio.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#0077ff",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/@p3r/reports/story/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
