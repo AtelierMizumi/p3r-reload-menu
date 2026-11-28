@@ -255,7 +255,7 @@ export function createApp(config: AppConfig): P3RApp {
   // Glyph switching & pointer routing are realtime-only so deterministic replay/verify frames stay unaffected.
   const unsubDevice =
     mode === 'realtime'
-      ? input.onDeviceChange((device) => setKeyHelpGlyphPlatform(glyphPlatformForDevice(device)))
+      ? input.onDeviceChange((device, brand) => setKeyHelpGlyphPlatform(glyphPlatformForDevice(device, brand)))
       : null;
   const unsubPointer =
     mode === 'realtime'

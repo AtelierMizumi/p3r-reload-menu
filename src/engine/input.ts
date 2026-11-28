@@ -7,6 +7,31 @@ export type InputBindings = typeof generatedInput.bindings;
 export type InputRepeatConfig = typeof generatedInput.repeat;
 
 export type InputDevice = 'kbm' | 'gamepad';
+export type GamepadBrand = 'xsx' | 'ps4' | 'ps5';
+
+export function detectGamepadBrand(id: string | undefined | null): GamepadBrand {
+  const s = (id ?? '').toLowerCase();
+  if (!s) return 'xsx';
+  // Sony DualSense / DualSense Edge (Vendor 054c, Products 0ce6 / 0df2)
+  if (
+    s.includes('dualsense') ||
+    s.includes('ps5') ||
+    (s.includes('054c') && (s.includes('0ce6') || s.includes('0df2')))
+  ) {
+    return 'ps5';
+  }
+  // Sony DualShock 4 (Vendor 054c, Products 05c4 / 09cc / 0ba0) or generic Sony Wireless Controller
+  if (
+    s.includes('dualshock') ||
+    s.includes('ps4') ||
+    s.includes('playstation') ||
+    s.includes('054c') ||
+    s.includes('sony')
+  ) {
+    return 'ps4';
+  }
+  return 'xsx';
+}
 
 export interface PointerInput {
   type: 'move' | 'down';
@@ -17,9 +42,10 @@ export interface PointerInput {
 
 export interface InputSource {
   on(cb: (a: Action) => void): () => void;
-  onDeviceChange(cb: (d: InputDevice) => void): () => void;
+  onDeviceChange(cb: (d: InputDevice, brand: GamepadBrand) => void): () => void;
   onPointer(cb: (p: PointerInput) => void): () => void;
   getActiveDevice(): InputDevice;
+  getActiveGamepadBrand(): GamepadBrand;
   inject(a: Action): void;
   lock(frames: number): void;
   reset(): void;
@@ -157,6 +183,25 @@ interface HeldState {
   nextRepeatFrame: number;
 }
 
+function getDefaultStickDeadzone(): number {
+  const meas = measurements['root-layout'] as
+    | { readonly runtime?: { readonly stickDeadzone?: number } }
+    | undefined;
+  return meas?.runtime?.stickDeadzone ?? 1 / 2;
+}
+
+const LEFT_STICK_DIRECTIONS: ReadonlyArray<{
+  readonly key: string;
+  readonly axis: 0 | 1;
+  readonly sign: 1 | -1;
+  readonly action: Action;
+}> = [
+  { key: 'stick_up', axis: 1, sign: -1, action: 'up' },
+  { key: 'stick_down', axis: 1, sign: 1, action: 'down' },
+  { key: 'stick_left', axis: 0, sign: -1, action: 'left' },
+  { key: 'stick_right', axis: 0, sign: 1, action: 'right' },
+];
+
 // Non-passive so preventDefault() on wheel is honoured (Chrome treats window wheel listeners as passive by default).
 const WHEEL_LISTENER_OPTIONS: AddEventListenerOptions = { passive: false };
 
@@ -182,20 +227,24 @@ export function createInput(
   const listeners = new Set<(a: Action) => void>();
   const heldKeyboard = new Map<string, HeldState>();
   const heldGamepad = new Map<string, { padIndex: number; btnIndex: number; state: HeldState }>();
+  const heldStick = new Map<string, { padIndex: number; action: Action; state: HeldState }>();
   const prevGamepadPressed = new Map<string, boolean>();
+  const prevStickPressed = new Map<string, boolean>();
 
   let lockedUntilFrame = 0;
   // Starts as gamepad to match the XSX glyph default; the first keyboard/pointer event switches it.
   let activeDevice: InputDevice = 'gamepad';
+  let activeGamepadBrand: GamepadBrand = 'xsx';
   let pointerAnchorClient: { x: number; y: number } | null = null;
-  const deviceListeners = new Set<(d: InputDevice) => void>();
+  const deviceListeners = new Set<(d: InputDevice, brand: GamepadBrand) => void>();
   const pointerListeners = new Set<(p: PointerInput) => void>();
   const toLogical = options.toLogical ?? ((cx: number, cy: number) => ({ x: cx, y: cy }));
 
-  function setDevice(next: InputDevice): void {
-    if (next === activeDevice) return;
+  function setDevice(next: InputDevice, nextBrand: GamepadBrand = activeGamepadBrand): void {
+    if (next === activeDevice && nextBrand === activeGamepadBrand) return;
     activeDevice = next;
-    for (const cb of [...deviceListeners]) cb(next);
+    activeGamepadBrand = nextBrand;
+    for (const cb of [...deviceListeners]) cb(next, nextBrand);
   }
 
   function emitPointer(p: PointerInput): void {
@@ -354,10 +403,20 @@ export function createInput(
         heldGamepad.delete(k);
       }
     }
+    for (const [k, entry] of [...heldStick.entries()]) {
+      if (entry.padIndex === padIndex) {
+        heldStick.delete(k);
+      }
+    }
     const prefix = `${padIndex}:`;
     for (const key of [...prevGamepadPressed.keys()]) {
       if (key.startsWith(prefix)) {
         prevGamepadPressed.delete(key);
+      }
+    }
+    for (const key of [...prevStickPressed.keys()]) {
+      if (key.startsWith(prefix)) {
+        prevStickPressed.delete(key);
       }
     }
   }
@@ -469,6 +528,7 @@ export function createInput(
     for (let padIdx = 0; padIdx < pads.length; padIdx += 1) {
       const pad = pads[padIdx];
       if (!pad || !pad.connected) continue;
+      const brand = detectGamepadBrand(pad.id);
 
       for (let btnIdx = 0; btnIdx < STANDARD_GAMEPAD_BUTTON_KEYS.length; btnIdx += 1) {
         const ueKey = STANDARD_GAMEPAD_BUTTON_KEYS[btnIdx];
@@ -481,7 +541,7 @@ export function createInput(
         prevGamepadPressed.set(stateKey, pressed);
 
         if (pressed && !wasPressed) {
-          setDevice('gamepad');
+          setDevice('gamepad', brand);
           if (!isLocked()) {
             for (const action of mappedActions) {
               const heldKey = `${stateKey}:${action}`;
@@ -497,6 +557,30 @@ export function createInput(
           for (const action of mappedActions) {
             heldGamepad.delete(`${stateKey}:${action}`);
           }
+        }
+      }
+
+      const stickDeadzone = getDefaultStickDeadzone();
+      const axes = pad.axes ?? [];
+      for (const dir of LEFT_STICK_DIRECTIONS) {
+        const val = axes[dir.axis] ?? 0;
+        const pressed = dir.sign > 0 ? val >= stickDeadzone : val <= -stickDeadzone;
+        const stateKey = `${pad.index}:${dir.key}`;
+        const wasPressed = prevStickPressed.get(stateKey) ?? false;
+        prevStickPressed.set(stateKey, pressed);
+
+        if (pressed && !wasPressed) {
+          setDevice('gamepad', brand);
+          if (!isLocked()) {
+            heldStick.set(stateKey, {
+              padIndex: pad.index,
+              action: dir.action,
+              state: { nextRepeatFrame: frame + initialDelay },
+            });
+            emit(dir.action);
+          }
+        } else if (!pressed && wasPressed) {
+          heldStick.delete(stateKey);
         }
       }
     }
@@ -525,6 +609,13 @@ export function createInput(
         }
       }
     }
+
+    for (const entry of heldStick.values()) {
+      if (frame >= entry.state.nextRepeatFrame) {
+        entry.state.nextRepeatFrame = frame + repeatInterval;
+        tryEmit(entry.action);
+      }
+    }
   });
 
   function lock(frames: number): void {
@@ -541,7 +632,9 @@ export function createInput(
     pointerAnchorClient = null;
     heldKeyboard.clear();
     heldGamepad.clear();
+    heldStick.clear();
     prevGamepadPressed.clear();
+    prevStickPressed.clear();
   }
 
   function on(cb: (a: Action) => void): () => void {
@@ -551,7 +644,7 @@ export function createInput(
     };
   }
 
-  function onDeviceChange(cb: (d: InputDevice) => void): () => void {
+  function onDeviceChange(cb: (d: InputDevice, brand: GamepadBrand) => void): () => void {
     deviceListeners.add(cb);
     return () => {
       deviceListeners.delete(cb);
@@ -567,6 +660,10 @@ export function createInput(
 
   function getActiveDevice(): InputDevice {
     return activeDevice;
+  }
+
+  function getActiveGamepadBrand(): GamepadBrand {
+    return activeGamepadBrand;
   }
 
   function dispose(): void {
@@ -592,6 +689,7 @@ export function createInput(
     onDeviceChange,
     onPointer,
     getActiveDevice,
+    getActiveGamepadBrand,
     inject,
     lock,
     reset,

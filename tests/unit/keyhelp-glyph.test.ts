@@ -41,12 +41,23 @@ describe('KeyHelp glyph platform & PC keycaps (BUG-INPUT-03 / BUG-UX-08)', () =>
     setKeyHelpGlyphPlatform('XSX');
     const xsxConfirm = getPlatformButtonSprite('B');
     expect(xsxConfirm?.texture).toContain('/_XSX/');
+
+    expect(glyphPlatformForDevice('gamepad', 'ps4')).toBe('PS4');
+    expect(glyphPlatformForDevice('gamepad', 'ps5')).toBe('PS5');
+    setKeyHelpGlyphPlatform('PS4');
+    expect(getPlatformButtonSprite('B')?.texture).toContain('/_PS4/');
+    expect(getPlatformButtonSprite('LB_LARGE')?.texture).toContain('/_PS4/');
+    setKeyHelpGlyphPlatform('PS5');
+    expect(getPlatformButtonSprite('B')?.texture).toContain('/_PS5/');
+    expect(getPlatformButtonSprite('A')?.texture).toContain('/_PS5/');
   });
 
-  it('preloads both glyph sheets and registers clickable hit regions for KeyHelp entries', () => {
+  it('preloads all platform glyph sheets (Win64, XSX, PS4, PS5) and registers clickable hit regions for KeyHelp entries', () => {
     const urls = getKeyHelpTextureUrls();
     expect(urls.some((u) => u.includes('/_Win64/'))).toBe(true);
     expect(urls.some((u) => u.includes('/_XSX/'))).toBe(true);
+    expect(urls.some((u) => u.includes('/_PS4/'))).toBe(true);
+    expect(urls.some((u) => u.includes('/_PS5/'))).toBe(true);
 
     clearKeyHelpHitRegions();
     const batch = createSpriteBatch();

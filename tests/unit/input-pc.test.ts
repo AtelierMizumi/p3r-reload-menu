@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { input as generatedInput, meta } from '../../src/generated';
 import { createClock } from '../../src/engine/clock';
-import { createInput } from '../../src/engine/input';
+import { createInput, detectGamepadBrand } from '../../src/engine/input';
 
 class SyntheticEventTarget {
   private listeners = new Map<string, Set<(ev: unknown) => void>>();
@@ -132,6 +132,107 @@ describe('active input device tracking (BUG-INPUT-03)', () => {
     pressed = true;
     clock.step(1);
     expect(source.getActiveDevice()).toBe('gamepad');
+    source.dispose();
+    clock.dispose();
+  });
+
+  it('detects Xbox, PS4, and PS5 gamepad brands from navigator.getGamepads ids and updates on switch', () => {
+    expect(detectGamepadBrand('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)')).toBe('xsx');
+    expect(detectGamepadBrand('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)')).toBe('ps4');
+    expect(detectGamepadBrand('Sony DualShock 4 Controller')).toBe('ps4');
+    expect(detectGamepadBrand('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)')).toBe('ps5');
+    expect(detectGamepadBrand('Sony Interactive Entertainment DualSense Edge')).toBe('ps5');
+
+    const target = new SyntheticEventTarget();
+    const clock = createClock('deterministic', meta.fps);
+    let currentPad: { connected: boolean; index: number; id: string; buttons: Array<{ pressed: boolean }>; axes: number[] } | null = {
+      connected: true,
+      index: 0,
+      id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)',
+      buttons: Array.from({ length: 16 }, () => ({ pressed: false })),
+      axes: [0, 0, 0, 0],
+    };
+
+    const source = createInput(generatedInput.bindings, generatedInput.repeat, clock, {
+      target: target as unknown as Window,
+      getGamepads: () => [currentPad] as unknown as ArrayLike<Gamepad | null>,
+    });
+    const deviceEvents: Array<{ device: string; brand: string }> = [];
+    source.onDeviceChange((d, brand) => deviceEvents.push({ device: d, brand }));
+
+    target.dispatch('keydown', { key: 'Enter', code: 'Enter', preventDefault: () => undefined });
+    expect(source.getActiveDevice()).toBe('kbm');
+
+    // Press Circle / FaceButton_Right (index 1) on PS5 DualSense
+    currentPad.buttons[1] = { pressed: true };
+    clock.step(1);
+    expect(source.getActiveDevice()).toBe('gamepad');
+    expect(source.getActiveGamepadBrand()).toBe('ps5');
+    expect(deviceEvents.at(-1)).toEqual({ device: 'gamepad', brand: 'ps5' });
+
+    // Switch mid-session to PS4 DualShock 4 and press Cross / FaceButton_Bottom (index 0)
+    currentPad = {
+      connected: true,
+      index: 0,
+      id: 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)',
+      buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: i === 0 })),
+      axes: [0, 0, 0, 0],
+    };
+    clock.step(1);
+    expect(source.getActiveGamepadBrand()).toBe('ps4');
+    expect(deviceEvents.at(-1)).toEqual({ device: 'gamepad', brand: 'ps4' });
+
+    source.dispose();
+    clock.dispose();
+  });
+
+  it('polls Left Stick axes with deadzone and held repeat intervals', () => {
+    const target = new SyntheticEventTarget();
+    const clock = createClock('deterministic', meta.fps);
+    const pad = {
+      connected: true,
+      index: 0,
+      id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)',
+      buttons: Array.from({ length: 16 }, () => ({ pressed: false })),
+      axes: [0, 0, 0, 0],
+    };
+    const source = createInput(generatedInput.bindings, generatedInput.repeat, clock, {
+      target: target as unknown as Window,
+      getGamepads: () => [pad] as unknown as ArrayLike<Gamepad | null>,
+    });
+    const emitted: string[] = [];
+    source.on((a) => emitted.push(a));
+
+    // Sub-deadzone stick drift does not emit or switch device
+    target.dispatch('keydown', { key: 'Enter', code: 'Enter', preventDefault: () => undefined });
+    target.dispatch('keyup', { key: 'Enter', code: 'Enter', preventDefault: () => undefined });
+    emitted.length = 0;
+    pad.axes = [0.25, -0.3, 0, 0];
+    clock.step(1);
+    expect(emitted).toEqual([]);
+    expect(source.getActiveDevice()).toBe('kbm');
+
+    // Push Left Stick down past deadzone (+0.85) -> emits 'down' and switches to gamepad
+    pad.axes = [0, 0.85, 0, 0];
+    clock.step(1);
+    expect(emitted).toEqual(['down']);
+    expect(source.getActiveDevice()).toBe('gamepad');
+
+    // Hold stick down past initialDelay + repeatInterval -> repeats 'down'
+    const initialDelay = Math.max(1, generatedInput.repeat.keyLockFrame);
+    const repeatInterval = Math.max(1, generatedInput.repeat.listCursorSlideFrame);
+    clock.step(initialDelay);
+    expect(emitted).toEqual(['down', 'down']);
+    clock.step(repeatInterval);
+    expect(emitted).toEqual(['down', 'down', 'down']);
+
+    // Release stick to neutral, then push left (-0.8) -> emits 'left'
+    pad.axes = [0, 0, 0, 0];
+    clock.step(1);
+    pad.axes = [-0.8, 0, 0, 0];
+    clock.step(1);
+    expect(emitted.at(-1)).toBe('left');
+
     source.dispose();
     clock.dispose();
   });

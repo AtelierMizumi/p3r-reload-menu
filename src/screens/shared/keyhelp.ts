@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { measurements, meta, sprites } from '../../generated';
 import type { RgbaTuple } from '../../render/color';
 import { drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
-import type { Action, InputDevice, PointerInput } from '../../engine/input';
+import type { Action, GamepadBrand, InputDevice, PointerInput } from '../../engine/input';
 import { pointInRect } from '../../engine/hitTest';
 
 export type KeyHelpButtonId = 'B' | 'A' | 'X' | 'Y';
@@ -142,7 +142,7 @@ function getKeyHelpLayout(): RootLayoutMeasurement {
   return measurements['root-layout'] as RootLayoutMeasurement;
 }
 
-export type GlyphPlatform = 'XSX' | 'Win64';
+export type GlyphPlatform = 'XSX' | 'PS4' | 'PS5' | 'Win64';
 
 let glyphPlatform: GlyphPlatform = 'XSX';
 const activeKeyHelpBoxes: KeyHelpHitBox[] = [];
@@ -156,9 +156,12 @@ export function getKeyHelpGlyphPlatform(): GlyphPlatform {
   return glyphPlatform;
 }
 
-/** Keyboard/mouse input shows the Win64 glyph set; gamepad input shows the XSX set. */
-export function glyphPlatformForDevice(device: InputDevice): GlyphPlatform {
-  return device === 'kbm' ? 'Win64' : 'XSX';
+/** Keyboard/mouse input shows the Win64 glyph set; gamepad input shows XSX, PS4, or PS5 glyphs. */
+export function glyphPlatformForDevice(device: InputDevice, brand: GamepadBrand = 'xsx'): GlyphPlatform {
+  if (device === 'kbm') return 'Win64';
+  if (brand === 'ps5') return 'PS5';
+  if (brand === 'ps4') return 'PS4';
+  return 'XSX';
 }
 
 /** Clear clickable KeyHelp hit boxes right before a screen rebuilds its KeyHelp bar. */
@@ -223,6 +226,12 @@ function inferActionForKeyHelpEntry(entry: KeyHelpEntry): Action {
 export function getPlatformButtonSprite(roleOrXsxIndex: PlatformButtonRole | number): SpriteDef | undefined {
   const m = getKeyHelpLayout().keyhelp;
   const xsxFrames = sprites.SPR_UI_Keyhelp_Camp_Button_XSX.frames['0'];
+  const padFrames =
+    glyphPlatform === 'PS5'
+      ? sprites.SPR_UI_Keyhelp_Camp_Button_PS5.frames['0']
+      : glyphPlatform === 'PS4'
+        ? sprites.SPR_UI_Keyhelp_Camp_Button_PS4.frames['0']
+        : xsxFrames;
   const winFrames = sprites.SPR_UI_Keyhelp_Camp_Button_Win64.frames['0'];
   const xsx = m.xsx;
   const win = m.win64;
@@ -297,7 +306,7 @@ export function getPlatformButtonSprite(roleOrXsxIndex: PlatformButtonRole | num
   }
 
   if (typeof roleOrXsxIndex === 'number') {
-    return xsxFrames[roleOrXsxIndex] ?? winFrames[roleOrXsxIndex];
+    return padFrames[roleOrXsxIndex] ?? xsxFrames[roleOrXsxIndex] ?? winFrames[roleOrXsxIndex];
   }
 
   const idxMap: Record<PlatformButtonRole, number> = {
@@ -317,7 +326,7 @@ export function getPlatformButtonSprite(roleOrXsxIndex: PlatformButtonRole | num
     BG: xsx?.viewIndex ?? m.buttonXIndex,
   };
   const idx = idxMap[roleOrXsxIndex];
-  return xsxFrames[idx] ?? winFrames[idx];
+  return padFrames[idx] ?? xsxFrames[idx] ?? winFrames[idx];
 }
 
 /** Map a raw XSX button index used in custom KeyHelp rows to its logical Action. */
@@ -449,6 +458,8 @@ export function getKeyHelpTextureUrls(): string[] {
   return [
     ...sprites.SPR_UI_Keyhelp_Camp.textures,
     ...sprites.SPR_UI_Keyhelp_Camp_Button_XSX.textures,
+    ...sprites.SPR_UI_Keyhelp_Camp_Button_PS4.textures,
+    ...sprites.SPR_UI_Keyhelp_Camp_Button_PS5.textures,
     ...sprites.SPR_UI_Keyhelp_Camp_Button_Win64.textures,
   ];
 }
