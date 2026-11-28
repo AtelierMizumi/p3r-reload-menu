@@ -1,8 +1,10 @@
-# P3R Reload Menu
+# Persona 3 Reload Camp Menu
 
-> Real-time WebGL2 reconstruction of the **Persona 3 Reload** Camp Menu built with Three.js, TypeScript, Cloudflare Workers + R2, and an automated clean-room extraction pipeline.
+Explore the Camp Menu in your browser with Makoto Yuki, or switch to Mitsuru Kirijo in the character playground. Navigate with a mouse, keyboard, or gamepad.
 
-**[Live Demo](https://p3r-menu.minhthuan.dev/)** · **[Playground Mode (`PC0005` Kirijo Crimson)](https://p3r-menu.minhthuan.dev/?mode=playground)**
+[![Makoto Yuki on the blue Camp Menu screen](https://p3r-menu.minhthuan.dev/@p3r/reports/story/hero-makoto-root.webp)](https://p3r-menu.minhthuan.dev/)
+
+**[Open the Camp Menu](https://p3r-menu.minhthuan.dev/)** · [Try Mitsuru’s playground](https://p3r-menu.minhthuan.dev/?mode=playground) · [Read the project story (Vietnamese)](https://p3r-menu.minhthuan.dev/story/)
 
 ---
 
@@ -36,7 +38,7 @@
 ```text
   Owned P3R Steam Copy (.pak/.utoc/.ucas)
         │
-        ▼  [1] .NET 8 CUE4Parse Extractor (`extractor/`)
+        ▼  [1] .NET 10 CUE4Parse Extractor (`extractor/`)
   Extracted Textures, Meshes (.glb), Animations, Materials, Fonts, Audio (.ogg)
         │
         ▼  [2] Python Data & Codegen Pipeline (`pipeline/`, `pnpm gen`)
@@ -58,7 +60,7 @@
 - **Legally owned PC (Steam) copy of Persona 3 Reload** (`.pak` / `.utoc` / `.ucas` files required for asset extraction)
 - **Node.js 22+** & **pnpm**
 - **Python 3.12+** & **[uv](https://docs.astral.sh/uv/)**
-- **.NET 8 SDK** (for `extractor/` CUE4Parse extraction)
+- **.NET 10 SDK** (for `extractor/` CUE4Parse extraction)
 
 ### Setup
 
@@ -78,8 +80,10 @@
    pnpm exec playwright install chromium
    uv sync --project pipeline
    ```
-4. Extract assets / generate `src/generated/` modules and provenance records:
+4. Build the extractor, extract assets from your Steam installation, then generate `src/generated/` modules and provenance records:
    ```bash
+   dotnet build extractor/Extractor.csproj -c Release
+   uv run --project pipeline p3r extract run
    pnpm gen
    ```
    > Run `uv run --project pipeline p3r --help` to inspect the full extraction & calibration CLI commands (`extract`, `measure`, `gen`, `verify`, `report`).

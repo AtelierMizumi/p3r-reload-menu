@@ -1,0 +1,17 @@
+name: Worker checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run tests/unit/worker.test.ts tests/unit/seo-meta.test.ts tests/gates/repo-hygiene.test.ts
