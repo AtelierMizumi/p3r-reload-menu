@@ -6,6 +6,8 @@ import {
   isHeroEmbedMode,
   mapAtelierSceneToP3RScreen,
   resolveEmbedSceneSpec,
+  resolveViewWindow,
+  sanitizeFraming,
   sanitizeObjectPosition,
 } from '../../../src/embed/hero';
 
@@ -97,5 +99,26 @@ describe('embed hero mode v2', () => {
     expect(sanitizeObjectPosition('center bottom')).toBe('center bottom');
     expect(sanitizeObjectPosition('left bottom')).toBe('left bottom');
     expect(sanitizeObjectPosition('url(javascript:alert(1))')).toBeNull();
+  });
+
+  it('sanitizes host framing: finite numbers only, offsets and scale clamped', () => {
+    expect(sanitizeFraming({ x: 0.2, y: -0.1, scale: 1.2 })).toEqual({ x: 0.2, y: -0.1, scale: 1.2 });
+    expect(sanitizeFraming({ x: 9, y: -9, scale: 99 })).toEqual({ x: 1, y: -1, scale: 2 });
+    expect(sanitizeFraming({ x: 0, y: 0, scale: 0.01 })).toEqual({ x: 0, y: 0, scale: 0.5 });
+    expect(sanitizeFraming({ x: Number.NaN, y: 0, scale: 1 })).toBeNull();
+    expect(sanitizeFraming({ x: '1', y: 0, scale: 1 })).toBeNull();
+    expect(sanitizeFraming(null)).toBeNull();
+    expect(sanitizeFraming({ x: 0.1, y: 0.1 })).toBeNull();
+  });
+
+  it('turns framing into a camera view window that zooms about the frame centre', () => {
+    expect(resolveViewWindow({ x: 0, y: 0, scale: 1 })).toEqual({ x: 0, y: 0, width: 1, height: 1 });
+    // zoom 2 shows half the frame; a +0.25 shift moves content right, so the window slides left
+    expect(resolveViewWindow({ x: 0.25, y: -0.5, scale: 2 })).toEqual({
+      x: 0.25 - 0.125,
+      y: 0.25 + 0.25,
+      width: 0.5,
+      height: 0.5,
+    });
   });
 });

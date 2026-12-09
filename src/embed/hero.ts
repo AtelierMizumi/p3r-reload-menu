@@ -35,6 +35,25 @@ const ECO_FRAME_STRIDE = 2;
 const RES_DIVISOR = 2;
 const INDEX_PAIR_STRIDE = 2;
 const VERTEX_STRIDE = 3;
+const FRAMING_OFFSET_LIMIT = 1;
+const FRAMING_SCALE_MIN = 1 / 2;
+const FRAMING_SCALE_MAX = 2;
+const HALF = 1 / 2;
+
+/** Host-supplied placement of the character layer: offsets are fractions of the frame, scale pivots on the frame centre. */
+export interface EmbedFraming {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+}
+
+/** Sub-window of the full frame (unit square) the stage camera should render. */
+export interface ViewWindow {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 export interface EmbedSceneSpec {
   readonly sceneId: string;
@@ -233,6 +252,29 @@ function createPolygonQuadGeometry(verts: readonly number[]): THREE.BufferGeomet
   geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, VERTEX_STRIDE));
   geom.setIndex([0, 1, 2, 0, 2, 3]);
   return geom;
+}
+
+export function sanitizeFraming(raw: unknown): EmbedFraming | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { x, y, scale } = raw as { x?: unknown; y?: unknown; scale?: unknown };
+  if (typeof x !== 'number' || typeof y !== 'number' || typeof scale !== 'number') return null;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(scale)) return null;
+  const clampOffset = (v: number): number => Math.max(-FRAMING_OFFSET_LIMIT, Math.min(FRAMING_OFFSET_LIMIT, v));
+  return {
+    x: clampOffset(x),
+    y: clampOffset(y),
+    scale: Math.max(FRAMING_SCALE_MIN, Math.min(FRAMING_SCALE_MAX, scale)),
+  };
+}
+
+export function resolveViewWindow(framing: EmbedFraming): ViewWindow {
+  const size = 1 / framing.scale;
+  return {
+    x: (1 - size) * HALF - framing.x / framing.scale,
+    y: (1 - size) * HALF - framing.y / framing.scale,
+    width: size,
+    height: size,
+  };
 }
 
 export function isHeroEmbedMode(search: string): boolean {
@@ -444,10 +486,11 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     renderAtFrame(frame);
   });
 
-  const applySceneSpec = (sceneId: string): void => {
+  const applySceneSpec = (sceneId: string, framing: EmbedFraming | null): void => {
     const nextSpec = resolveEmbedSceneSpec(sceneId);
     activeSpec = nextSpec;
     sceneEnterFrame = clock.frame;
+    charaStage.setViewFraming(framing ? resolveViewWindow(framing) : null);
 
     charaStage.setScreen(nextSpec.screenId);
     charaStage.setLookAdjustKey(nextSpec.lookAdjustKey);
@@ -490,6 +533,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     const payload = ev.data as {
       readonly type?: unknown;
       readonly sceneId?: unknown;
+      readonly framing?: unknown;
       readonly active?: unknown;
       readonly paused?: unknown;
       readonly quality?: unknown;
@@ -505,7 +549,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     }
 
     if (payload.type === 'atelier:scene' && typeof payload.sceneId === 'string') {
-      applySceneSpec(payload.sceneId);
+      applySceneSpec(payload.sceneId, sanitizeFraming(payload.framing));
       return;
     }
 
