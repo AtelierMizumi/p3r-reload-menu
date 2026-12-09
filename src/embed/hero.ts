@@ -32,6 +32,9 @@ const SCENE_TO_P3R_SCREEN: Readonly<Record<string, ScreenId>> = {
 
 const ALLOWED_LOCAL_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 const ALLOWED_PROD_ORIGINS = new Set(['https://minhthuan.dev', 'https://www.minhthuan.dev']);
+const SOFTWARE_GL_RE = /swiftshader|llvmpipe|softpipe|mesa/i;
+const SOFTWARE_FRAME_STRIDE = 4;
+const SOFTWARE_RES_DIVISOR = 2;
 
 interface RootBackdropMeasurement {
   readonly backdrop: {
@@ -79,7 +82,15 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   renderer.autoClear = false;
   renderer.setClearColor(zeroColor, 0);
   renderer.setPixelRatio(1);
-  renderer.setSize(meta.logicalWidth, meta.logicalHeight, false);
+
+  const gl = renderer.getContext();
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const glRendererName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+  const isSoftwareGl = SOFTWARE_GL_RE.test(glRendererName);
+  const resDivisor = isSoftwareGl ? SOFTWARE_RES_DIVISOR : 1;
+  const targetWidth = Math.round(meta.logicalWidth / resDivisor);
+  const targetHeight = Math.round(meta.logicalHeight / resDivisor);
+  renderer.setSize(targetWidth, targetHeight, false);
 
   const rootMeas = measurements['root-layout'] as RootBackdropMeasurement;
   const cam = create2DCamera(meta.logicalWidth, meta.logicalHeight);
@@ -104,7 +115,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     waterLightPrefix: 'UIM_UI_Camp_Top_WaterLight',
     hologramRowKey: 'Top',
   });
-  const charaStage = createCharaStage(renderer, 'root');
+  const charaStage = createCharaStage(renderer, 'root', { width: targetWidth, height: targetHeight });
 
   const offscreenBackdropLayers = backdrop.buildLayers(cam).filter((layer) => layer.target !== null);
   const layers: LayerDef[] = [
@@ -134,9 +145,11 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   let currentHeroAnim = HERO_ANIM_START;
   let notifiedReady = false;
   let disposed = false;
+  let vtPaused = false;
 
   const renderAtFrame = (frame: number): void => {
-    if (disposed) return;
+    if (disposed || vtPaused) return;
+    if (isSoftwareGl && notifiedReady && frame % SOFTWARE_FRAME_STRIDE !== 0) return;
     const targetHeroAnim =
       frame < rootMeas.backdrop.charaStartAnimFrames ? HERO_ANIM_START : HERO_ANIM_LOOP;
     if (currentHeroAnim !== targetHeroAnim) {
@@ -160,7 +173,16 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   const onMessage = (ev: MessageEvent<unknown>): void => {
     if (!isAllowedEmbedOrigin(ev.origin)) return;
     if (!ev.data || typeof ev.data !== 'object') return;
-    const payload = ev.data as { readonly type?: unknown; readonly sceneId?: unknown };
+    const payload = ev.data as {
+      readonly type?: unknown;
+      readonly sceneId?: unknown;
+      readonly active?: unknown;
+    };
+    if (payload.type === 'atelier:vt') {
+      vtPaused = Boolean(payload.active);
+      if (!vtPaused) renderAtFrame(clock.frame);
+      return;
+    }
     if (payload.type === 'atelier:scene' && typeof payload.sceneId === 'string') {
       charaStage.setScreen(mapAtelierSceneToP3RScreen(payload.sceneId));
       renderAtFrame(clock.frame);

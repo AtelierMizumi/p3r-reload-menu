@@ -1,15 +1,6 @@
-import { createApp } from './app';
-import { isHeroEmbedMode, mountHeroEmbed } from './embed/hero';
-import { mountPlaygroundDrawer, type PlaygroundController } from './playground/drawer';
-import {
-  enablePlayground,
-  getPlaygroundState,
-  setPlaygroundCharacter,
-  setPlaygroundPropsEnabled,
-  setPlaygroundTheme,
-} from './playground/state';
-import { isPlaygroundMode } from './playground/theme';
-import { createReplayApi, type P3RReplayApi } from './replay/api';
+import { isHeroEmbedMode } from './embed/hero';
+import type { PlaygroundController } from './playground/drawer';
+import type { P3RReplayApi } from './replay/api';
 
 declare global {
   interface Window {
@@ -24,8 +15,32 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 }
 
 if (isHeroEmbedMode(window.location.search)) {
-  void mountHeroEmbed(canvas);
+  void import('./embed/hero').then(({ mountHeroEmbed }) => mountHeroEmbed(canvas));
 } else {
+  void bootFullApp(canvas);
+}
+
+async function bootFullApp(targetCanvas: HTMLCanvasElement): Promise<void> {
+  const [
+    { createApp },
+    { mountPlaygroundDrawer },
+    {
+      enablePlayground,
+      getPlaygroundState,
+      setPlaygroundCharacter,
+      setPlaygroundPropsEnabled,
+      setPlaygroundTheme,
+    },
+    { isPlaygroundMode },
+    { createReplayApi },
+  ] = await Promise.all([
+    import('./app'),
+    import('./playground/drawer'),
+    import('./playground/state'),
+    import('./playground/theme'),
+    import('./replay/api'),
+  ]);
+
   const params = new URLSearchParams(window.location.search);
   const replayId = params.get('replay');
   const frameParam = params.get('frame');
@@ -36,7 +51,7 @@ if (isHeroEmbedMode(window.location.search)) {
     enablePlayground('kirijoCrimson');
   }
 
-  const app = createApp({ canvas, mode });
+  const app = createApp({ canvas: targetCanvas, mode });
 
   if (playgroundActive) {
     mountPlaygroundDrawer(() => app.renderFrame(), app.audio);
