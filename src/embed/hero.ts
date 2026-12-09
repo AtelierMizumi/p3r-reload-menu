@@ -1,61 +1,273 @@
 import * as THREE from 'three';
 import { createClock } from '../engine/clock';
 import type { ScreenId } from '../engine/fsm';
-import { measurements, meta } from '../generated';
-import { createCharaStage } from '../render/chara3d';
+import { characters, measurements, meta } from '../generated';
+import {
+  createCharaStage,
+  type CampCharaKey,
+  type CharaRenderMode,
+} from '../render/chara3d';
 import { createCharaBlitMaterial } from '../render/charaBlit';
 import {
   create2DCamera,
   create2DScene,
+  createBasicMaterial2D,
   createCompositor,
   createFullscreenQuadGeometry,
   createMesh2D,
+  type Compositor,
   type LayerDef,
 } from '../render/compositor';
-import { BACKDROP_FINAL_TARGET, createCampBackdrop } from '../screens/shared/backdrop';
-
-const HERO_ANIM_START = 'A_PC0051_UIA0001_BASE_CampTopStart';
-const HERO_ANIM_LOOP = 'A_PC0051_UIA0002_BASE_CampTopLoop';
-
-const SCENE_TO_P3R_SCREEN: Readonly<Record<string, ScreenId>> = {
-  main: 'root',
-  projects: 'skill',
-  journal: 'quest',
-  portfolio: 'stats',
-  music: 'item',
-  lounge: 'equip',
-  about: 'persona',
-  archive: 'calendar',
-  contact: 'sociallink',
-  config: 'system',
-};
+import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../screens/shared/backdrop';
 
 const ALLOWED_LOCAL_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 const ALLOWED_PROD_ORIGINS = new Set(['https://minhthuan.dev', 'https://www.minhthuan.dev']);
+const ALLOWED_OBJECT_POSITIONS = new Set([
+  'left bottom',
+  'center bottom',
+  'right bottom',
+  'left center',
+  'center center',
+]);
 const SOFTWARE_GL_RE = /swiftshader|llvmpipe|softpipe|mesa/i;
 const SOFTWARE_FRAME_STRIDE = 4;
-const SOFTWARE_RES_DIVISOR = 2;
+const ECO_FRAME_STRIDE = 2;
+const RES_DIVISOR = 2;
+const INDEX_PAIR_STRIDE = 2;
+const VERTEX_STRIDE = 3;
 
-interface RootBackdropMeasurement {
-  readonly backdrop: {
-    readonly campInStartFrame: number;
-    readonly charaStartAnimFrames: number;
-    readonly heroOffsetX: number;
-    readonly heroOffsetY: number;
+export interface EmbedSceneSpec {
+  readonly sceneId: string;
+  readonly screenId: ScreenId;
+  readonly screenKey: string;
+  readonly waterLightPrefix: string;
+  readonly hologramRowKey: string;
+  readonly lookAdjustKey: CampCharaKey | null;
+  readonly startAnim: string | null;
+  readonly loopAnim: string | null;
+  readonly renderMode: CharaRenderMode;
+  readonly showCharacter: boolean;
+  readonly showWhiteWedge: boolean;
+}
+
+export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
+  main: {
+    sceneId: 'main',
+    screenId: 'root',
+    screenKey: 'Top',
+    waterLightPrefix: 'UIM_UI_Camp_Top_WaterLight',
+    hologramRowKey: 'Top',
+    lookAdjustKey: null,
+    startAnim: 'A_PC0051_UIA0001_BASE_CampTopStart',
+    loopAnim: 'A_PC0051_UIA0002_BASE_CampTopLoop',
+    renderMode: 'default',
+    showCharacter: true,
+    showWhiteWedge: true,
+  },
+  journal: {
+    sceneId: 'journal',
+    screenId: 'quest',
+    screenKey: 'Quest',
+    waterLightPrefix: 'UIM_UI_Camp_Quest_WaterLight',
+    hologramRowKey: 'Quest',
+    lookAdjustKey: null,
+    startAnim: 'A_PC0051_UIA0011_BASE_CampQUEST',
+    loopAnim: 'A_PC0051_UIA0012_BASE_CampQUESTLoop',
+    renderMode: 'default',
+    showCharacter: true,
+    showWhiteWedge: false,
+  },
+  post: {
+    sceneId: 'post',
+    screenId: 'socialLink',
+    screenKey: 'Commu',
+    waterLightPrefix: 'UIM_UI_Camp_Commu_WaterLight',
+    hologramRowKey: 'Commu',
+    lookAdjustKey: null,
+    startAnim: 'A_PC0051_UIA0015_BASE_CommuListStart',
+    loopAnim: 'A_PC0051_UIA0016_BASE_CommuListLoop',
+    renderMode: 'default',
+    showCharacter: true,
+    showWhiteWedge: false,
+  },
+  projects: {
+    sceneId: 'projects',
+    screenId: 'skill',
+    screenKey: 'Skill',
+    waterLightPrefix: 'UIM_UI_Camp_Skill_WaterLight',
+    hologramRowKey: 'Skill',
+    lookAdjustKey: null,
+    startAnim: 'A_PC0051_UIA0003_BASE_CampSkillStart',
+    loopAnim: 'A_PC0051_UIA0004_BASE_CampSkillLoop',
+    renderMode: 'default',
+    showCharacter: true,
+    showWhiteWedge: false,
+  },
+  portfolio: {
+    sceneId: 'portfolio',
+    screenId: 'stats',
+    screenKey: 'Status',
+    waterLightPrefix: 'UIM_UI_Camp_Status_WaterLight',
+    hologramRowKey: 'Status',
+    lookAdjustKey: null,
+    startAnim: 'A_PC0051_UIA0009_BASE_CampSTATUSStart',
+    loopAnim: 'A_PC0051_UIA0010_BASE_CampSTATUSLoop',
+    renderMode: 'default',
+    showCharacter: true,
+    showWhiteWedge: false,
+  },
+  music: {
+    sceneId: 'music',
+    screenId: 'system',
+    screenKey: 'Config',
+    waterLightPrefix: 'UIM_UI_Camp_Config_WaterLight',
+    hologramRowKey: 'System',
+    lookAdjustKey: 'Config',
+    startAnim: 'A_PC0051_UIA0022_BASE_SYSTEMCONFIGBGM',
+    loopAnim: 'A_PC0051_UIA0023_BASE_SYSTEMCONFIGBGMLOOP',
+    renderMode: 'default',
+    showCharacter: true,
+    showWhiteWedge: false,
+  },
+  lounge: {
+    sceneId: 'lounge',
+    screenId: 'item',
+    screenKey: 'Item',
+    waterLightPrefix: 'UIM_UI_Camp_Item_WaterLight',
+    hologramRowKey: 'Item',
+    lookAdjustKey: null,
+    startAnim: 'A_PC0051_UIA0005_BASE_CampItemStart',
+    loopAnim: 'A_PC0051_UIA0006_BASE_CampItemLoop',
+    renderMode: 'itemSilhouette',
+    showCharacter: true,
+    showWhiteWedge: false,
+  },
+  about: {
+    sceneId: 'about',
+    screenId: 'equip',
+    screenKey: 'Equip',
+    waterLightPrefix: 'UIM_UI_Camp_Equip_WaterLight',
+    hologramRowKey: 'Equip',
+    lookAdjustKey: null,
+    startAnim: 'A_PC0051_UIA0007_BASE_Campequip',
+    loopAnim: 'A_PC0051_UIA0008_BASE_CampequipLoop',
+    renderMode: 'default',
+    showCharacter: true,
+    showWhiteWedge: false,
+  },
+  archive: {
+    sceneId: 'archive',
+    screenId: 'calendar',
+    screenKey: 'Calendar',
+    waterLightPrefix: 'UIM_UI_Camp_Calendar_WaterLight',
+    hologramRowKey: 'Calendar',
+    lookAdjustKey: null,
+    startAnim: null,
+    loopAnim: null,
+    renderMode: 'default',
+    showCharacter: false,
+    showWhiteWedge: false,
+  },
+  contact: {
+    sceneId: 'contact',
+    screenId: 'socialLink',
+    screenKey: 'Commu',
+    waterLightPrefix: 'UIM_UI_Camp_Commu_WaterLight',
+    hologramRowKey: 'Commu',
+    lookAdjustKey: null,
+    startAnim: 'A_PC0051_UIA0013_BASE_CommuStart',
+    loopAnim: 'A_PC0051_UIA0014_BASE_CommuLoop',
+    renderMode: 'default',
+    showCharacter: true,
+    showWhiteWedge: false,
+  },
+  config: {
+    sceneId: 'config',
+    screenId: 'system',
+    screenKey: 'Config',
+    waterLightPrefix: 'UIM_UI_Camp_Config_WaterLight',
+    hologramRowKey: 'System',
+    lookAdjustKey: 'Config',
+    startAnim: 'A_PC0051_UIA0020_BASE_SYSTEMCONFIG',
+    loopAnim: 'A_PC0051_UIA0021_BASE_SYSTEMCONFIGLOOP',
+    renderMode: 'default',
+    showCharacter: true,
+    showWhiteWedge: false,
+  },
+};
+
+interface RootEmbedMeasurement {
+  readonly leftWhiteStrip: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
   };
+  readonly leftWhiteWedge: {
+    readonly vertices: readonly number[];
+  };
+}
+
+interface Pc0051AnimEntry {
+  readonly numFrames?: number;
+  readonly durationSec?: number;
+}
+
+interface CachedBackdrop {
+  readonly backdrop: CampBackdrop;
+  readonly layers: LayerDef[];
+  readonly ready: Promise<void>;
+}
+
+function createPolygonQuadGeometry(verts: readonly number[]): THREE.BufferGeometry {
+  const geom = new THREE.BufferGeometry();
+  const vertCount = Math.floor(verts.length / INDEX_PAIR_STRIDE);
+  const positions = new Float32Array(vertCount * VERTEX_STRIDE);
+  for (let i = 0; i < vertCount; i += 1) {
+    const src = i * INDEX_PAIR_STRIDE;
+    const dst = i * VERTEX_STRIDE;
+    positions[dst] = verts[src] ?? 0;
+    positions[dst + 1] = verts[src + 1] ?? 0;
+    positions[dst + 2] = 0;
+  }
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, VERTEX_STRIDE));
+  geom.setIndex([0, 1, 2, 0, 2, 3]);
+  return geom;
 }
 
 export function isHeroEmbedMode(search: string): boolean {
   return new URLSearchParams(search).get('embed') === 'hero';
 }
 
+export function resolveEmbedSceneSpec(sceneId: string): EmbedSceneSpec {
+  return EMBED_SCENE_SPECS[sceneId] ?? EMBED_SCENE_SPECS.main;
+}
+
 export function mapAtelierSceneToP3RScreen(sceneId: string): ScreenId {
-  return SCENE_TO_P3R_SCREEN[sceneId] ?? 'root';
+  return resolveEmbedSceneSpec(sceneId).screenId;
+}
+
+export function getStartAnimFrames(animId: string | null): number {
+  if (!animId) return 0;
+  const anims = characters.players.PC0051.anims as Record<string, Pc0051AnimEntry | undefined>;
+  const def = anims[animId];
+  if (!def) return 0;
+  if (typeof def.numFrames === 'number') {
+    return Math.max(0, def.numFrames - 1);
+  }
+  if (typeof def.durationSec === 'number') {
+    return Math.round(def.durationSec * meta.fps);
+  }
+  return 0;
 }
 
 export function isAllowedEmbedOrigin(origin: string): boolean {
   if (!origin) return false;
   return ALLOWED_PROD_ORIGINS.has(origin) || ALLOWED_LOCAL_ORIGIN_RE.test(origin);
+}
+
+export function sanitizeObjectPosition(pos: string): string | null {
+  return ALLOWED_OBJECT_POSITIONS.has(pos) ? pos : null;
 }
 
 export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => void> {
@@ -65,9 +277,10 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   canvas.style.width = '100%';
   canvas.style.height = '100%';
   canvas.style.objectFit = 'cover';
-  canvas.style.objectPosition = 'left center';
+  canvas.style.objectPosition = 'center bottom';
 
   const zeroColor = new THREE.Color(0, 0, 0);
+  const whiteColor = new THREE.Color(1, 1, 1);
   const attrs: WebGLContextAttributes = {
     antialias: true,
     alpha: true,
@@ -87,13 +300,31 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const glRendererName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
   const isSoftwareGl = SOFTWARE_GL_RE.test(glRendererName);
-  const resDivisor = isSoftwareGl ? SOFTWARE_RES_DIVISOR : 1;
+  const resDivisor = isSoftwareGl ? RES_DIVISOR : 1;
   const targetWidth = Math.round(meta.logicalWidth / resDivisor);
   const targetHeight = Math.round(meta.logicalHeight / resDivisor);
   renderer.setSize(targetWidth, targetHeight, false);
 
-  const rootMeas = measurements['root-layout'] as RootBackdropMeasurement;
+  const rootMeas = measurements['root-layout'] as unknown as RootEmbedMeasurement;
   const cam = create2DCamera(meta.logicalWidth, meta.logicalHeight);
+
+  const whiteWedgeScene = create2DScene('embed-hero-white-wedge');
+  const whiteWedgeMat = createBasicMaterial2D({ color: whiteColor, opacity: 1 });
+  const strip = rootMeas.leftWhiteStrip;
+  const stripGeom = createPolygonQuadGeometry([
+    strip.x,
+    strip.y,
+    strip.x + strip.width,
+    strip.y,
+    strip.x + strip.width,
+    strip.y + strip.height,
+    strip.x,
+    strip.y + strip.height,
+  ]);
+  const wedgeGeom = createPolygonQuadGeometry(rootMeas.leftWhiteWedge.vertices);
+  whiteWedgeScene.add(createMesh2D(stripGeom, whiteWedgeMat, 0, 0, 0));
+  whiteWedgeScene.add(createMesh2D(wedgeGeom, whiteWedgeMat, 0, 0, 0));
+
   const charaScene = create2DScene('embed-hero-chara3d');
   const charaQuadGeom = createFullscreenQuadGeometry();
   const charaBlitMat = createCharaBlitMaterial({
@@ -101,63 +332,106 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     clipBotX: 1,
     clipFeather: 0,
   });
-  const charaBlitMesh = createMesh2D(
-    charaQuadGeom,
-    charaBlitMat,
-    rootMeas.backdrop.heroOffsetX,
-    rootMeas.backdrop.heroOffsetY,
-    0,
-  );
+  const charaBlitMesh = createMesh2D(charaQuadGeom, charaBlitMat, 0, 0, 0);
   charaScene.add(charaBlitMesh);
 
-  const backdrop = createCampBackdrop({
-    screenKey: 'Top',
-    waterLightPrefix: 'UIM_UI_Camp_Top_WaterLight',
-    hologramRowKey: 'Top',
+  const charaStage = createCharaStage(renderer, 'root', {
+    width: targetWidth,
+    height: targetHeight,
   });
-  const charaStage = createCharaStage(renderer, 'root', { width: targetWidth, height: targetHeight });
 
-  const offscreenBackdropLayers = backdrop.buildLayers(cam).filter((layer) => layer.target !== null);
-  const layers: LayerDef[] = [
-    ...offscreenBackdropLayers,
-    {
-      id: 'embed-hero-chara3d',
-      target: null,
-      clear: true,
-      blendMode: 'normal',
-      render: (ctx) => {
-        renderer.setClearColor(zeroColor, 0);
-        renderer.clear(true, true, true);
-        charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
-        charaStage.setBackdropOffsetPx(charaBlitMesh.position.x, charaBlitMesh.position.y);
-        charaBlitMat.uniforms.uCharaTex.value = charaStage.render(ctx.frame);
-      },
-      scene: charaScene,
-      camera: cam,
-    },
-  ];
-  const compositor = createCompositor(renderer, layers);
-
-  await Promise.all([backdrop.preload(), charaStage.setCharacter('PC0051')]);
-  await charaStage.play(HERO_ANIM_LOOP, 0);
-  await charaStage.play(HERO_ANIM_START, 0);
-
-  let currentHeroAnim = HERO_ANIM_START;
-  let notifiedReady = false;
+  const backdropCache = new Map<string, CachedBackdrop>();
+  let activeSpec = resolveEmbedSceneSpec('main');
+  let activeBackdropKey = activeSpec.screenKey;
   let disposed = false;
+  let notifiedReady = false;
   let vtPaused = false;
+  let controlPaused = false;
+  let ecoQuality = false;
+  let sceneEnterFrame = 0;
+  let currentHeroAnim = '';
+
+  const getOrCreateBackdrop = (spec: EmbedSceneSpec): CachedBackdrop => {
+    const existing = backdropCache.get(spec.screenKey);
+    if (existing) return existing;
+    const backdrop = createCampBackdrop({
+      screenKey: spec.screenKey,
+      waterLightPrefix: spec.waterLightPrefix,
+      hologramRowKey: spec.hologramRowKey,
+    });
+    const entry: CachedBackdrop = {
+      backdrop,
+      layers: backdrop.buildLayers(cam),
+      ready: backdrop.preload(),
+    };
+    backdropCache.set(spec.screenKey, entry);
+    return entry;
+  };
+
+  const buildCompositorFor = (entry: CachedBackdrop): Compositor => {
+    const layers: LayerDef[] = [
+      ...entry.layers,
+      {
+        id: 'embed-hero-white-wedge',
+        target: null,
+        clear: false,
+        blendMode: 'normal',
+        render: () => {
+          whiteWedgeScene.visible = activeSpec.showWhiteWedge;
+        },
+        scene: whiteWedgeScene,
+        camera: cam,
+      },
+      {
+        id: 'embed-hero-chara3d',
+        target: null,
+        clear: false,
+        blendMode: 'normal',
+        render: (ctx) => {
+          charaScene.visible = activeSpec.showCharacter;
+          if (!activeSpec.showCharacter) return;
+          charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET), false);
+          charaStage.setBackdropOffsetPx(0, 0);
+          charaBlitMat.uniforms.uCharaTex.value = charaStage.render(ctx.frame);
+        },
+        scene: charaScene,
+        camera: cam,
+      },
+    ];
+    return createCompositor(renderer, layers);
+  };
+
+  let activeBackdropEntry = getOrCreateBackdrop(activeSpec);
+  let compositor = buildCompositorFor(activeBackdropEntry);
+
+  await Promise.all([activeBackdropEntry.ready, charaStage.setCharacter('PC0051')]);
+  charaStage.setAccessoriesEnabled(true);
+  if (activeSpec.loopAnim) {
+    await charaStage.play(activeSpec.loopAnim, 0);
+  }
+  if (activeSpec.startAnim) {
+    currentHeroAnim = activeSpec.startAnim;
+    await charaStage.play(activeSpec.startAnim, 0);
+  }
 
   const renderAtFrame = (frame: number): void => {
-    if (disposed || vtPaused) return;
+    if (disposed || vtPaused || controlPaused) return;
     if (isSoftwareGl && notifiedReady && frame % SOFTWARE_FRAME_STRIDE !== 0) return;
-    const targetHeroAnim =
-      frame < rootMeas.backdrop.charaStartAnimFrames ? HERO_ANIM_START : HERO_ANIM_LOOP;
-    if (currentHeroAnim !== targetHeroAnim) {
-      currentHeroAnim = targetHeroAnim;
-      const animStart = targetHeroAnim === HERO_ANIM_START ? 0 : rootMeas.backdrop.charaStartAnimFrames;
-      void charaStage.play(targetHeroAnim, animStart);
+    if (!isSoftwareGl && ecoQuality && notifiedReady && frame % ECO_FRAME_STRIDE !== 0) return;
+
+    if (activeSpec.showCharacter && activeSpec.startAnim && activeSpec.loopAnim) {
+      const startFrames = getStartAnimFrames(activeSpec.startAnim);
+      const elapsed = Math.max(0, frame - sceneEnterFrame);
+      const targetHeroAnim = elapsed < startFrames ? activeSpec.startAnim : activeSpec.loopAnim;
+      if (currentHeroAnim !== targetHeroAnim) {
+        currentHeroAnim = targetHeroAnim;
+        const animStart =
+          targetHeroAnim === activeSpec.startAnim ? sceneEnterFrame : sceneEnterFrame + startFrames;
+        void charaStage.play(targetHeroAnim, animStart);
+      }
     }
-    backdrop.update(frame, 0);
+
+    activeBackdropEntry.backdrop.update(frame, 0);
     compositor.render(frame);
     if (!notifiedReady) {
       notifiedReady = true;
@@ -170,6 +444,46 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     renderAtFrame(frame);
   });
 
+  const applySceneSpec = (sceneId: string): void => {
+    const nextSpec = resolveEmbedSceneSpec(sceneId);
+    activeSpec = nextSpec;
+    sceneEnterFrame = clock.frame;
+
+    charaStage.setScreen(nextSpec.screenId);
+    charaStage.setLookAdjustKey(nextSpec.lookAdjustKey);
+    charaStage.setRenderMode(nextSpec.renderMode);
+    whiteWedgeScene.visible = nextSpec.showWhiteWedge;
+    charaScene.visible = nextSpec.showCharacter;
+
+    if (nextSpec.showCharacter && nextSpec.startAnim) {
+      currentHeroAnim = nextSpec.startAnim;
+      void charaStage.play(nextSpec.startAnim, sceneEnterFrame);
+    } else {
+      currentHeroAnim = '';
+    }
+
+    if (nextSpec.screenKey !== activeBackdropKey) {
+      activeBackdropKey = nextSpec.screenKey;
+      activeBackdropEntry = getOrCreateBackdrop(nextSpec);
+      compositor.dispose();
+      compositor = buildCompositorFor(activeBackdropEntry);
+      void activeBackdropEntry.ready.then(() => {
+        if (!disposed) renderAtFrame(clock.frame);
+      });
+    }
+
+    renderAtFrame(clock.frame);
+    window.parent?.postMessage(
+      {
+        type: 'p3r-hero:scene-applied',
+        sceneId: nextSpec.sceneId,
+        screenId: nextSpec.screenId,
+        anim: nextSpec.startAnim ?? '',
+      },
+      '*',
+    );
+  };
+
   const onMessage = (ev: MessageEvent<unknown>): void => {
     if (!isAllowedEmbedOrigin(ev.origin)) return;
     if (!ev.data || typeof ev.data !== 'object') return;
@@ -177,15 +491,46 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
       readonly type?: unknown;
       readonly sceneId?: unknown;
       readonly active?: unknown;
+      readonly paused?: unknown;
+      readonly quality?: unknown;
+      readonly accessories?: unknown;
+      readonly replayStart?: unknown;
+      readonly objectPosition?: unknown;
     };
+
     if (payload.type === 'atelier:vt') {
       vtPaused = Boolean(payload.active);
       if (!vtPaused) renderAtFrame(clock.frame);
       return;
     }
+
     if (payload.type === 'atelier:scene' && typeof payload.sceneId === 'string') {
-      charaStage.setScreen(mapAtelierSceneToP3RScreen(payload.sceneId));
-      renderAtFrame(clock.frame);
+      applySceneSpec(payload.sceneId);
+      return;
+    }
+
+    if (payload.type === 'atelier:control') {
+      if (typeof payload.paused === 'boolean') {
+        controlPaused = payload.paused;
+      }
+      if (payload.quality === 'eco' || payload.quality === 'high') {
+        ecoQuality = payload.quality === 'eco';
+      }
+      if (typeof payload.accessories === 'boolean') {
+        charaStage.setAccessoriesEnabled(payload.accessories);
+      }
+      if (typeof payload.objectPosition === 'string') {
+        const safePos = sanitizeObjectPosition(payload.objectPosition);
+        if (safePos) canvas.style.objectPosition = safePos;
+      }
+      if (payload.replayStart === true && activeSpec.showCharacter && activeSpec.startAnim) {
+        sceneEnterFrame = clock.frame;
+        currentHeroAnim = activeSpec.startAnim;
+        void charaStage.play(activeSpec.startAnim, sceneEnterFrame);
+      }
+      if (!controlPaused && !vtPaused) {
+        renderAtFrame(clock.frame);
+      }
     }
   };
   window.addEventListener('message', onMessage);
@@ -198,8 +543,14 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     unsubClock();
     clock.dispose();
     charaStage.dispose();
-    backdrop.dispose();
+    for (const entry of backdropCache.values()) {
+      entry.backdrop.dispose();
+    }
+    backdropCache.clear();
     compositor.dispose();
+    stripGeom.dispose();
+    wedgeGeom.dispose();
+    whiteWedgeMat.dispose();
     charaQuadGeom.dispose();
     charaBlitMat.dispose();
     renderer.dispose();
