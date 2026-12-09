@@ -1,4 +1,5 @@
 import { createApp } from './app';
+import { isHeroEmbedMode, mountHeroEmbed } from './embed/hero';
 import { mountPlaygroundDrawer, type PlaygroundController } from './playground/drawer';
 import {
   enablePlayground,
@@ -22,41 +23,45 @@ if (!(canvas instanceof HTMLCanvasElement)) {
   throw new Error('Missing #p3r-canvas element');
 }
 
-const params = new URLSearchParams(window.location.search);
-const replayId = params.get('replay');
-const frameParam = params.get('frame');
-const mode = replayId ? 'deterministic' : 'realtime';
-const playgroundActive = isPlaygroundMode(window.location.search);
+if (isHeroEmbedMode(window.location.search)) {
+  void mountHeroEmbed(canvas);
+} else {
+  const params = new URLSearchParams(window.location.search);
+  const replayId = params.get('replay');
+  const frameParam = params.get('frame');
+  const mode = replayId ? 'deterministic' : 'realtime';
+  const playgroundActive = isPlaygroundMode(window.location.search);
 
-if (playgroundActive) {
-  enablePlayground('kirijoCrimson');
-}
+  if (playgroundActive) {
+    enablePlayground('kirijoCrimson');
+  }
 
-const app = createApp({ canvas, mode });
+  const app = createApp({ canvas, mode });
 
-if (playgroundActive) {
-  mountPlaygroundDrawer(() => app.renderFrame(), app.audio);
-  window.__P3R_PLAYGROUND__ = {
-    setCharacter: setPlaygroundCharacter,
-    setTheme: setPlaygroundTheme,
-    setProps: setPlaygroundPropsEnabled,
-    enable: enablePlayground,
-    getState: getPlaygroundState,
-  };
-}
+  if (playgroundActive) {
+    mountPlaygroundDrawer(() => app.renderFrame(), app.audio);
+    window.__P3R_PLAYGROUND__ = {
+      setCharacter: setPlaygroundCharacter,
+      setTheme: setPlaygroundTheme,
+      setProps: setPlaygroundPropsEnabled,
+      enable: enablePlayground,
+      getState: getPlaygroundState,
+    };
+  }
 
-let api!: P3RReplayApi;
-const bootReady = app.ready.then(async () => {
-  if (replayId && frameParam !== null) {
-    const targetFrame = Number(frameParam);
-    if (Number.isInteger(targetFrame) && targetFrame >= 0) {
-      await api.seek(replayId, targetFrame);
+  let api!: P3RReplayApi;
+  const bootReady = app.ready.then(async () => {
+    if (replayId && frameParam !== null) {
+      const targetFrame = Number(frameParam);
+      if (Number.isInteger(targetFrame) && targetFrame >= 0) {
+        await api.seek(replayId, targetFrame);
+      }
     }
-  }
-  if (mode === 'realtime' && 'serviceWorker' in navigator) {
-    void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
-  }
-});
+    if (mode === 'realtime' && 'serviceWorker' in navigator) {
+      void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    }
+  });
 
-api = createReplayApi(app, bootReady);
-window.__P3R__ = api;
+  api = createReplayApi(app, bootReady);
+  window.__P3R__ = api;
+}
