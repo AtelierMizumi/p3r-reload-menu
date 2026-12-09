@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createClock } from '../engine/clock';
 import type { ScreenId } from '../engine/fsm';
-import { characters, measurements, meta } from '../generated';
+import { characters, measurements, meta, params } from '../generated';
 import {
   createCharaStage,
   type CampCharaKey,
@@ -18,6 +18,7 @@ import {
   type Compositor,
   type LayerDef,
 } from '../render/compositor';
+import { evaluateAnimFrames } from '../screens/shared/easing';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../screens/shared/backdrop';
 
 const ALLOWED_LOCAL_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
@@ -216,6 +217,10 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
 };
 
 interface RootEmbedMeasurement {
+  readonly backdrop: {
+    readonly siroItaFrames: number;
+    readonly siroItaStartOffsetX: number;
+  };
   readonly leftWhiteStrip: {
     readonly x: number;
     readonly y: number;
@@ -364,8 +369,11 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     strip.y + strip.height,
   ]);
   const wedgeGeom = createPolygonQuadGeometry(rootMeas.leftWhiteWedge.vertices);
-  whiteWedgeScene.add(createMesh2D(stripGeom, whiteWedgeMat, 0, 0, 0));
-  whiteWedgeScene.add(createMesh2D(wedgeGeom, whiteWedgeMat, 0, 0, 0));
+  const stripMesh = createMesh2D(stripGeom, whiteWedgeMat, 0, 0, 0);
+  const wedgeMesh = createMesh2D(wedgeGeom, whiteWedgeMat, 0, 0, 0);
+  whiteWedgeScene.add(stripMesh);
+  whiteWedgeScene.add(wedgeMesh);
+  const topParams = params.DT_CampParamTop.NewRow as Record<string, unknown>;
 
   const charaScene = create2DScene('embed-hero-chara3d');
   const charaQuadGeom = createFullscreenQuadGeometry();
@@ -473,7 +481,21 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
       }
     }
 
-    activeBackdropEntry.backdrop.update(frame, 0);
+    // Same entry choreography as the game's root screen: the water wave replays and the white wedge sweeps in.
+    const isMain = activeSpec.sceneId === 'main';
+    const elapsedEnter = Math.max(0, frame - sceneEnterFrame);
+    const entryEase = (frames: number): number =>
+      isMain
+        ? evaluateAnimFrames(
+            String(topParams.TopInTitleAnimType),
+            elapsedEnter,
+            Number(topParams.TopInTitleWait),
+            frames,
+          )
+        : 1;
+    stripMesh.position.set((1 - entryEase(Number(topParams.TopInTitleFrame))) * Number(topParams.TopInDist), 0, 0);
+    wedgeMesh.position.set((1 - entryEase(rootMeas.backdrop.siroItaFrames)) * rootMeas.backdrop.siroItaStartOffsetX, 0, 0);
+    activeBackdropEntry.backdrop.update(frame, isMain ? sceneEnterFrame : 0);
     compositor.render(frame);
     if (!notifiedReady) {
       notifiedReady = true;
