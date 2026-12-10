@@ -1,0 +1,147 @@
+{
+  "footageId": "4d6x1CIgLSc",
+  "refSize": [
+    1280,
+    720
+  ],
+  "notes": "Per-region parity against footage frames resized to refSize (INTER_AREA). Boxes are [x0, y0, x1, y1] at refSize. hueShare bands are footage value +-15% (720p 4:2:0 chroma bleed). Measured with `p3r verify region`.",
+  "regions": [
+    {
+      "id": "root-face-f250",
+      "screen": "root",
+      "frame": 250,
+      "box": [
+        110,
+        440,
+        370,
+        700
+      ],
+      "metric": "hueShare",
+      "hueDeg": [
+        165,
+        205
+      ],
+      "sat": [
+        0.1,
+        0.7
+      ],
+      "valueMin": 0.75,
+      "target": {
+        "min": 0.108,
+        "max": 0.147
+      },
+      "source": "footage f250 cyan share 0.1275; cyan is ShadowColor #9BF6FF of MI_PC0051_F000_00_CaBaOp"
+    },
+    {
+      "id": "root-face-f200",
+      "screen": "root",
+      "frame": 200,
+      "box": [
+        110,
+        440,
+        370,
+        700
+      ],
+      "metric": "hueShare",
+      "hueDeg": [
+        165,
+        205
+      ],
+      "sat": [
+        0.1,
+        0.7
+      ],
+      "valueMin": 0.75,
+      "target": {
+        "min": 0.107,
+        "max": 0.145
+      },
+      "source": "footage f200 cyan share 0.1257"
+    },
+    {
+      "id": "root-shirt-f250",
+      "screen": "root",
+      "frame": 250,
+      "box": [
+        260,
+        370,
+        420,
+        440
+      ],
+      "metric": "hueShare",
+      "hueDeg": [
+        165,
+        205
+      ],
+      "sat": [
+        0.1,
+        0.7
+      ],
+      "valueMin": 0.75,
+      "target": {
+        "max": 0.039
+      },
+      "source": "white shirt above the face; footage cyan share 0.019, band = footage + 0.02 (guards ColorTex alpha turning a whole material cyan)"
+    },
+    {
+      "id": "root-backdrop-f250",
+      "screen": "root",
+      "frame": 250,
+      "box": [
+        900,
+        150,
+        1250,
+        450
+      ],
+      "metric": "meanLabDelta",
+      "target": {
+        "max": 8
+      },
+      "source": "classroom backdrop right of the command list, clear of UI text"
+    },
+    {
+      "id": "root-shards-f250",
+      "screen": "root",
+      "frame": 250,
+      "box": [
+        0,
+        100,
+        330,
+        720
+      ],
+      "metric": "maskIoU",
+      "hueDeg": [
+        260,
+        345
+      ],
+      "satMin": 0.3,
+      "valueMin": 0.15,
+      "target": {
+        "min": 0.6
+      },
+      "source": "purple/crimson T_UI_HologramMask_A..D shards over the black type (footage RGB 82,6,125 and 91,2,42). Footage self-IoU f240-f250 0.857, f200-f250 0.782 (slow 800-frame Holog_Frame drift plus 720p chroma bleed); min 0.6 leaves room for that noise."
+    },
+    {
+      "id": "root-shards-f200",
+      "screen": "root",
+      "frame": 200,
+      "box": [
+        0,
+        100,
+        330,
+        720
+      ],
+      "metric": "maskIoU",
+      "hueDeg": [
+        260,
+        345
+      ],
+      "satMin": 0.3,
+      "valueMin": 0.15,
+      "target": {
+        "min": 0.6
+      },
+      "source": "purple/crimson T_UI_HologramMask_A..D shards over the black type (footage RGB 82,6,125 and 91,2,42). Footage self-IoU f240-f250 0.857, f200-f250 0.782 (slow 800-frame Holog_Frame drift plus 720p chroma bleed); min 0.6 leaves room for that noise."
+    }
+  ]
+}

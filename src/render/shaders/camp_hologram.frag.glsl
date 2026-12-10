@@ -4,12 +4,13 @@ uniform sampler2D u_MaskTexB_Holo;
 uniform sampler2D u_MaskTexC_Holo;
 uniform sampler2D u_MaskTexD_Holo;
 uniform sampler2D u_CA_UI_CampColorCurve;
-uniform sampler2D u_BlendFunc_DefBase;
 
 uniform float u_TransitionRate_Holo;
 uniform float u_ScaleGradient_Holo;
 uniform float u_ColorOffset_Holo;
 uniform float u_ColorID_Holo;
+// 0: write the hard-light multiplier k, 1: write the offset c (out = frame * k + c).
+uniform float u_HardLightTerm;
 
 uniform float u_TexA_StartU;
 uniform float u_TexA_StartV;
@@ -60,24 +61,23 @@ float sampleHoloLayer(
   float rate
 ) {
   float twoPi = 6.283185482025146484375;
-  vec2 pos = centeredUv + vec2(mix(endU, startU, rate), mix(endV, startV, rate));
-  float ang = mix(endRot, startRot, rate) * twoPi;
+  // Pixel_3784b7e0ddd9: pos = centered + Start + (End - Start) * rate (vec4 slots 1..8).
+  vec2 pos = centeredUv + vec2(mix(startU, endU, rate), mix(startV, endV, rate));
+  float ang = mix(startRot, endRot, rate) * twoPi;
   float c = cos(ang);
   float s = sin(ang);
   vec2 rot = vec2(dot(pos, vec2(c, -s)), dot(pos, vec2(s, c)));
-  vec2 layerUv = ((rot + vec2(0.5)) / max(scale, 0.0001)) + vec2(0.5);
+  // Scale slot .w holds 0.5 / Scale (preshader Div), subtracted after the scale.
+  float safeScale = abs(scale) > 0.0001 ? scale : 0.0001;
+  vec2 layerUv = ((rot + vec2(0.5)) / safeScale) + vec2(0.5) - (0.5 / safeScale);
   return texture(tex, layerUv).r;
 }
 
-float overlayChannel(float baseCh, float blendCh) {
-  float centered = blendCh - 0.5;
-  return abs((blendCh >= 0.5)
-    ? (1.0 - ((1.0 - baseCh) * (1.0 - (centered * 2.0))))
-    : ((blendCh * 2.0) * baseCh));
-}
-
 void main() {
-  vec2 centeredUv = vec2((v_Uv.x * 1.77777779102325439453125) - 0.888888895511627197265625, v_Uv.y - 0.5);
+  // Slate TEXCOORD has v = 0 at the top; createFullscreenQuadGeometry has v = 1 there. The base RT
+  // is still sampled with v_Uv (GL orientation).
+  vec2 slateUv = vec2(v_Uv.x, 1.0 - v_Uv.y);
+  vec2 centeredUv = vec2((slateUv.x * 1.77777779102325439453125) - 0.888888895511627197265625, slateUv.y - 0.5);
   float rate = u_TransitionRate_Holo;
 
   float a = sampleHoloLayer(u_MaskTexA_Holo, centeredUv, u_TexA_StartU, u_TexA_StartV, u_TexA_EndU, u_TexA_EndV, u_TexA_StartRot, u_TexA_EndRot, u_TexA_Scale, rate);
@@ -88,17 +88,16 @@ void main() {
   float combined = max(max(a, b), max(c, d));
   float maskSq = combined * combined;
 
-  float gradU = (maskSq * 0.100000001490116119384765625) + (((v_Uv.x - 1.0) + u_ColorOffset_Holo) * u_ScaleGradient_Holo);
+  float gradU = (maskSq * 0.100000001490116119384765625) + (((v_Uv.x - 1.0) + u_ColorOffset_Holo * 2.0) * u_ScaleGradient_Holo);
   vec4 grad = texture(u_CA_UI_CampColorCurve, vec2(gradU, u_ColorID_Holo));
   float weight = grad.a * maskSq;
   vec3 blendRgb = (weight * (grad.rgb - vec3(0.5))) + vec3(0.5);
 
-  vec3 baseRgb = texture(u_BlendFunc_DefBase, v_Uv).rgb;
-  vec3 outRgb = vec3(
-    overlayChannel(baseRgb.r, blendRgb.r),
-    overlayChannel(baseRgb.g, blendRgb.g),
-    overlayChannel(baseRgb.b, blendRgb.b)
-  );
-
-  fragColor = vec4(max(outRgb, 0.0) * v_Color.rgb, v_Color.a);
+  // Hard light against the composited frame below (the native binding of the "Texture" base),
+  // as out = base * k + c: b >= 0.5 -> k = 2 - 2b, c = 2b - 1; b < 0.5 -> k = 2b, c = 0.
+  vec3 hi = step(vec3(0.5), blendRgb);
+  vec3 hlScale = mix(blendRgb * 2.0, vec3(2.0) - blendRgb * 2.0, hi);
+  vec3 hlOffset = hi * (blendRgb * 2.0 - vec3(1.0));
+  vec3 outRgb = u_HardLightTerm > 0.5 ? hlOffset : hlScale;
+  fragColor = vec4(max(outRgb, 0.0) * v_Color.rgb, 1.0);
 }

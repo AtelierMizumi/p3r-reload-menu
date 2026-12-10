@@ -257,5 +257,15 @@
   "timing": {
     "enterMaskFrames": 18,
     "focusFadeFrames": 4
+  },
+  "evokerCrosshair": {
+    "bones": ["Jnt_L_AttachHand01_00", "Jnt_L_Hand_00"],
+    "fallbackAnchorX": 740,
+    "fallbackAnchorY": 388,
+    "unitRadius": 25.35,
+    "spinStepDeg": 90,
+    "spinDurationFrames": 5,
+    "opacity": 0.92,
+    "color": [1.0, 1.0, 1.0, 0.92]
   }
 }

@@ -42,6 +42,7 @@ describe('Global Hard Drop Shadow (BUG-SHADE-02)', () => {
     expect(mat.uniforms.uShadowOpacity.value).toBeCloseTo(equipMeas.chara.dropShadow.opacity, 4);
     expect(mat.fragmentShader).toContain('uHeroMaskTex');
     expect(mat.fragmentShader).toContain('uShadowOffsetPx');
+    expect(mat.fragmentShader).toMatch(/chara\.rgb\s*\/\s*chara\.a/);
 
     setCharaBlitShadow(mat, null);
     expect(mat.uniforms.uShadowEnabled.value).toBe(0);

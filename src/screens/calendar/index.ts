@@ -804,6 +804,8 @@ export function createCalendarScreen(): CalendarScreenModule {
       },
       ...jobModalLayers,
     ];
+    // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
+    layers.push(...backdrop.buildHologramLayers(cam));
     compositor = createCompositor(appRef.renderer, layers);
   }
 

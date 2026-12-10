@@ -1,3 +1,4 @@
+import { HOLOGRAM_CURVE_WRAP, HOLOGRAM_MASK_WRAP, hologramRate, type HologTiming } from './hologram';
 import * as THREE from 'three';
 import { loadTextureImage } from '../../engine/assets';
 import {
@@ -30,6 +31,7 @@ interface BackdropMeasurements {
     readonly campInStartFrame: number;
     readonly waterLightFrameCount: number;
     readonly hologramAlpha: number;
+    readonly hologramColorOffset: number;
     readonly monochromeRampScale: number;
     readonly monochromeInputScale: number;
     readonly monochromeContrast: number;
@@ -69,7 +71,9 @@ export interface CampBackdropConfig {
 export interface CampBackdrop {
   preload(): Promise<void>;
   buildLayers(camera: THREE.OrthographicCamera): LayerDef[];
-  update(frame: number, campEnterFrame: number): void;
+  /** MB_UI_P_Hologram shards: hard light over the finished frame; append after every screen layer. */
+  buildHologramLayers(camera: THREE.OrthographicCamera): LayerDef[];
+  update(frame: number, campEnterFrame: number, reducedMotion?: boolean): void;
   setThemeOverride(theme: CharacterThemeToken | null): void;
   dispose(): void;
 }
@@ -183,6 +187,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   const holoRow = (params.DT_CampHologramTable[config.hologramRowKey] ??
     params.DT_CampHologramTable.Top) as Record<string, number>;
   const byteMax = lookAdjust.heroCapture.HeroCaptureBgColor.A;
+  const hologTiming = params.DT_CampParamHolog.NewRow as unknown as HologTiming;
 
   const monoScene = create2DScene('backdrop-monochrome');
   const gradAScene = create2DScene('backdrop-grad-a');
@@ -320,6 +325,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   const holoMat = createMaterial('MI_UI_P_CampHologram', {
     scalars: {
       ScaleGradient_Holo: holoRow.ScaleGradient_Holo ?? 1,
+      ColorOffset_Holo: rootMeas.backdrop.hologramColorOffset,
       TexA_StartU: holoRow.TexA_StartU ?? 0,
       TexA_StartV: holoRow.TexA_StartV ?? 0,
       TexA_EndU: holoRow.TexA_EndU ?? 0,
@@ -397,7 +403,6 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
 
   const zeroClearColor = new THREE.Color(0, 0, 0);
   const savedClearColor = new THREE.Color();
-  const HOLO_RAW_TARGET = 'RT_UI_Camp_HoloRaw';
 
   const themeBlitScene = create2DScene('backdrop-theme-blit');
   const themeBlitQuad = createFullscreenQuadGeometry();
@@ -473,12 +478,10 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   ): Promise<THREE.Texture | null> {
     const img = await loadTextureImage(url);
     if (!img) return null;
-    const tex = createImageTexture(img, false);
-    if (srgb) {
-      tex.colorSpace = THREE.SRGBColorSpace;
-    }
-    tex.wrapS = wrap;
-    tex.wrapT = wrap;
+    const tex = createImageTexture(img, false, {
+      colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace,
+      wrap,
+    });
     ownedTextures.push(tex);
     return tex;
   }
@@ -498,6 +501,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
         holoBTex,
         holoCTex,
         holoDTex,
+        holoCurveTex,
       ] = await Promise.all([
         loadTex(fieldMeas.url, THREE.ClampToEdgeWrapping, true),
         curveUrl ? loadTex(curveUrl, THREE.ClampToEdgeWrapping, false) : Promise.resolve(null),
@@ -505,10 +509,11 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
         loadTex(assets[TEX_KEYS.waveWarp1], THREE.RepeatWrapping),
         loadTex(assets[TEX_KEYS.caustics], THREE.RepeatWrapping),
         loadTex(assets[TEX_KEYS.commonAlp], THREE.RepeatWrapping),
-        loadTex(assets[TEX_KEYS.holoA], THREE.RepeatWrapping),
-        loadTex(assets[TEX_KEYS.holoB], THREE.RepeatWrapping),
-        loadTex(assets[TEX_KEYS.holoC], THREE.RepeatWrapping),
-        loadTex(assets[TEX_KEYS.holoD], THREE.RepeatWrapping),
+        loadTex(assets[TEX_KEYS.holoA], HOLOGRAM_MASK_WRAP),
+        loadTex(assets[TEX_KEYS.holoB], HOLOGRAM_MASK_WRAP),
+        loadTex(assets[TEX_KEYS.holoC], HOLOGRAM_MASK_WRAP),
+        loadTex(assets[TEX_KEYS.holoD], HOLOGRAM_MASK_WRAP),
+        curveUrl ? loadTex(curveUrl, HOLOGRAM_CURVE_WRAP, false) : Promise.resolve(null),
       ]);
 
       monoMat.uniforms.u_RT_Temp1.value = fieldTex;
@@ -526,17 +531,17 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       holoMat.uniforms.u_MaskTexB_Holo.value = holoBTex;
       holoMat.uniforms.u_MaskTexC_Holo.value = holoCTex;
       holoMat.uniforms.u_MaskTexD_Holo.value = holoDTex;
-      holoMat.uniforms.u_CA_UI_CampColorCurve.value = curveTex;
-      if (curveTex && curveTex.image && curveTex.image.height > 0) {
+      holoMat.uniforms.u_CA_UI_CampColorCurve.value = holoCurveTex;
+      if (holoCurveTex && holoCurveTex.image && holoCurveTex.image.height > 0) {
         const rowId = Number(holoMat.uniforms.u_ColorID_Holo.value ?? 0);
-        holoMat.uniforms.u_ColorID_Holo.value = (rowId + HALF) / curveTex.image.height;
+        holoMat.uniforms.u_ColorID_Holo.value = (rowId + HALF) / holoCurveTex.image.height;
       }
     })();
     return preloadPromise;
   }
 
-  function update(frame: number, campEnterFrame: number): void {
-    const elapsedCamp = Math.max(0, frame - campEnterFrame);
+  function update(frame: number, campEnterFrame: number, reducedMotion = false): void {
+    const elapsedCamp = reducedMotion ? 0 : Math.max(0, frame - campEnterFrame);
     const timeSec = elapsedCamp / meta.fps;
 
     waveMat.uniforms.u_Time.value = timeSec;
@@ -552,8 +557,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     waterAPool.setDefAndFrame(wlIndex, 0);
     waterBPool.setDefAndFrame(wlIndex, 0);
 
-    const holoCycle = Math.max(1, holoRow.Holog_Frame ?? 1);
-    holoMat.uniforms.u_TransitionRate_Holo.value = (elapsedCamp % holoCycle) / holoCycle;
+    holoMat.uniforms.u_TransitionRate_Holo.value = hologramRate(elapsedCamp, hologTiming);
   }
 
   function buildLayers(camera: THREE.OrthographicCamera): LayerDef[] {
@@ -634,23 +638,12 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
         camera,
       },
       {
-        id: 'backdrop-hologram-blit',
-        target: HOLO_RAW_TARGET,
-        clear: true,
-        blendMode: 'opaque',
-        render: (ctx) => {
-          holoMat.uniforms.u_BlendFunc_DefBase.value = ctx.getTargetTexture('RT_UI_Camp_Temp1');
-        },
-        scene: holoScene,
-        camera,
-      },
-      {
         id: 'backdrop-theme-blit',
         target: BACKDROP_FINAL_TARGET,
         clear: true,
         blendMode: 'opaque',
         render: (ctx) => {
-          themeBlitMat.uniforms.uTex.value = ctx.getTargetTexture(HOLO_RAW_TARGET);
+          themeBlitMat.uniforms.uTex.value = ctx.getTargetTexture('RT_UI_Camp_Temp1');
         },
         scene: themeBlitScene,
         camera,
@@ -664,6 +657,31 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
           screenBlitMat.uniforms.uTex.value = ctx.getTargetTexture(BACKDROP_FINAL_TARGET);
         },
         scene: screenBlitScene,
+        camera,
+      },
+    ];
+  }
+
+  function buildHologramLayers(camera: THREE.OrthographicCamera): LayerDef[] {
+    return [
+      {
+        id: 'camp-hologram-multiply',
+        target: null,
+        blendMode: 'multiply',
+        render: () => {
+          holoMat.uniforms.u_HardLightTerm.value = 0;
+        },
+        scene: holoScene,
+        camera,
+      },
+      {
+        id: 'camp-hologram-add',
+        target: null,
+        blendMode: 'additive',
+        render: () => {
+          holoMat.uniforms.u_HardLightTerm.value = 1;
+        },
+        scene: holoScene,
         camera,
       },
     ];
@@ -741,6 +759,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   return {
     preload,
     buildLayers,
+    buildHologramLayers,
     update,
     setThemeOverride,
     dispose,
