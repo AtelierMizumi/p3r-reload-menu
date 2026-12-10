@@ -75,7 +75,7 @@ public static class Program
             p.Contains("/BP_", StringComparison.OrdinalIgnoreCase)
             || p.Contains("/WBP_", StringComparison.OrdinalIgnoreCase)
             || p.Contains("/ABP_", StringComparison.OrdinalIgnoreCase)));
-        bool effectiveShaders = readShaders || mode == "shader";
+        bool effectiveShaders = readShaders || mode == "shader" || mode == "uniforms";
 
         using var provider = ExtractorContext.CreateProvider(paksDir, mappingsPath, effectiveScripts, effectiveShaders);
         var manifest = new ManifestWriter(outDir);
@@ -90,6 +90,7 @@ public static class Program
             "font" => FontMode.Execute(provider, inputs, outDir, manifest),
             "raw" => RawMode.Execute(provider, inputs, outDir, manifest),
             "shader" => ShaderMode.Execute(provider, inputs, outDir, manifest),
+            "uniforms" => UniformsMode.Execute(provider, inputs, outDir, manifest),
             _ => UnknownMode(mode)
         };
     }
@@ -104,6 +105,6 @@ public static class Program
     private static void PrintUsage()
     {
         Console.WriteLine("Usage: extractor <mode> --paks <dir> [--mappings <json>] [--in <list.txt|assetPath>] --out <outDir> [--scripts] [--shaders]");
-        Console.WriteLine("Modes: list, json, texture, mesh, anim, font, raw, shader");
+        Console.WriteLine("Modes: list, json, texture, mesh, anim, font, raw, shader, uniforms");
     }
 }

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createClock } from '../../../src/engine/clock';
 import { createMenuMachine } from '../../../src/engine/fsm';
@@ -109,5 +111,39 @@ describe('screen/root (root.idle)', () => {
 
     input.dispose();
     clock.dispose();
+  });
+
+  it('maps suiteki water splash to T_UI_Camp_03/04/05 sprites 140..149 instead of Fortune card texture', () => {
+    const suiteki = (measurements['root-layout'] as {
+      readonly suiteki: {
+        readonly startSpriteIndex: number;
+        readonly frameCount: number;
+        readonly scaleX: number;
+        readonly scaleY: number;
+      };
+    }).suiteki;
+    expect(suiteki.startSpriteIndex).toBe(140);
+    expect(suiteki.frameCount).toBe(10);
+
+    const campFrames = sprites.SPR_UI_Camp.frames['0'];
+    for (let offset = 0; offset < suiteki.frameCount; offset += 1) {
+      const spr = campFrames[suiteki.startSpriteIndex + offset];
+      expect(spr).toBeDefined();
+      expect(spr.width).toBe(960);
+      expect(spr.height).toBe(948);
+      expect(spr.texture).toMatch(/T_UI_Camp_0[345]_texture\.png$/);
+    }
+  });
+
+  it('draws selected black root label after white cursor mask using stencil-not-equal and guards initial bounce', () => {
+    const src = readFileSync(resolve(__dirname, '../../../src/screens/root/index.ts'), 'utf8');
+    const maskIdx = src.indexOf("id: 'root-white-cursor-mask'");
+    const blackIdx = src.indexOf("id: 'root-selected-black-spr'");
+    const redIdx = src.indexOf("id: 'root-selected-spr'");
+    expect(maskIdx).toBeGreaterThan(-1);
+    expect(blackIdx).toBeGreaterThan(maskIdx);
+    expect(redIdx).toBeGreaterThan(blackIdx);
+    expect(src).toContain("blendMode: 'stencil-not-equal'");
+    expect(src).toContain('TopInWhiteCursorWait');
   });
 });

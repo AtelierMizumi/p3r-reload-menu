@@ -55,10 +55,11 @@ float evalClipAndMask(vec2 uv) {
 
 void main() {
   vec4 chara = texture2D(uCharaTex, vUv);
+  vec3 straightRgb = chara.a > 0.0001 ? clamp(chara.rgb / chara.a, 0.0, 1.0) : vec3(0.0);
   float mainA = clamp(chara.a * evalClipAndMask(vUv), 0.0, 1.0);
 
   if (uShadowEnabled < 0.5 || uShadowOpacity <= 0.0) {
-    gl_FragColor = vec4(chara.rgb, mainA);
+    gl_FragColor = vec4(straightRgb, mainA);
     #include <colorspace_fragment>
     return;
   }
@@ -70,7 +71,7 @@ void main() {
 
   float outA = mainA + shA * (1.0 - mainA);
   vec3 outRgb = outA > 0.0001
-    ? (chara.rgb * mainA + uShadowColor * shA * (1.0 - mainA)) / outA
+    ? (straightRgb * mainA + uShadowColor * shA * (1.0 - mainA)) / outA
     : vec3(0.0);
 
   gl_FragColor = vec4(outRgb, outA);

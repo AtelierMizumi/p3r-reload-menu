@@ -27,8 +27,13 @@
     }
   },
   "campShader": {
-    "shadowDesaturation": 0.5,
+    "shadowDesaturation": 0.0,
     "celStepEdge": 0.015,
+    "shadeAlphaCeil": 1.01,
+    "sphereFlattenBias": 0.3,
+    "preshaderSoftnessFloor": 0.0001,
+    "downwardOffsetScale": 0.5,
+    "lightOffsetSource": "lookAdjust",
     "gradStrength": 0.16,
     "gradBoost": 1.2,
     "gradMix": 0.85,

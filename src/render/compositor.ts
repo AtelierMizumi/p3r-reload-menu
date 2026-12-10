@@ -10,7 +10,8 @@ export type BlendMode =
   | 'subtract'
   | 'opaque'
   | 'mask'
-  | 'stencil';
+  | 'stencil'
+  | 'stencil-not-equal';
 
 export interface BlendStateSpec {
   blending: THREE.Blending;
@@ -442,6 +443,15 @@ export function resolveBlendState(mode: BlendMode, stencilRef = 1): BlendStateSp
         stencilZPass: THREE.KeepStencilOp,
         colorWrite: true,
       };
+    case 'stencil-not-equal':
+      return {
+        blending: THREE.NormalBlending,
+        stencilWrite: true,
+        stencilFunc: THREE.NotEqualStencilFunc,
+        stencilRef,
+        stencilZPass: THREE.KeepStencilOp,
+        colorWrite: true,
+      };
     case 'normal':
     default:
       return {
@@ -604,13 +614,58 @@ export function create2DWebGLRenderer(canvas: HTMLCanvasElement): THREE.WebGLRen
   return renderer;
 }
 
-/** Wrap a decoded HTMLImageElement into a Three.js Texture with DirectX/UE top-down UV orientation. */
-export function createImageTexture(image: HTMLImageElement, flipY = false): THREE.Texture {
+export interface ImageTextureOptions {
+  readonly colorSpace?: THREE.ColorSpace;
+  readonly wrap?: THREE.Wrapping;
+}
+
+const sharedImageTextures = new WeakMap<HTMLImageElement, Map<string, THREE.Texture>>();
+const pendingTextureUploads = new Set<THREE.Texture>();
+
+/**
+ * Textures created since the last call, not yet guaranteed to be on the GPU. The app uploads them
+ * with `renderer.initTexture` behind the loading badge or in idle time, so a screen's first frame
+ * does not pay for the upload in the middle of its enter animation.
+ */
+export function takePendingTextureUploads(): THREE.Texture[] {
+  const out = [...pendingTextureUploads];
+  pendingTextureUploads.clear();
+  return out;
+}
+
+/**
+ * Wrap a decoded HTMLImageElement into a Three.js Texture with DirectX/UE top-down UV orientation.
+ *
+ * Every screen and every Camp backdrop loads the same `T_UI_Camp_*` atlases. One texture per
+ * (image, sampler settings) means each atlas is uploaded to the GPU once, instead of again on the
+ * first frame of every screen, where a 4096x2048 upload stalls the screen transition.
+ */
+export function createImageTexture(
+  image: HTMLImageElement,
+  flipY = false,
+  options: ImageTextureOptions = {},
+): THREE.Texture {
+  const colorSpace = options.colorSpace ?? THREE.NoColorSpace;
+  const wrap = options.wrap ?? THREE.ClampToEdgeWrapping;
+  const key = `${flipY}|${colorSpace}|${wrap}`;
+  let byKey = sharedImageTextures.get(image);
+  if (!byKey) {
+    byKey = new Map();
+    sharedImageTextures.set(image, byKey);
+  }
+  const cached = byKey.get(key);
+  if (cached) return cached;
+
   const tex = new THREE.Texture(image);
   tex.flipY = flipY;
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
+  tex.colorSpace = colorSpace;
+  tex.wrapS = wrap;
+  tex.wrapT = wrap;
   tex.needsUpdate = true;
+  byKey.set(key, tex);
+  pendingTextureUploads.add(tex);
   return tex;
 }
 

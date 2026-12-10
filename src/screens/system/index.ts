@@ -5,6 +5,7 @@ import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
 import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
+import { isReducedMotion } from '../../engine/motion';
 import { assets, fixture, meta, plg, sprites } from '../../generated';
 import type { PlgShapeDef } from '../../generated/plg';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
@@ -234,6 +235,7 @@ export function createSystemScreen(): SystemScreenModule {
 
   const textCache = createSystemTextCache();
   const baseBatch = createSpriteBatch();
+  const selectedOutsideBatch = createSpriteBatch();
   const selectedBatch = createSpriteBatch();
   const overlayBatch = createSpriteBatch();
   const modalBatch = createSpriteBatch();
@@ -249,6 +251,7 @@ export function createSystemScreen(): SystemScreenModule {
   const topBaseSprScene = create2DScene('system-top-base-spr');
   const topRedCursorScene = create2DScene('system-top-red-cursor');
   const topWhiteCursorScene = create2DScene('system-top-white-cursor');
+  const topSelectedOutsideScene = create2DScene('system-top-selected-outside-spr');
   const topSelectedSprScene = create2DScene('system-top-selected-spr');
   const subBgScene = create2DScene('system-sub-bg');
   const subListScene = create2DScene('system-sub-list');
@@ -554,6 +557,7 @@ export function createSystemScreen(): SystemScreenModule {
         { id: 'system-top-red-cursor', target: null, scene: topRedCursorScene, camera: cam, blendMode: 'normal' },
         { id: 'system-top-white-cursor-fill', target: null, scene: topWhiteCursorScene, camera: cam, blendMode: 'normal' },
         { id: 'system-top-white-cursor-mask', target: null, scene: topWhiteCursorScene, camera: cam, blendMode: 'mask', stencilRef: 1 },
+        { id: 'system-top-selected-outside-spr', target: null, scene: topSelectedOutsideScene, camera: cam, blendMode: 'stencil-not-equal', stencilRef: 1 },
         { id: 'system-top-selected-spr', target: null, scene: topSelectedSprScene, camera: cam, blendMode: 'stencil', stencilRef: 1 },
         { id: 'system-sub-list', target: null, scene: subListScene, camera: cam, blendMode: 'normal' },
         { id: 'system-sub-ui', target: null, scene: subUiScene, camera: cam, blendMode: 'normal' },
@@ -561,6 +565,8 @@ export function createSystemScreen(): SystemScreenModule {
         { id: 'system-overlay', target: null, scene: overlayScene, camera: cam, blendMode: 'normal' },
         { id: 'system-modal', target: null, scene: modalScene, camera: cam, blendMode: 'normal' },
       ];
+      // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
+      layers.push(...backdrop.buildHologramLayers(cam));
       compositor = createCompositor(appRef.renderer, layers);
     }
   }
@@ -680,8 +686,9 @@ export function createSystemScreen(): SystemScreenModule {
     }
 
     if (charaStage && charaBlitMat && charaBlitMesh) {
+      const reducedMotion = appRef ? isReducedMotion(appRef.clock.mode) : false;
       const targetAnim =
-        elapsed < m.systemTop.hero.animInFrames
+        !reducedMotion && elapsed < m.systemTop.hero.animInFrames
           ? m.systemTop.hero.animIn
           : m.systemTop.hero.animLoop;
       if (currentHeroAnim !== targetAnim) {
@@ -746,7 +753,7 @@ export function createSystemScreen(): SystemScreenModule {
         const tsx = rect.scaleX;
         const tsy = rect.scaleY;
 
-        drawSprite(baseBatch, spr, {
+        drawSprite(selectedOutsideBatch, spr, {
           x: itemX,
           y: itemY,
           scaleX: tsx,
@@ -882,6 +889,7 @@ export function createSystemScreen(): SystemScreenModule {
     );
 
     topBaseSprScene.add(baseBatch.buildMeshes(resolveTexture));
+    topSelectedOutsideScene.add(selectedOutsideBatch.buildMeshes(resolveTexture));
     topSelectedSprScene.add(selectedBatch.buildMeshes(resolveTexture));
     overlayScene.add(overlayBatch.buildMeshes(resolveTexture));
 
@@ -3062,7 +3070,8 @@ export function createSystemScreen(): SystemScreenModule {
       if (!compositor || !backdrop) return;
       syncFromFsm();
 
-      backdrop.update(frame, campOpenFrame);
+      const reducedMotion = isReducedMotion(appRef.clock.mode);
+      backdrop.update(frame, campOpenFrame, reducedMotion);
       charaStage?.setLookAdjustKey(
         currentSubState === 'system.config' || currentSubState === 'system.configDetail' ? 'Config' : null,
       );
@@ -3093,7 +3102,7 @@ export function createSystemScreen(): SystemScreenModule {
           charaStage
         ) {
           const targetAnim =
-            elapsedSys < mSys.systemTop.hero.animInFrames
+            !reducedMotion && elapsedSys < mSys.systemTop.hero.animInFrames
               ? mSys.systemTop.hero.animIn
               : mSys.systemTop.hero.animLoop;
           if (currentHeroAnim !== targetAnim) {
@@ -3118,6 +3127,7 @@ export function createSystemScreen(): SystemScreenModule {
       clearSceneObjects(topBaseSprScene);
       clearSceneObjects(topRedCursorScene);
       clearSceneObjects(topWhiteCursorScene);
+      clearSceneObjects(topSelectedOutsideScene);
       clearSceneObjects(topSelectedSprScene);
       clearSceneObjects(subBgScene);
       clearSceneObjects(subListScene);
@@ -3126,6 +3136,7 @@ export function createSystemScreen(): SystemScreenModule {
       clearSceneObjects(overlayScene);
       clearSceneObjects(modalScene);
       baseBatch.clear();
+      selectedOutsideBatch.clear();
       selectedBatch.clear();
       overlayBatch.clear();
       modalBatch.clear();
@@ -3173,6 +3184,7 @@ export function createSystemScreen(): SystemScreenModule {
       configBgBlitMat.dispose();
       textCache.dispose();
       baseBatch.clear();
+      selectedOutsideBatch.clear();
       selectedBatch.clear();
       overlayBatch.clear();
       modalBatch.clear();

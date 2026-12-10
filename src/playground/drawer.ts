@@ -1,4 +1,5 @@
 import type { AudioEngine } from '../audio/engine';
+import { getMotionMode, setMotionMode, subscribeMotionMode } from '../engine/motion';
 import {
   enablePlayground,
   getPlaygroundState,
@@ -152,6 +153,14 @@ export function mountPlaygroundDrawer(
   });
   body.append(makeSectionLabel('Makoto Accessories'), propsBtn);
 
+  const motionBtn = makeChoiceButton('Motion Budget: Auto', () => {
+    const cur = getMotionMode();
+    const next = cur === 'auto' ? 'reduced' : cur === 'reduced' ? 'full' : 'auto';
+    setMotionMode(next);
+    onChanged?.();
+  });
+  body.append(makeSectionLabel('Motion Budget'), motionBtn);
+
   const muteBtn = makeChoiceButton('Camp Audio BGM: ON', () => {
     if (!audio) return;
     audio.unlock();
@@ -215,6 +224,15 @@ export function mountPlaygroundDrawer(
       : 'Headphones + MP3 Props: OFF';
     propsBtn.style.background = s.propsEnabled ? m.activeBgCss : 'transparent';
     propsBtn.style.color = s.propsEnabled ? m.activeTextCss : m.textCss;
+    const motionMode = getMotionMode();
+    motionBtn.textContent =
+      motionMode === 'reduced'
+        ? 'Motion: Reduced'
+        : motionMode === 'full'
+          ? 'Motion: Full'
+          : 'Motion: Auto';
+    motionBtn.style.background = motionMode === 'reduced' ? m.activeBgCss : 'transparent';
+    motionBtn.style.color = motionMode === 'reduced' ? m.activeTextCss : m.textCss;
     if (audio) {
       const muted = audio.isMuted();
       muteBtn.textContent = muted ? 'Camp Audio BGM: MUTED' : 'Camp Audio BGM: ON';
@@ -248,12 +266,14 @@ export function mountPlaygroundDrawer(
   });
 
   const unsub = subscribePlaygroundState(syncUi);
+  const unsubMotion = subscribeMotionMode(() => syncUi());
   const unsubAudio = audio?.subscribeSettings ? audio.subscribeSettings(() => syncUi()) : null;
   syncUi();
   document.body.appendChild(container);
 
   return () => {
     unsub();
+    unsubMotion();
     unsubAudio?.();
     container.remove();
   };

@@ -4,6 +4,8 @@ import { meta, params } from '../../../src/generated';
 import {
   applyBlendState,
   createCompositor,
+  createImageTexture,
+  takePendingTextureUploads,
   resolveBlendState,
   type CompositorRenderer,
   type LayerDef,
@@ -31,6 +33,13 @@ describe('2D layer compositor', () => {
     expect(stencilTest.stencilWrite).toBe(true);
     expect(stencilTest.stencilFunc).toBe(THREE.EqualStencilFunc);
     expect(stencilTest.colorWrite).toBe(true);
+
+    const stencilNotEqual = resolveBlendState('stencil-not-equal', 1);
+    expect(stencilNotEqual.stencilWrite).toBe(true);
+    expect(stencilNotEqual.stencilFunc).toBe(THREE.NotEqualStencilFunc);
+    expect(stencilNotEqual.stencilRef).toBe(1);
+    expect(stencilNotEqual.stencilZPass).toBe(THREE.KeepStencilOp);
+    expect(stencilNotEqual.colorWrite).toBe(true);
   });
 
   it('preserves exact layer order and executes render-target chain', () => {
@@ -156,5 +165,40 @@ describe('2D layer compositor', () => {
     applyBlendState(mat, resolveBlendState('opaque'));
     expect(mat.version).toBe(vAfterOpaque);
     mat.dispose();
+  });
+  it('shares one GPU texture per image and sampler settings across screens (no per-screen re-upload)', () => {
+    const img = { width: 4, height: 4 } as unknown as HTMLImageElement;
+    const a = createImageTexture(img, false);
+    const b = createImageTexture(img, false);
+    expect(b).toBe(a);
+    expect(a.flipY).toBe(false);
+    expect(a.minFilter).toBe(THREE.LinearFilter);
+
+    const flipped = createImageTexture(img, true);
+    expect(flipped).not.toBe(a);
+    expect(flipped.flipY).toBe(true);
+
+    const wrapped = createImageTexture(img, false, {
+      colorSpace: THREE.SRGBColorSpace,
+      wrap: THREE.RepeatWrapping,
+    });
+    expect(wrapped).not.toBe(a);
+    expect(wrapped.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(wrapped.wrapS).toBe(THREE.RepeatWrapping);
+    expect(wrapped.wrapT).toBe(THREE.RepeatWrapping);
+    expect(createImageTexture(img, false, { colorSpace: THREE.SRGBColorSpace, wrap: THREE.RepeatWrapping })).toBe(wrapped);
+    expect(a.colorSpace).toBe(THREE.NoColorSpace);
+    expect(a.wrapS).toBe(THREE.ClampToEdgeWrapping);
+
+    const other = { width: 4, height: 4 } as unknown as HTMLImageElement;
+    expect(createImageTexture(other, false)).not.toBe(a);
+  });
+  it('queues each newly created image texture once for an ahead-of-time GPU upload', () => {
+    takePendingTextureUploads();
+    const img = { width: 4, height: 4 } as unknown as HTMLImageElement;
+    const tex = createImageTexture(img, false);
+    createImageTexture(img, false);
+    expect(takePendingTextureUploads()).toEqual([tex]);
+    expect(takePendingTextureUploads()).toEqual([]);
   });
 });

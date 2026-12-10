@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createAudio, type AudioEngine } from './audio/engine';
 import { preloadState } from './engine/assets';
 import { createClock, type Clock, type ClockMode } from './engine/clock';
+import { takePendingTextureUploads } from './render/compositor';
 import {
   createMenuMachine,
   type MenuMachine,
@@ -230,6 +231,13 @@ export function createApp(config: AppConfig): P3RApp {
   let loadingBadgeTimer: ReturnType<typeof setTimeout> | null = null;
   const loadingBadgeEl = mode === 'realtime' ? mountLoadingBadge(runtimeMeas.loadingBadge) : null;
 
+  /** Upload textures created by preloads now, while the previous frame is held, not on the next screen's first frame. */
+  function uploadPendingTextures(): void {
+    for (const tex of takePendingTextureUploads()) {
+      renderer.initTexture(tex);
+    }
+  }
+
   function setLoadingHold(subStateId: SubStateId | null): void {
     awaitingPreloadFor = subStateId;
     if (canvas.dataset) {
@@ -396,6 +404,7 @@ export function createApp(config: AppConfig): P3RApp {
       ])
         .catch((err: unknown) => console.warn('preload failed; will retry on next entry', err))
         .then(() => {
+          if (holdFrame) uploadPendingTextures();
           if (awaitingPreloadFor === to.subStateId) setLoadingHold(null);
           if (!seekReplayMode && isReady && fsm.state().subStateId === to.subStateId) {
             if (holdFrame && from.screenId !== to.screenId && clock.frame > transitionFrame) {
@@ -489,6 +498,7 @@ export function createApp(config: AppConfig): P3RApp {
     preloadState('root.idle'),
     rootScreen?.preload?.('root.idle') ?? Promise.resolve(),
   ]).then(() => {
+    if (mode === 'realtime') uploadPendingTextures();
     isReady = true;
     renderFrame(clock.frame);
     scheduleBackgroundPrefetch();

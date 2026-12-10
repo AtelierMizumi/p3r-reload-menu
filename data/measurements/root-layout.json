@@ -197,19 +197,23 @@
       "bgCss": "rgba(6, 18, 48, 0.92)",
       "borderCss": "#49d6ff",
       "textCss": "#ffffff"
+    },
+    "motion": {
+      "storageKey": "p3r.motion.mode.v1"
     }
   },
   "suiteki": {
-    "startSpriteIndex": 95,
-    "frameCount": 22,
-    "scaleX": 8.0,
-    "scaleY": 13.5
+    "startSpriteIndex": 140,
+    "frameCount": 10,
+    "scaleX": 2.0,
+    "scaleY": 1.13924
   },
   "backdrop": {
     "campInStartFrame": 138,
     "waterLightFrameCount": 30,
     "defaultFovDeg": 37.35,
     "hologramAlpha": 0.35,
+    "hologramColorOffset": 0.12,
     "monochromeRampScale": 1.08,
     "monochromeInputScale": 0.36,
     "monochromeContrast": 0,

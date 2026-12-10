@@ -6,6 +6,7 @@ import type { AudioEngine, AudioSettings } from '../../../src/audio/engine';
 import { createClock } from '../../../src/engine/clock';
 import { createMenuMachine } from '../../../src/engine/fsm';
 import { measurements, menuGraph, meta, sprites } from '../../../src/generated';
+import { getCampCharaAdjustForScreen } from '../../../src/render/chara3d';
 import { cssFontFamily } from '../../../src/render/fontCss';
 import { createSystemScreen } from '../../../src/screens/system';
 import {
@@ -556,5 +557,14 @@ describe('system screen FSM and all 9 sub-states', () => {
     expect(screen.onAction?.('left', 7925)).toBe(true);
     expect(audioState.bgmTrackId).toBe('bgm_037');
     expect(screen.getDebugState().configDetailSelectedValue).toBe('Color Your Night');
+  });
+
+  it('uses distinct lookAdjust.campChara.Config row for system.config / system.configDetail', () => {
+    const sysRow = getCampCharaAdjustForScreen('system');
+    const cfgRow = getCampCharaAdjustForScreen('system', 'Config');
+    expect(cfgRow).not.toEqual(sysRow);
+
+    const src = readFileSync(resolve(__dirname, '../../../src/screens/system/index.ts'), 'utf8');
+    expect(src).toContain("currentSubState === 'system.config' || currentSubState === 'system.configDetail' ? 'Config' : null");
   });
 });

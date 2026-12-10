@@ -13,7 +13,14 @@ import {
   text,
   uim,
 } from '../../../src/generated';
-import { createSkillScreen, getSkillPartyMembers, resolveSkillInfo } from '../../../src/screens/skill';
+import {
+  advanceCrosshairSpin,
+  createCrosshairSpinState,
+  createSkillScreen,
+  evalCrosshairAngleRad,
+  getSkillPartyMembers,
+  resolveSkillInfo,
+} from '../../../src/screens/skill';
 
 describe('screen/skill (skill.partySelect & UNVERIFIED-VISUAL skill.targetSelect)', () => {
   it('exposes skill.partySelect and skill.targetSelect subStates and verifies required generated assets', () => {
@@ -300,5 +307,26 @@ describe('screen/skill (skill.partySelect & UNVERIFIED-VISUAL skill.targetSelect
 
     skill.dispose();
     clock.dispose();
+  });
+
+  it('rotates Evoker crosshair clockwise by +90 deg over 5 frames per selection change and snaps under reduced motion', () => {
+    let spin = createCrosshairSpinState();
+    expect(evalCrosshairAngleRad(spin, 0, 5, 90, false)).toBeCloseTo(0, 5);
+
+    spin = advanceCrosshairSpin(spin, 10, 5, 90, false);
+    expect(evalCrosshairAngleRad(spin, 10, 5, 90, false)).toBeCloseTo(0, 5);
+    const mid = evalCrosshairAngleRad(spin, 12.5, 5, 90, false);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(Math.PI / 2);
+    expect(evalCrosshairAngleRad(spin, 15, 5, 90, false)).toBeCloseTo(Math.PI / 2, 5);
+
+    // Interrupt mid-spin -> continues smoothly toward +180 deg
+    spin = advanceCrosshairSpin(spin, 20, 5, 90, false);
+    spin = advanceCrosshairSpin(spin, 22, 5, 90, false);
+    expect(evalCrosshairAngleRad(spin, 27, 5, 90, false)).toBeCloseTo((3 * Math.PI) / 2, 5);
+
+    // Reduced motion snaps immediately
+    spin = advanceCrosshairSpin(spin, 30, 5, 90, true);
+    expect(evalCrosshairAngleRad(spin, 30, 5, 90, true)).toBeCloseTo(2 * Math.PI, 5);
   });
 });

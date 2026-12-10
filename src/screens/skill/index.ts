@@ -4,6 +4,7 @@ import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
 import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
+import { isReducedMotion } from '../../engine/motion';
 import {
   assets,
   fixture,
@@ -40,7 +41,7 @@ import {
 } from '../../render/text';
 import { createUimPlayer } from '../../render/uim';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
-import { evaluateAnimFrames } from '../shared/easing';
+import { evaluateAnimFrames, evaluateEasing } from '../shared/easing';
 import {
   clearKeyHelpHitRegions,
   drawKeyHelpBar,
@@ -284,6 +285,56 @@ interface SkillLayoutMeasurement {
     readonly enterMaskFrames: number;
     readonly focusFadeFrames: number;
   };
+  readonly evokerCrosshair: {
+    readonly bones: readonly string[];
+    readonly fallbackAnchorX: number;
+    readonly fallbackAnchorY: number;
+    readonly unitRadius: number;
+    readonly spinStepDeg: number;
+    readonly spinDurationFrames: number;
+    readonly opacity: number;
+    readonly color: RgbaTuple;
+  };
+}
+
+export interface CrosshairSpinState {
+  readonly fromRad: number;
+  readonly targetRad: number;
+  readonly startFrame: number;
+}
+
+export function createCrosshairSpinState(): CrosshairSpinState {
+  return { fromRad: 0, targetRad: 0, startFrame: 0 };
+}
+
+export function evalCrosshairAngleRad(
+  spin: CrosshairSpinState,
+  frame: number,
+  durationFrames: number,
+  _stepDeg: number,
+  reducedMotion: boolean,
+): number {
+  if (reducedMotion || durationFrames <= 0) return spin.targetRad;
+  const t = Math.min(1, Math.max(0, (frame - spin.startFrame) / durationFrames));
+  if (t >= 1) return spin.targetRad;
+  const eased = evaluateEasing('EaseInOut', t);
+  return spin.fromRad + (spin.targetRad - spin.fromRad) * eased;
+}
+
+export function advanceCrosshairSpin(
+  spin: CrosshairSpinState,
+  frame: number,
+  durationFrames: number,
+  stepDeg: number,
+  reducedMotion: boolean,
+): CrosshairSpinState {
+  const currentRad = evalCrosshairAngleRad(spin, frame, durationFrames, stepDeg, reducedMotion);
+  const nextTarget = spin.targetRad + THREE.MathUtils.degToRad(stepDeg);
+  return {
+    fromRad: reducedMotion ? nextTarget : currentRad,
+    targetRad: nextTarget,
+    startFrame: frame,
+  };
 }
 
 const SKILL_MEAS = measurements['skill-layout'] as SkillLayoutMeasurement;
@@ -336,7 +387,8 @@ uniform vec3 uHighlightTint;
 varying vec2 vUv;
 void main() {
   vec4 chara = texture2D(uCharaTex, vUv);
-  gl_FragColor = vec4(chara.rgb, chara.a);
+  vec3 straightRgb = chara.a > 0.0001 ? clamp(chara.rgb / chara.a, 0.0, 1.0) : vec3(0.0);
+  gl_FragColor = vec4(straightRgb, chara.a);
   #include <colorspace_fragment>
 }
 `;
@@ -594,6 +646,7 @@ export function createSkillScreen(): SkillScreenModule {
   let campOpenFrame = SKILL_MEAS.backdrop.campInStartFrame;
   let screenEnterFrame = 0;
   let focusChangeFrame = 0;
+  let crosshairSpin = createCrosshairSpinState();
 
   let compositor: Compositor | null = null;
   let backdrop: CampBackdrop | null = null;
@@ -609,6 +662,7 @@ export function createSkillScreen(): SkillScreenModule {
   const titlePlgScene = create2DScene('skill-title-plg');
   const silhouetteScene = create2DScene('skill-silhouette');
   const charaScene = create2DScene('skill-chara3d');
+  const crosshairScene = create2DScene('skill-crosshair');
   const rightWedgeScene = create2DScene('skill-right-wedge');
   const polyUnderScene = create2DScene('skill-poly-under');
   const panelSprScene = create2DScene('skill-panel-spr');
@@ -706,6 +760,30 @@ export function createSkillScreen(): SkillScreenModule {
 
   const gunLoopPlayer = createUimPlayer(uim.UIM_UI_Camp_Skill_Gun_Loop);
   const gunLoopGeom = gunLoopPlayer.geometryAt(0);
+  const ec = SKILL_MEAS.evokerCrosshair;
+  const crosshairMat = createBasicMaterial2D({ opacity: ec.opacity });
+  setBasicColor(crosshairMat, ec.color);
+  const crosshairGroup = new THREE.Group();
+  const QUARTER_TURN_COUNT = 4;
+  for (let k = 0; k < QUARTER_TURN_COUNT; k += 1) {
+    const streak = createMesh2D(gunLoopGeom, crosshairMat, 0, 0, 0);
+    streak.rotation.z = k * (Math.PI / 2);
+    streak.frustumCulled = false;
+    crosshairGroup.add(streak);
+  }
+  crosshairGroup.position.set(ec.fallbackAnchorX, ec.fallbackAnchorY, 0);
+  crosshairScene.add(crosshairGroup);
+
+  function triggerCrosshairSpin(frame: number): void {
+    const reduced = appRef ? isReducedMotion(appRef.clock.mode) : false;
+    crosshairSpin = advanceCrosshairSpin(
+      crosshairSpin,
+      frame,
+      ec.spinDurationFrames,
+      ec.spinStepDeg,
+      reduced,
+    );
+  }
 
   const LINEAR_WHITE = srgbToLinearTuple(SKILL_MEAS.colors.white);
   const LINEAR_HP_CYAN = srgbToLinearTuple(SKILL_MEAS.colors.hpCyan);
@@ -850,6 +928,7 @@ export function createSkillScreen(): SkillScreenModule {
           camera: cam,
         },
         { id: 'skill-chara3d', target: null, blendMode: 'normal', scene: charaScene, camera: cam },
+        { id: 'skill-crosshair', target: null, blendMode: 'normal', scene: crosshairScene, camera: cam },
         { id: 'skill-right-wedge', target: null, blendMode: 'normal', scene: rightWedgeScene, camera: cam },
         { id: 'skill-poly-under', target: null, blendMode: 'normal', scene: polyUnderScene, camera: cam },
         { id: 'skill-panel-spr', target: null, blendMode: 'normal', scene: panelSprScene, camera: cam },
@@ -858,6 +937,8 @@ export function createSkillScreen(): SkillScreenModule {
         { id: 'skill-text-overlay', target: null, blendMode: 'normal', scene: textOverlayScene, camera: cam },
         { id: 'skill-guide-spr', target: null, blendMode: 'normal', scene: guideSprScene, camera: cam },
       ];
+      // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
+      layers.push(...backdrop.buildHologramLayers(cam));
       compositor = createCompositor(appRef.renderer, layers);
     }
   }
@@ -982,9 +1063,12 @@ export function createSkillScreen(): SkillScreenModule {
       ensureCharaStageReady(),
     ]);
     if (charaStage && appRef) {
+      const reducedMotion = isReducedMotion(appRef.clock.mode);
       const elapsed = Math.max(0, appRef.clock.frame - screenEnterFrame);
       const targetAnim =
-        elapsed < SKILL_MEAS.backdrop.charaStartAnimFrames ? HERO_ANIM_START : HERO_ANIM_LOOP;
+        !reducedMotion && elapsed < SKILL_MEAS.backdrop.charaStartAnimFrames
+          ? HERO_ANIM_START
+          : HERO_ANIM_LOOP;
       const animStart =
         targetAnim === HERO_ANIM_START
           ? screenEnterFrame
@@ -1011,11 +1095,13 @@ export function createSkillScreen(): SkillScreenModule {
               selectedPartyIndex = i;
               selectedSkillIndex = 0;
               focusChangeFrame = frame;
+              triggerCrosshairSpin(frame);
             }
           } else if (focusMode === 'target') {
             if (selectedTargetIndex !== i) {
               selectedTargetIndex = i;
               focusChangeFrame = frame;
+              triggerCrosshairSpin(frame);
             }
           }
           return true;
@@ -1025,15 +1111,18 @@ export function createSkillScreen(): SkillScreenModule {
             selectedPartyIndex = i;
             selectedSkillIndex = 0;
             focusChangeFrame = frame;
+            triggerCrosshairSpin(frame);
             triggerScreenAction(appRef, onAction, 'confirm', frame);
           } else if (focusMode === 'target') {
             selectedTargetIndex = i;
             focusChangeFrame = frame;
+            triggerCrosshairSpin(frame);
             triggerScreenAction(appRef, onAction, 'confirm', frame);
           } else {
             selectedPartyIndex = i;
             selectedSkillIndex = 0;
             focusChangeFrame = frame;
+            triggerCrosshairSpin(frame);
           }
           return true;
         },
@@ -1055,12 +1144,14 @@ export function createSkillScreen(): SkillScreenModule {
               if (selectedSkillIndex !== i) {
                 selectedSkillIndex = i;
                 focusChangeFrame = frame;
+                triggerCrosshairSpin(frame);
               }
               return true;
             },
             onClick: () => {
               selectedSkillIndex = i;
               focusChangeFrame = frame;
+              triggerCrosshairSpin(frame);
               triggerScreenAction(appRef, onAction, 'confirm', frame);
               return true;
             },
@@ -1080,6 +1171,7 @@ export function createSkillScreen(): SkillScreenModule {
     campOpenFrame = SKILL_MEAS.backdrop.campInStartFrame;
     screenEnterFrame = 0;
     focusChangeFrame = 0;
+    crosshairSpin = createCrosshairSpinState();
   }
 
   function onAction(action: Action, frame: number): boolean | void {
@@ -1088,18 +1180,21 @@ export function createSkillScreen(): SkillScreenModule {
         selectedPartyIndex = (selectedPartyIndex + 1) % partyMembers.length;
         selectedSkillIndex = 0;
         focusChangeFrame = frame;
+        triggerCrosshairSpin(frame);
         return;
       }
       if (action === 'up') {
         selectedPartyIndex = (selectedPartyIndex - 1 + partyMembers.length) % partyMembers.length;
         selectedSkillIndex = 0;
         focusChangeFrame = frame;
+        triggerCrosshairSpin(frame);
         return;
       }
       if (action === 'confirm') {
         focusMode = 'skill';
         selectedSkillIndex = 0;
         focusChangeFrame = frame;
+        triggerCrosshairSpin(frame);
         return true;
       }
       return;
@@ -1110,16 +1205,19 @@ export function createSkillScreen(): SkillScreenModule {
       if (action === 'down' && skills.length > 0) {
         selectedSkillIndex = (selectedSkillIndex + 1) % skills.length;
         focusChangeFrame = frame;
+        triggerCrosshairSpin(frame);
         return;
       }
       if (action === 'up' && skills.length > 0) {
         selectedSkillIndex = (selectedSkillIndex - 1 + skills.length) % skills.length;
         focusChangeFrame = frame;
+        triggerCrosshairSpin(frame);
         return;
       }
       if (action === 'cancel') {
         focusMode = 'party';
         focusChangeFrame = frame;
+        triggerCrosshairSpin(frame);
         return true;
       }
       if (action === 'confirm') {
@@ -1129,6 +1227,7 @@ export function createSkillScreen(): SkillScreenModule {
           focusMode = 'target';
           selectedTargetIndex = selectedPartyIndex;
           focusChangeFrame = frame;
+          triggerCrosshairSpin(frame);
           return;
         }
         return true;
@@ -1140,11 +1239,13 @@ export function createSkillScreen(): SkillScreenModule {
     if (action === 'down') {
       selectedTargetIndex = (selectedTargetIndex + 1) % partyMembers.length;
       focusChangeFrame = frame;
+      triggerCrosshairSpin(frame);
       return;
     }
     if (action === 'up') {
       selectedTargetIndex = (selectedTargetIndex - 1 + partyMembers.length) % partyMembers.length;
       focusChangeFrame = frame;
+      triggerCrosshairSpin(frame);
       return;
     }
     if (action === 'confirm') {
@@ -1217,27 +1318,32 @@ export function createSkillScreen(): SkillScreenModule {
       focusMode = 'target';
     }
 
+    const reducedMotion = isReducedMotion(appRef.clock.mode);
     const elapsedEnter = Math.max(0, frame - screenEnterFrame);
-    backdrop.update(frame, campOpenFrame);
+    backdrop.update(frame, campOpenFrame, reducedMotion);
 
     // 1. SiroIta white wedges & PLG Skill title
-    const siroT = evaluateAnimFrames(
-      String(skillParams.SkillSiroItaAnimType),
-      elapsedEnter,
-      Number(skillParams.SkillSiroItaWait),
-      Number(skillParams.SkillSiroItaFrame),
-    );
+    const siroT = reducedMotion
+      ? 1
+      : evaluateAnimFrames(
+          String(skillParams.SkillSiroItaAnimType),
+          elapsedEnter,
+          Number(skillParams.SkillSiroItaWait),
+          Number(skillParams.SkillSiroItaFrame),
+        );
     const inDist = Number(skillParams.SkillInDist);
     const siroOffsetX = (1 - siroT) * inDist;
     leftWedgeMesh.position.set(siroOffsetX, 0, 0);
     bottomWedgeMesh.position.set(siroOffsetX, 0, 0);
 
-    const titleT = evaluateAnimFrames(
-      String(skillParams.SkillTitleAnimType),
-      elapsedEnter,
-      Number(skillParams.SkillTitleWait),
-      Number(skillParams.SkillTitleFrame),
-    );
+    const titleT = reducedMotion
+      ? 1
+      : evaluateAnimFrames(
+          String(skillParams.SkillTitleAnimType),
+          elapsedEnter,
+          Number(skillParams.SkillTitleWait),
+          Number(skillParams.SkillTitleFrame),
+        );
     if (plgMesh) {
       plgMesh.position.set(SKILL_MEAS.titlePlg.x + (1 - titleT) * inDist, SKILL_MEAS.titlePlg.y, 0);
     }
@@ -1245,7 +1351,9 @@ export function createSkillScreen(): SkillScreenModule {
     // 2. 3D Protagonist PC0051 (CampSkillStart -> CampSkillLoop) + Shadow Silhouette
     if (charaStage) {
       const targetAnim =
-        elapsedEnter < SKILL_MEAS.backdrop.charaStartAnimFrames ? HERO_ANIM_START : HERO_ANIM_LOOP;
+        !reducedMotion && elapsedEnter < SKILL_MEAS.backdrop.charaStartAnimFrames
+          ? HERO_ANIM_START
+          : HERO_ANIM_LOOP;
       if (currentHeroAnim !== targetAnim) {
         currentHeroAnim = targetAnim;
         const animStart =
@@ -1255,12 +1363,14 @@ export function createSkillScreen(): SkillScreenModule {
         void charaStage.play(targetAnim, animStart);
       }
 
-      const silT = evaluateAnimFrames(
-        String(skillParams.SkillSilhouetteAnimType),
-        elapsedEnter,
-        Number(skillParams.SkillSilhouetteWait),
-        Number(skillParams.SkillSilhouetteFrame),
-      );
+      const silT = reducedMotion
+        ? 1
+        : evaluateAnimFrames(
+            String(skillParams.SkillSilhouetteAnimType),
+            elapsedEnter,
+            Number(skillParams.SkillSilhouetteWait),
+            Number(skillParams.SkillSilhouetteFrame),
+          );
       const silOrig = skillParams.SkillSilhouetteOriginal as { X: number; Y: number };
       const silTarg = skillParams.SkillSilhouetteTarget as { X: number; Y: number };
       const silX = silOrig.X + (silTarg.X - silOrig.X) * silT;
@@ -1275,9 +1385,23 @@ export function createSkillScreen(): SkillScreenModule {
       charaBlitMesh.position.set(SKILL_MEAS.backdrop.heroOffsetX, SKILL_MEAS.backdrop.heroOffsetY, 0);
     }
 
-    // Gun reflection loop timing (referenced for future subtle overlay calibration)
-    const gunFrame = elapsedEnter % Math.max(1, gunLoopPlayer.frameCount);
+    // Gun reflection loop timing + 4-streak Evoker crosshair projected onto Makoto's hand bone
+    const gunFrame = reducedMotion ? 0 : elapsedEnter % Math.max(1, gunLoopPlayer.frameCount);
     gunLoopPlayer.updateGeometryAt(gunFrame, gunLoopGeom);
+    const evokerAnchor = charaStage?.projectBoneToCanvas(ec.bones) ?? {
+      x: ec.fallbackAnchorX,
+      y: ec.fallbackAnchorY,
+    };
+    const gunScale = Number(skillParams.GunRefOffset) / ec.unitRadius;
+    crosshairGroup.position.set(evokerAnchor.x, evokerAnchor.y, 0);
+    crosshairGroup.scale.set(gunScale, gunScale, 1);
+    crosshairGroup.rotation.z = evalCrosshairAngleRad(
+      crosshairSpin,
+      frame,
+      ec.spinDurationFrames,
+      ec.spinStepDeg,
+      reducedMotion,
+    );
 
     const settleFrames =
       Number(skillParams.SkillPartyWait ?? 0) +
@@ -1778,6 +1902,7 @@ export function createSkillScreen(): SkillScreenModule {
     rightWedgeGeom.dispose();
     charaQuadGeom.dispose();
     gunLoopGeom.dispose();
+    crosshairMat.dispose();
     whiteMat.dispose();
     blackMat.dispose();
     redMat.dispose();
