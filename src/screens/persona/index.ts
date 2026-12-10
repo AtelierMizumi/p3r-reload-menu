@@ -67,7 +67,8 @@ varying vec2 vUv;
 void main() {
   vec4 c = texture2D(uCharaTex, vUv);
   if (c.a <= 0.004) discard;
-  gl_FragColor = vec4(c.rgb * uAlpha, c.a * uAlpha);
+  vec3 straightRgb = clamp(c.rgb / c.a, 0.0, 1.0);
+  gl_FragColor = vec4(straightRgb * uAlpha, c.a * uAlpha);
 }
 `;
 
@@ -414,6 +415,8 @@ export function createPersonaScreen(): PersonaScreenApi {
         { id: 'persona-text', target: null, blendMode: 'normal', scene: textScene, camera: cam },
         { id: 'persona-overlay', target: null, blendMode: 'normal', scene: overlayScene, camera: cam },
       ];
+      // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
+      layers.push(...backdrop.buildHologramLayers(cam));
       compositor = createCompositor(appRef.renderer, layers);
     }
   }

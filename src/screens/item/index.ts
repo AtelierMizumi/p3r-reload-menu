@@ -86,7 +86,8 @@ uniform float uSilAlpha;
 varying vec2 vUv;
 void main() {
   vec4 chara = texture2D(uCharaTex, vUv);
-  gl_FragColor = vec4(chara.rgb, chara.a * uSilAlpha);
+  vec3 straightRgb = chara.a > 0.0001 ? clamp(chara.rgb / chara.a, 0.0, 1.0) : vec3(0.0);
+  gl_FragColor = vec4(straightRgb, chara.a * uSilAlpha);
   #include <colorspace_fragment>
 }
 `;
@@ -459,6 +460,8 @@ export function createItemScreen(): ItemScreenModule {
         { id: 'item-overlay', target: null, blendMode: 'normal', scene: overlayScene, camera: cam },
         { id: 'item-dialog', target: null, blendMode: 'normal', scene: dialogScene, camera: cam },
       ];
+      // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
+      layers.push(...backdrop.buildHologramLayers(cam));
       compositor = createCompositor(appRef.renderer, layers);
     }
   }

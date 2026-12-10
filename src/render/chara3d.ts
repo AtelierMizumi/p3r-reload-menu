@@ -111,6 +111,7 @@ export interface CharaStage {
   play(animId: AnimId, startFrame: number): Promise<void>;
   render(frame: number): THREE.Texture;
   renderForegroundBones(frame: number, bonePrefixes: readonly string[]): THREE.Texture;
+  projectBoneToCanvas(boneNames: readonly string[]): { readonly x: number; readonly y: number } | null;
   dispose(): void;
 }
 
@@ -169,6 +170,8 @@ const SCREEN_TO_LIGHT_OFFSET: Record<ScreenId, LightOffsetKey> = {
 
 const TEN = 4 + 4 + 2;
 const CM_PER_METER = TEN * TEN;
+/** Skeleton root of every P3R character glTF; its translation shifts the UE component bounds. */
+const ROOT_BONE_NAME = 'Root';
 const BYTE_MAX = lookAdjust.heroCapture.HeroCaptureBgColor.A;
 const ONE_THIRD = 1 / 3;
 const HALF = 1 / 2;
@@ -476,7 +479,7 @@ function getFillColorForScreen(screenId: ScreenId): RgbaFloatColor {
   }
 }
 
-const TOON_VERTEX_SHADER = /* glsl */ `
+export const TOON_VERTEX_SHADER = /* glsl */ `
 #include <common>
 #include <uv_pars_vertex>
 #include <skinning_pars_vertex>
@@ -486,6 +489,7 @@ attribute float aFgBoneMask;
 varying vec2 vTexUv;
 varying vec3 vWorldNormal;
 varying vec3 vViewNormal;
+varying vec3 vWorldPos;
 varying float vFgBoneMask;
 
 void main() {
@@ -498,6 +502,7 @@ void main() {
   vViewNormal = normalize(normalMatrix * objectNormal);
   #include <begin_vertex>
   #include <skinning_vertex>
+  vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
   #include <project_vertex>
 }
 `;
@@ -505,6 +510,19 @@ void main() {
 interface CampShaderConfig {
   readonly shadowDesaturation: number;
   readonly celStepEdge: number;
+  /** `1.0099999904632568` in decompiled `MB_CH_CaBaOp` Pixel_3664b4247a11 (ColorTex alpha shade bias). */
+  readonly shadeAlphaCeil: number;
+  /** `-0.300000011920928955078125` in Pixel_3664b4247a11: per-axis flatten `sat((e_i / max e)^2 - bias)`. */
+  readonly sphereFlattenBias: number;
+  /** `Max(ToonSoftness_TS, 0.0001)` / `Max(Toon2Softness_TS, 0.0001)` in the MB_CH_CaBaOp preshader. */
+  readonly preshaderSoftnessFloor: number;
+  /** MB_CH_CaBaOp preshader slot 10.w = `DownwardVectorOffset_SpN * 0.5`. */
+  readonly downwardOffsetScale: number;
+  /**
+   * Source of the view-space `LightVectorOffset`: `material` uses the MI parameter, `lookAdjust` the
+   * per-screen `LightVecOfs*` row of DT_CampParamCommon (the native code that applies it is not extracted).
+   */
+  readonly lightOffsetSource: 'material' | 'lookAdjust';
   readonly gradStrength: number;
   readonly gradBoost: number;
   readonly gradMix: number;
@@ -537,6 +555,113 @@ interface ItemSilhouetteShaderConfig {
 function getCampShaderConfig(): CampShaderConfig {
   const pg = measurements['playground-themes'] as { readonly campShader: CampShaderConfig };
   return pg.campShader;
+}
+
+/**
+ * `MB_CH_CaBaOp` shade term, ported from the decompiled pixel shader (Pixel_3664b4247a11):
+ * `sat(1 - sat((ceil - a) * 2)) + halfLambert * sat(2a)`. The ColorTex alpha is a hand-painted shade
+ * map: alpha 0 forces ShadowColor (nose, lips, eye sockets), alpha 1 forces light, mid alpha follows N.L.
+ */
+export function campBaseShade(
+  alpha: number,
+  halfLambert: number,
+  shadeAlphaCeil: number = getCampShaderConfig().shadeAlphaCeil,
+): number {
+  const sat = (v: number) => Math.min(1, Math.max(0, v));
+  return sat(1 - sat((shadeAlphaCeil - alpha) * 2) + halfLambert * sat(alpha * 2));
+}
+
+/**
+ * `MB_CH_CaBaOp` sphere normal (Pixel_3664b4247a11 `_241.._306`), in three world space with +Y up
+ * (UE world Z). `offset` is the pixel position minus the primitive bounds centre, `extent` the bounds
+ * half size. Axes whose share of the longest extent is large are flattened, then the lower hemisphere
+ * is pushed up by `DownwardVectorOffset_SpN`. Returns a unit vector.
+ */
+export function campSphereNormal(
+  offset: THREE.Vector3,
+  extent: THREE.Vector3,
+  downwardOffset: number,
+  flattenBias: number = getCampShaderConfig().sphereFlattenBias,
+): THREE.Vector3 {
+  const sat = (v: number) => Math.min(1, Math.max(0, v));
+  const longest = Math.max(Math.abs(extent.x), Math.abs(extent.y), Math.abs(extent.z));
+  const keep = (o: number, e: number) => {
+    const ratio = Math.abs(e) / longest;
+    return o - o * sat(ratio * ratio - flattenBias);
+  };
+  const n = new THREE.Vector3(keep(offset.x, extent.x), keep(offset.y, extent.y), keep(offset.z, extent.z));
+  n.normalize();
+  n.y = downwardOffset * (Math.abs(n.y) - n.y) + n.y;
+  return n.normalize();
+}
+
+export interface CampToonParams {
+  readonly threshold: number;
+  readonly softness: number;
+  readonly toon2Softness: number;
+  readonly darkness: number;
+  readonly baseSoftness: number;
+  readonly paintIntensity: number;
+}
+
+/**
+ * `MB_CH_CaBaOp` toon bands (Pixel_3664b4247a11 `_332.._379`) with the uniform slots decoded from the
+ * material preshader. `lit` mixes ShadowColor to LightColor, `shadow2` mixes Shadow2Color to that result:
+ * colour = mix(Shadow2, mix(Shadow, Light, lit), shadow2) * ColorTex.rgb.
+ */
+export function campToonBands(
+  shade: number,
+  alpha: number,
+  p: CampToonParams,
+  softnessFloor: number = getCampShaderConfig().preshaderSoftnessFloor,
+): { lit: number; shadow2: number } {
+  const sat = (v: number) => Math.min(1, Math.max(0, v));
+  const offset = p.threshold + shade;
+  const ramp = sat((offset - p.darkness) / Math.max(p.softness, softnessFloor));
+  const banded = Math.max(ramp, offset, p.darkness - p.baseSoftness);
+  const paint = p.paintIntensity * (sat(alpha * 2) - 1) + 1;
+  return {
+    lit: paint * Math.min(banded, paint),
+    shadow2: sat((shade + p.threshold + p.toon2Softness) / Math.max(p.toon2Softness, softnessFloor)),
+  };
+}
+
+/** `MB_CH_CaBaOp` light (Pixel_3664b4247a11 `_184.._186`): `normalize(toCamera + ViewToWorld * offset)`. */
+export function campLightVector(
+  toCamera: THREE.Vector3,
+  offsetView: THREE.Vector3,
+  viewToWorld: THREE.Matrix3,
+): THREE.Vector3 {
+  return offsetView.clone().applyMatrix3(viewToWorld).add(toCamera).normalize();
+}
+
+/** UE view space is X right, Y up, Z forward; three view space looks down -Z. */
+export function ueViewOffsetToThreeView(c: { readonly R: number; readonly G: number; readonly B: number }): THREE.Vector3 {
+  return new THREE.Vector3(c.R, c.G, -c.B);
+}
+
+/**
+ * World bounds the way UE4 `USkinnedMeshComponent::CalcMeshBound` builds them without a physics asset:
+ * imported bounds (the mesh-local box) shifted by the root bone translation, then transformed by the
+ * component matrix (centre) and its rotation (axis-aligned extent).
+ */
+export function campSphereBoundsWorld(
+  meshBox: THREE.Box3,
+  rootBoneDelta: THREE.Vector3,
+  matrixWorld: THREE.Matrix4,
+): { center: THREE.Vector3; extent: THREE.Vector3 } {
+  const center = meshBox.getCenter(new THREE.Vector3()).add(rootBoneDelta).applyMatrix4(matrixWorld);
+  const half = meshBox.getSize(new THREE.Vector3()).multiplyScalar(1 / 2);
+  const ax = new THREE.Vector3();
+  const ay = new THREE.Vector3();
+  const az = new THREE.Vector3();
+  matrixWorld.extractBasis(ax, ay, az);
+  const extent = new THREE.Vector3(
+    Math.abs(ax.x) * half.x + Math.abs(ay.x) * half.y + Math.abs(az.x) * half.z,
+    Math.abs(ax.y) * half.x + Math.abs(ay.y) * half.y + Math.abs(az.y) * half.z,
+    Math.abs(ax.z) * half.x + Math.abs(ay.z) * half.y + Math.abs(az.z) * half.z,
+  );
+  return { center, extent };
 }
 
 function getItemSilhouetteShaderConfig(): ItemSilhouetteShaderConfig {
@@ -666,7 +791,7 @@ export function sanitizeAndRetargetClip(
   return new THREE.AnimationClip(clip.name, clip.duration, nextTracks, clip.blendMode);
 }
 
-const TOON_FRAGMENT_SHADER = /* glsl */ `
+export const TOON_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uColorMap;
 uniform float uHasColorMap;
 uniform sampler2D uShadowMap;
@@ -687,6 +812,17 @@ uniform float uToonThreshold;
 uniform float uToonSoftness;
 uniform float uToon2Softness;
 uniform float uCelStepEdge;
+uniform float uShadeAlphaCeil;
+uniform vec3 uSphereCenter;
+uniform vec3 uSphereExtent;
+uniform float uSphereNormalToon;
+uniform float uDownwardOffset;
+uniform float uHeightOffset;
+uniform float uSphereFlattenBias;
+uniform float uToonDarkness;
+uniform float uBaseSoftness;
+uniform float uSoftnessFloor;
+uniform vec3 uLightOffsetView;
 uniform float uShadowDesaturation;
 uniform float uPaintIntensity;
 uniform float uIsSilhouette;
@@ -722,6 +858,7 @@ uniform float uFgMaskOnly;
 varying vec2 vTexUv;
 varying vec3 vWorldNormal;
 varying vec3 vViewNormal;
+varying vec3 vWorldPos;
 varying float vFgBoneMask;
 
 vec3 srgbToLinearSafe(vec3 c) {
@@ -859,12 +996,47 @@ void main() {
     return;
   }
 
-  // ADR 0008 #3: Native CaBaOp crisp 2-tone cel + ShadowColorDesaturation (0.5) + zero Fresnel
-  vec3 litSample = texSample.rgb * uLightColor;
-  vec3 shadowSample = uHasShadowMap > 0.5
-    ? texture2D(uShadowMap, vTexUv).rgb * desatShadow
-    : texSample.rgb * desatShadow;
-  vec3 baseColor = mix(shadowSample, litSample, crispBand);
+  // Native CaBaOp, ported from decompiled MB_CH_CaBaOp (Pixel_3664b4247a11): the ColorTex alpha is a
+  // hand-painted shade bias, so ShadowColor lands on the nose, lips and eye sockets even when the face
+  // points at the light. Bands are taken in half-Lambert space (ToonThreshold_TS lives in N.L space).
+  // Light: Pixel_3664b4247a11 _184.._186, normalize(toCamera + ViewToWorld * LightVectorOffset).
+  // Row-vector multiply by viewMatrix is its transpose, i.e. view-to-world for the rotation part.
+  vec3 campLight = normalize(
+    normalize(cameraPosition - vWorldPos) + (vec4(uLightOffsetView, 0.0) * viewMatrix).xyz
+  );
+  // Sphere normal: _241.._306, from the primitive bounds (world, +Y up), flattened per axis, lower
+  // hemisphere pushed up, blended into the vertex normal by SphereNormal_Toon.
+  vec3 sphereOff = vWorldPos - uSphereCenter - vec3(0.0, uHeightOffset, 0.0);
+  float sphereLongest = max(uSphereExtent.x, max(uSphereExtent.y, uSphereExtent.z));
+  vec3 sphereRatio = uSphereExtent / max(sphereLongest, 1e-6);
+  vec3 sphereRaw = sphereOff - sphereOff * clamp(sphereRatio * sphereRatio - uSphereFlattenBias, 0.0, 1.0);
+  vec3 sphereN = sphereRaw / max(length(sphereRaw), 1e-6);
+  sphereN.y = uDownwardOffset * (abs(sphereN.y) - sphereN.y) + sphereN.y;
+  vec3 campNormal = normalize(mix(normalDir, normalize(sphereN), uSphereNormalToon));
+  float halfLambert = (dot(campNormal, campLight) + 1.0) * 0.5;
+  float shade = clamp(
+    1.0 - clamp((uShadeAlphaCeil - texSample.a) * 2.0, 0.0, 1.0)
+      + halfLambert * clamp(texSample.a * 2.0, 0.0, 1.0),
+    0.0,
+    1.0
+  );
+  // Bands: _332.._379 with uniform slots decoded from the MB_CH_CaBaOp preshader
+  // (11.y T, 11.z -Darkness, 12.x max(Softness, floor), 12.z Darkness - BaseSoftness, 12.w PaintIntensity,
+  // 13.y T + Toon2Softness, 13.z max(Toon2Softness, floor)).
+  float toonOffset = uToonThreshold + shade;
+  float toonRamp = clamp((toonOffset - uToonDarkness) / max(uToonSoftness, uSoftnessFloor), 0.0, 1.0);
+  float toonBanded = max(max(toonRamp, toonOffset), uToonDarkness - uBaseSoftness);
+  float toonPaint = uPaintIntensity * (clamp(texSample.a * 2.0, 0.0, 1.0) - 1.0) + 1.0;
+  float toonLit = toonPaint * min(toonBanded, toonPaint);
+  float toonShadow2 = clamp(
+    (shade + uToonThreshold + uToon2Softness) / max(uToon2Softness, uSoftnessFloor), 0.0, 1.0
+  );
+  vec3 shadowTex = uHasShadowMap > 0.5 ? texture2D(uShadowMap, vTexUv).rgb : texSample.rgb;
+  vec3 baseColor = mix(
+    shadowTex * uShadow2Color,
+    mix(shadowTex * desatShadow, texSample.rgb * uLightColor, toonLit),
+    toonShadow2
+  );
   vec3 tinted = mix(baseColor, baseColor * uEnvFillColor, uPaintIntensity * 0.18);
   gl_FragColor = vec4(clamp(tinted, 0.0, 1.0), 1.0);
 }
@@ -970,16 +1142,19 @@ void main() {
   vec4 ghost1 = texture2D(uMaskTex, clamp(vUv - uGhost1OffsetUv, vec2(0.0), vec2(1.0)));
   vec4 ghost2 = texture2D(uMaskTex, clamp(vUv - uGhost2OffsetUv, vec2(0.0), vec2(1.0)));
 
+  vec3 mainStraight = mainSample.a > 0.0001 ? clamp(mainSample.rgb / mainSample.a, 0.0, 1.0) : vec3(0.0);
+  vec3 g1Straight = ghost1.a > 0.0001 ? clamp(ghost1.rgb / ghost1.a, 0.0, 1.0) : vec3(0.0);
+  vec3 g2Straight = ghost2.a > 0.0001 ? clamp(ghost2.rgb / ghost2.a, 0.0, 1.0) : vec3(0.0);
+
   float g2A = ghost2.a * uGhost2Alpha;
   float g1A = ghost1.a * uGhost1Alpha;
 
-  vec3 accum = uBgColor;
-  accum = mix(accum, ghost2.rgb, g2A);
-  accum = mix(accum, ghost1.rgb, g1A);
-  accum = mix(accum, mainSample.rgb, mainSample.a);
+  vec3 premul = g2Straight * g2A;
+  premul = g1Straight * g1A + premul * (1.0 - g1A);
+  premul = mainStraight * mainSample.a + premul * (1.0 - mainSample.a);
 
-  float outAlpha = clamp(max(mainSample.a, max(g1A, g2A)), 0.0, 1.0);
-  gl_FragColor = vec4(accum, outAlpha);
+  float outAlpha = clamp(1.0 - (1.0 - g2A) * (1.0 - g1A) * (1.0 - mainSample.a), 0.0, 1.0);
+  gl_FragColor = vec4(premul, outAlpha);
 }
 `;
 
@@ -1009,7 +1184,44 @@ function getScalarFromParams(
   return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 }
 
-function createRenderTarget(width: number, height: number, depthBuffer: boolean): THREE.WebGLRenderTarget {
+const MSAA_TARGET_SAMPLES = 4;
+const PROJECT_HALF = 1 / 2;
+const tmpProjectedPoint = new THREE.Vector3();
+
+/** Project a 3D world-space point through `cam` into `width x height` Y-down logical canvas coordinates. */
+export function projectWorldPointToCanvas(
+  worldPoint: THREE.Vector3,
+  cam: THREE.Camera,
+  width: number,
+  height: number,
+  offsetX = 0,
+  offsetY = 0,
+): { readonly x: number; readonly y: number } | null {
+  tmpProjectedPoint.copy(worldPoint).project(cam);
+  if (tmpProjectedPoint.z < -1 || tmpProjectedPoint.z > 1) {
+    return null;
+  }
+  return {
+    x: (tmpProjectedPoint.x + 1) * PROJECT_HALF * width + offsetX,
+    y: (1 - tmpProjectedPoint.y) * PROJECT_HALF * height + offsetY,
+  };
+}
+
+export function resolveCaptureMsaaSamples(
+  renderer: Pick<THREE.WebGLRenderer, 'capabilities'> | undefined,
+): number {
+  const caps = renderer?.capabilities as { isWebGL2?: boolean; maxSamples?: number } | undefined;
+  if (!caps?.isWebGL2) return 0;
+  const maxSamples = typeof caps.maxSamples === 'number' ? caps.maxSamples : MSAA_TARGET_SAMPLES;
+  return Math.max(0, Math.min(MSAA_TARGET_SAMPLES, maxSamples));
+}
+
+function createRenderTarget(
+  width: number,
+  height: number,
+  depthBuffer: boolean,
+  samples = 0,
+): THREE.WebGLRenderTarget {
   return new THREE.WebGLRenderTarget(width, height, {
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
@@ -1017,7 +1229,24 @@ function createRenderTarget(width: number, height: number, depthBuffer: boolean)
     type: THREE.UnsignedByteType,
     depthBuffer,
     stencilBuffer: false,
+    ...(samples > 0 ? { samples } : {}),
   });
+}
+
+/**
+ * 3D capture target (`RT_UI_CampSceneCapture2D` / foreground bones). Depth is only used while the
+ * character is drawn; nothing samples it afterwards, so the MSAA resolve blits colour only. Resolving
+ * depth too doubled the per-frame resolve cost on integrated GPUs.
+ */
+export function createCaptureRenderTarget(
+  width: number,
+  height: number,
+  samples: number,
+): THREE.WebGLRenderTarget {
+  const target = createRenderTarget(width, height, true, samples);
+  target.resolveDepthBuffer = false;
+  target.resolveStencilBuffer = false;
+  return target;
 }
 
 export interface CharacterAssetPool {
@@ -1119,8 +1348,9 @@ export function createCharaStage(
   stageCamera.updateProjectionMatrix();
   scene.add(stageCamera);
 
-  const captureTarget = createRenderTarget(width, height, true);
-  const fgTarget = createRenderTarget(width, height, true);
+  const captureSamples = resolveCaptureMsaaSamples(renderer);
+  const captureTarget = createCaptureRenderTarget(width, height, captureSamples);
+  const fgTarget = createCaptureRenderTarget(width, height, captureSamples);
   const gaussMaskTarget = createRenderTarget(width, height, false);
   const outputTarget = createRenderTarget(width, height, false);
 
@@ -1205,11 +1435,23 @@ export function createCharaStage(
   let backdropTexture: THREE.Texture | null = null;
   let backdropIsLinear = false;
   const backdropOffsetPxVec = new THREE.Vector2(0, 0);
+  const tmpBoneWorldPos = new THREE.Vector3();
   let heroBlurStrength = options.heroBlurStrength ?? 0;
   let renderMode: CharaRenderMode = options.renderMode ?? 'default';
   const viewportSizeVec = new THREE.Vector2(width, height);
+  // MB_CH_CaBaOp sphere-normal bounds. Every PC part component has bUseAttachParentBound (BP_CampCharaModel),
+  // so all parts share the bounds of the base skeleton mesh shifted by the root bone translation.
+  const sphereCenterVec = new THREE.Vector3();
+  const sphereExtentVec = new THREE.Vector3();
+  let activeBoundsMesh: THREE.SkinnedMesh | null = null;
+  let activeBoundsBox: THREE.Box3 | null = null;
+  let activeRootBone: THREE.Bone | null = null;
+  let activeRootRest: THREE.Vector3 | null = null;
+  const tmpRootNow = new THREE.Vector3();
+  const tmpRootRest = new THREE.Vector3();
 
   const savedClearColor = new THREE.Color();
+  const transparentBlackClear = new THREE.Color(0, 0, 0);
   const whiteColor = new THREE.Color(1, 1, 1);
   const darkLineColor = new THREE.Color(0, 0, 0);
   const bgClearColor = new THREE.Color().setRGB(
@@ -1225,6 +1467,36 @@ export function createCharaStage(
 
   function loadTextureCached(url: string): Promise<THREE.Texture> {
     return characterAssetPool.loadTexture(url);
+  }
+
+  function resolveCampLightOffsetView(
+    colors: Record<string, RgbaFloatColor> | undefined,
+    screenId: ScreenId,
+  ): THREE.Vector3 {
+    if (campShaderCfg.lightOffsetSource === 'lookAdjust') {
+      return ueViewOffsetToThreeView(lookAdjust.lightVecOffsets[SCREEN_TO_LIGHT_OFFSET[screenId]]);
+    }
+    const c = colors?.LightVectorOffset;
+    return c ? ueViewOffsetToThreeView(c) : new THREE.Vector3();
+  }
+
+  function updateCampSphereBounds(): void {
+    if (!activeBoundsMesh || !activeBoundsBox) {
+      sphereExtentVec.set(0, 0, 0);
+      return;
+    }
+    const delta = new THREE.Vector3();
+    if (activeRootBone && activeRootRest && activeRootBone.parent) {
+      activeRootBone.getWorldPosition(tmpRootNow);
+      tmpRootRest.copy(activeRootRest);
+      activeRootBone.parent.localToWorld(tmpRootRest);
+      activeBoundsMesh.worldToLocal(tmpRootNow);
+      activeBoundsMesh.worldToLocal(tmpRootRest);
+      delta.subVectors(tmpRootNow, tmpRootRest);
+    }
+    const { center, extent } = campSphereBoundsWorld(activeBoundsBox, delta, activeBoundsMesh.matrixWorld);
+    sphereCenterVec.copy(center);
+    sphereExtentVec.copy(extent);
   }
 
   function resolveLightDirection(screenId: ScreenId): THREE.Vector3 {
@@ -1342,6 +1614,19 @@ export function createCharaStage(
         uToonSoftness: { value: getScalarFromParams(scalars, 'ToonSoftness_TS', ONE_THIRD) },
         uToon2Softness: { value: getScalarFromParams(scalars, 'Toon2Softness_TS', ONE_THIRD) },
         uCelStepEdge: { value: campShaderCfg.celStepEdge },
+        uShadeAlphaCeil: { value: campShaderCfg.shadeAlphaCeil },
+        uSphereCenter: { value: sphereCenterVec },
+        uSphereExtent: { value: sphereExtentVec },
+        uSphereNormalToon: { value: getScalarFromParams(scalars, 'SphereNormal_Toon', 0) },
+        uDownwardOffset: {
+          value: getScalarFromParams(scalars, 'DownwardVectorOffset_SpN', 0) * campShaderCfg.downwardOffsetScale,
+        },
+        uHeightOffset: { value: getScalarFromParams(scalars, 'HeightOffset_SpN', 0) / CM_PER_METER },
+        uSphereFlattenBias: { value: campShaderCfg.sphereFlattenBias },
+        uToonDarkness: { value: getScalarFromParams(scalars, 'ToonDarkness_TS', 0) },
+        uBaseSoftness: { value: getScalarFromParams(scalars, 'BaseSoftness_TS', 0) },
+        uSoftnessFloor: { value: campShaderCfg.preshaderSoftnessFloor },
+        uLightOffsetView: { value: resolveCampLightOffsetView(colors, currentScreenId) },
         uShadowDesaturation: { value: shadowDesat },
         uPaintIntensity: { value: getScalarFromParams(scalars, 'PaintIntensity_TS', QUARTER) },
         uIsSilhouette: { value: cls.isSilhouette ? 1 : 0 },
@@ -1497,6 +1782,11 @@ export function createCharaStage(
       if (!(mat instanceof THREE.ShaderMaterial)) continue;
       if (mat.uniforms.uItemSilMode) {
         mat.uniforms.uItemSilMode.value = renderMode === 'itemSilhouette' ? 1 : 0;
+      }
+      if (mat.uniforms.uLightOffsetView && campShaderCfg.lightOffsetSource === 'lookAdjust') {
+        (mat.uniforms.uLightOffsetView.value as THREE.Vector3).copy(
+          resolveCampLightOffsetView(undefined, currentScreenId),
+        );
       }
       if (mat.uniforms.uLightDir) {
         (mat.uniforms.uLightDir.value as THREE.Vector3).copy(lightDir);
@@ -1771,6 +2061,7 @@ export function createCharaStage(
     const masterBones = new Map<string, THREE.Bone>();
     const nextValidNodes = new Set<string>();
     const nextRestPositions = new Map<string, THREE.Vector3>();
+    const nextBounds: { mesh: THREE.SkinnedMesh | null } = { mesh: null };
     masterScene.traverse((obj) => {
       if (obj.name) {
         nextValidNodes.add(obj.name);
@@ -1783,6 +2074,9 @@ export function createCharaStage(
         obj.frustumCulled = false;
         if (desc.kind === 'player') {
           obj.visible = false;
+        }
+        if (!nextBounds.mesh) {
+          nextBounds.mesh = obj;
         }
       }
     });
@@ -1820,6 +2114,13 @@ export function createCharaStage(
     if (disposed || gen !== loadGeneration) return;
 
     activeRoot = rootGroup;
+    activeBoundsMesh = nextBounds.mesh;
+    if (nextBounds.mesh) {
+      nextBounds.mesh.geometry.computeBoundingBox();
+    }
+    activeBoundsBox = nextBounds.mesh?.geometry.boundingBox ?? null;
+    activeRootBone = masterBones.get(ROOT_BONE_NAME) ?? null;
+    activeRootRest = nextRestPositions.get(ROOT_BONE_NAME)?.clone() ?? null;
     currentCharacterId = id;
     currentDescriptor = desc;
     validNodeNames = nextValidNodes;
@@ -1881,6 +2182,29 @@ export function createCharaStage(
 
   function setBackdropOffsetPx(offsetX: number, offsetY: number): void {
     backdropOffsetPxVec.set(offsetX, offsetY);
+  }
+
+  function projectBoneToCanvas(
+    boneNames: readonly string[],
+  ): { readonly x: number; readonly y: number } | null {
+    if (!activeRoot || boneNames.length === 0) return null;
+    activeRoot.updateMatrixWorld(true);
+    stageCamera.updateMatrixWorld();
+    for (const boneName of boneNames) {
+      const bone = activeRoot.getObjectByName(boneName);
+      if (bone) {
+        bone.getWorldPosition(tmpBoneWorldPos);
+        return projectWorldPointToCanvas(
+          tmpBoneWorldPos,
+          stageCamera,
+          width,
+          height,
+          backdropOffsetPxVec.x,
+          backdropOffsetPxVec.y,
+        );
+      }
+    }
+    return null;
   }
 
   function setHeroBlurStrength(strength: number): void {
@@ -2007,14 +2331,16 @@ export function createCharaStage(
     if (activeRoot) {
       activeRoot.updateMatrixWorld(true);
     }
+    updateCampSphereBounds();
 
     const prevTarget = renderer.getRenderTarget();
     renderer.getClearColor(savedClearColor);
     const prevAlpha = renderer.getClearAlpha();
 
     // Pass 1: Render 3D character/Persona into RT_UI_CampSceneCapture2D with ASCM_WriteSceneAlpha.
+    // Clear to transparent black so MSAA resolve yields exact premultiplied RGB (straight_rgb * a) with zero edge bleed.
     renderer.setRenderTarget(captureTarget);
-    renderer.setClearColor(bgClearColor, 0);
+    renderer.setClearColor(transparentBlackClear, 0);
     renderer.clear();
     renderer.render(scene, stageCamera);
 
@@ -2055,6 +2381,7 @@ export function createCharaStage(
     if (activeRoot) {
       activeRoot.updateMatrixWorld(true);
     }
+    updateCampSphereBounds();
 
     updateForegroundBoneMasks(bonePrefixes);
     for (const mat of managedMaterials) {
@@ -2068,7 +2395,7 @@ export function createCharaStage(
     const prevAlpha = renderer.getClearAlpha();
 
     renderer.setRenderTarget(fgTarget);
-    renderer.setClearColor(bgClearColor, 0);
+    renderer.setClearColor(transparentBlackClear, 0);
     renderer.clear();
     renderer.render(scene, stageCamera);
 
@@ -2158,6 +2485,7 @@ export function createCharaStage(
     play,
     render,
     renderForegroundBones,
+    projectBoneToCanvas,
     dispose,
   };
 }
@@ -2201,7 +2529,11 @@ export function blitCharaTexture(
   );
   const blitScene = new THREE.Scene();
   const blitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const blitMat = new THREE.MeshBasicMaterial({ map: texture, transparent: true });
+  const blitMat = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    premultipliedAlpha: true,
+  });
   const blitGeom = new THREE.PlaneGeometry(2, 2);
   blitScene.add(new THREE.Mesh(blitGeom, blitMat));
   renderer.setRenderTarget(null);

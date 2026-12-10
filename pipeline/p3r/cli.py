@@ -7,6 +7,7 @@ from typing import Annotated
 import typer
 
 from p3r import audio, extract, fixture, footage, gen, inventory, measure, report, shaders, timeline
+from p3r.verify import region as verify_region_mod
 from p3r.verify import timing as verify_timing_mod
 from p3r.verify import visual as verify_visual_mod
 
@@ -355,6 +356,53 @@ def verify_visual_cmd(
         + f"): {summary['checkpointCount']} checkpoints -> {summary['reportPath']}"
     )
     if not summary["passed"]:
+        raise typer.Exit(code=1)
+
+
+@verify_app.command("region")
+def verify_region_cmd(
+    screen: Annotated[
+        str | None,
+        typer.Option("--screen", help="Only regions of this screenId."),
+    ] = None,
+    regions_path: Annotated[
+        Path | None,
+        typer.Option("--regions", help="Override data/parity-regions.json."),
+    ] = None,
+    extract_dir: Annotated[
+        Path | None,
+        typer.Option("--extract-dir", help="Override $P3R_EXTRACT_DIR root."),
+    ] = None,
+) -> None:
+    """Measure per-region colour parity (hue share, mean Lab delta) of renders against footage."""
+    try:
+        spec = verify_region_mod.load_regions(
+            regions_path or verify_region_mod.default_regions_path(), screen_id=screen
+        )
+        if not spec.regions:
+            raise ValueError(f"No regions for screen {screen!r}")
+        results = verify_region_mod.evaluate_regions(
+            spec.footage_id, spec.regions, ref_size=spec.ref_size, extract_dir=extract_dir
+        )
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        typer.echo(f"Region verification error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    def fmt_target(target: dict[str, float]) -> str:
+        lo = f"{target['min']:.3f}" if "min" in target else ""
+        hi = f"{target['max']:.3f}" if "max" in target else ""
+        return f"[{lo}, {hi}]"
+
+    typer.echo(f"{'region':<22} {'frame':>6} {'metric':<13} {'footage':>8} {'render':>8} {'target':<18} result")
+    for res in results:
+        fval = "-" if res.footage is None else f"{res.footage:.3f}"
+        typer.echo(
+            f"{res.id:<22} {res.frame:>6} {res.metric:<13} {fval:>8} {res.render:>8.3f} "
+            f"{fmt_target(res.target):<18} {'PASS' if res.passed else 'FAIL'}"
+        )
+    failed = [r.id for r in results if not r.passed]
+    typer.echo(f"Region {'FAIL' if failed else 'PASS'}: {len(results) - len(failed)}/{len(results)} regions pass")
+    if failed:
         raise typer.Exit(code=1)
 
 

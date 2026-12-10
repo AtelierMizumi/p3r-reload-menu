@@ -1048,6 +1048,8 @@ export function createStatsScreen(): StatsScreenModule {
         { id: 'stats-text', target: null, blendMode: 'normal', scene: textScene, camera: cam },
         { id: 'stats-guide', target: null, blendMode: 'normal', scene: guideScene, camera: cam },
       ];
+      // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
+      layers.push(...backdrop.buildHologramLayers(cam));
       compositor = createCompositor(appRef.renderer, layers);
     }
   }

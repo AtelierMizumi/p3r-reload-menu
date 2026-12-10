@@ -714,6 +714,8 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       { id: 'sociallink-sprites', target: null, scene: spriteOverlayScene, camera: cam, blendMode: 'normal' },
       { id: 'sociallink-text', target: null, scene: textScene, camera: cam, blendMode: 'normal' },
     ];
+    // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
+    layers.push(...backdrop.buildHologramLayers(cam));
     compositor = createCompositor(appRef.renderer, layers);
   }
 

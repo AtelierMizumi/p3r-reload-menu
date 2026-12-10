@@ -4,6 +4,7 @@ import { loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
 import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
+import { isReducedMotion } from '../../engine/motion';
 import {
   assets,
   fixture,
@@ -286,6 +287,7 @@ export function createRootScreen(): RootScreenModule {
   const baseSprScene = create2DScene('root-base-spr');
   const redCursorScene = create2DScene('root-red-cursor');
   const whiteCursorScene = create2DScene('root-white-cursor');
+  const selectedBlackScene = create2DScene('root-selected-black-spr');
   const selectedSprScene = create2DScene('root-selected-spr');
   const walletBgScene = create2DScene('root-wallet-bg');
   const overlaySprScene = create2DScene('root-overlay-spr');
@@ -378,6 +380,7 @@ export function createRootScreen(): RootScreenModule {
   const txtCursorBaseW = Math.abs(txtCursorBasePos.getX(1) - txtCursorBasePos.getX(0));
 
   const baseBatch = createSpriteBatch();
+  const selectedBlackBatch = createSpriteBatch();
   const selectedBatch = createSpriteBatch();
   const overlayBatch = createSpriteBatch();
   const suitekiBatch = createSpriteBatch();
@@ -513,6 +516,14 @@ export function createRootScreen(): RootScreenModule {
           camera: cam,
         },
         {
+          id: 'root-selected-black-spr',
+          target: null,
+          blendMode: 'stencil-not-equal',
+          stencilRef: 1,
+          scene: selectedBlackScene,
+          camera: cam,
+        },
+        {
           id: 'root-selected-spr',
           target: null,
           blendMode: 'stencil',
@@ -542,6 +553,8 @@ export function createRootScreen(): RootScreenModule {
           camera: cam,
         },
       ];
+      // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
+      layers.push(...backdrop.buildHologramLayers(cam));
       compositor = createCompositor(appRef.renderer, layers);
     }
   }
@@ -655,9 +668,16 @@ export function createRootScreen(): RootScreenModule {
     }
   }
 
+  function getBounceElapsedFrames(frame: number): number {
+    const initialEnter = screenEnterFrame === campOpenFrame && cursorSelectFrame === screenEnterFrame;
+    const waitFrames = initialEnter ? Number(topParams.TopInWhiteCursorWait ?? 0) : 0;
+    return frame - (cursorSelectFrame + waitFrames);
+  }
+
   function computeSelectedTextScale(frame: number): number {
-    const dt = Math.max(0, frame - cursorSelectFrame);
-    if (dt >= txtCursorPlayer.frameCount) return 1;
+    if (appRef && isReducedMotion(appRef.clock.mode)) return 1;
+    const dt = getBounceElapsedFrames(frame);
+    if (dt < 0 || dt >= txtCursorPlayer.frameCount) return 1;
     txtCursorPlayer.updateGeometryAt(dt, txtCursorRefGeom);
     const pos = txtCursorRefGeom.getAttribute('position');
     const w = Math.abs(pos.getX(1) - pos.getX(0));
@@ -665,7 +685,9 @@ export function createRootScreen(): RootScreenModule {
   }
 
   function computeCursorBounceOffset(frame: number): { dx: number; scaleY: number } {
-    const dt = Math.max(0, frame - cursorSelectFrame);
+    if (appRef && isReducedMotion(appRef.clock.mode)) return { dx: 0, scaleY: 1 };
+    const dt = getBounceElapsedFrames(frame);
+    if (dt < 0) return { dx: 0, scaleY: 1 };
     if (dt < bouncePlayer.frameCount) {
       bouncePlayer.updateGeometryAt(dt, bounceRefGeom);
       const pos = bounceRefGeom.getAttribute('position');
@@ -699,8 +721,9 @@ export function createRootScreen(): RootScreenModule {
       ensureCharaStageReady(),
     ]);
     if (charaStage && appRef) {
+      const reducedMotion = isReducedMotion(appRef.clock.mode);
       const elapsedCamp = Math.max(0, appRef.clock.frame - campOpenFrame);
-      const isInitialEnter = screenEnterFrame === campOpenFrame;
+      const isInitialEnter = !reducedMotion && screenEnterFrame === campOpenFrame;
       const targetHeroAnim =
         isInitialEnter && elapsedCamp < ROOT_MEAS.backdrop.charaStartAnimFrames
           ? HERO_ANIM_START
@@ -804,11 +827,12 @@ export function createRootScreen(): RootScreenModule {
     ensurePipeline();
     if (!compositor || !backdrop) return;
 
+    const reducedMotion = isReducedMotion(appRef.clock.mode);
     const elapsedCamp = Math.max(0, frame - campOpenFrame);
     const elapsedEnter = Math.max(0, frame - screenEnterFrame);
-    const isInitialEnter = screenEnterFrame === campOpenFrame;
+    const isInitialEnter = !reducedMotion && screenEnterFrame === campOpenFrame;
 
-    backdrop.update(frame, campOpenFrame);
+    backdrop.update(frame, campOpenFrame, reducedMotion);
 
     // 1. Left white wedge & vertical MAIN strip
     const titleT = isInitialEnter
@@ -884,6 +908,7 @@ export function createRootScreen(): RootScreenModule {
 
     // 4. Menu items (SKILL..SYSTEM) + Cursors
     baseBatch.clear();
+    selectedBlackBatch.clear();
     selectedBatch.clear();
     overlayBatch.clear();
     suitekiBatch.clear();
@@ -909,7 +934,7 @@ export function createRootScreen(): RootScreenModule {
 
       if (i === selectedIndex) {
         const selectedScale = ROOT_MEAS.menuSelectedScale * computeSelectedTextScale(frame);
-        drawSprite(baseBatch, spr, {
+        drawSprite(selectedBlackBatch, spr, {
           x,
           y,
           scaleX: selectedScale,
@@ -1009,6 +1034,9 @@ export function createRootScreen(): RootScreenModule {
     clearGroup(baseSprScene);
     baseSprScene.add(baseBatch.buildMeshes(resolveUiTexture));
 
+    clearGroup(selectedBlackScene);
+    selectedBlackScene.add(selectedBlackBatch.buildMeshes(resolveUiTexture));
+
     clearGroup(selectedSprScene);
     selectedSprScene.add(selectedBatch.buildMeshes(resolveUiTexture));
 
@@ -1023,10 +1051,12 @@ export function createRootScreen(): RootScreenModule {
 
   function dispose(): void {
     clearGroup(baseSprScene);
+    clearGroup(selectedBlackScene);
     clearGroup(selectedSprScene);
     clearGroup(overlaySprScene);
     clearGroup(suitekiScene);
     baseBatch.dispose?.();
+    selectedBlackBatch.dispose?.();
     selectedBatch.dispose?.();
     overlayBatch.dispose?.();
     suitekiBatch.dispose?.();
