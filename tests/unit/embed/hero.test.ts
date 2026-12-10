@@ -4,6 +4,7 @@ import {
   getStartAnimFrames,
   isAllowedEmbedOrigin,
   isHeroEmbedMode,
+  isSoftwareGlRenderer,
   mapAtelierSceneToP3RScreen,
   resolveEmbedSceneSpec,
   resolveViewWindow,
@@ -120,5 +121,18 @@ describe('embed hero mode v2', () => {
       width: 0.5,
       height: 0.5,
     });
+  });
+  it('throttles only true software rasterisers, never hardware Mesa drivers on Linux', () => {
+    expect(isSoftwareGlRenderer('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')).toBe(true);
+    expect(isSoftwareGlRenderer('llvmpipe (LLVM 19.1.7, 256 bits)')).toBe(true);
+    expect(isSoftwareGlRenderer('ANGLE (Mesa, llvmpipe (LLVM 19.1.7, 256 bits), OpenGL ES 3.2)')).toBe(true);
+    expect(isSoftwareGlRenderer('softpipe')).toBe(true);
+    expect(isSoftwareGlRenderer('ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)')).toBe(true);
+
+    expect(isSoftwareGlRenderer('ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)')).toBe(false);
+    expect(isSoftwareGlRenderer('ANGLE (AMD, AMD Radeon 780M (radeonsi, gfx1103, LLVM 19.1.7, DRM 3.59), OpenGL ES 3.2)')).toBe(false);
+    expect(isSoftwareGlRenderer('Mesa Intel(R) UHD Graphics 620 (KBL GT2)')).toBe(false);
+    expect(isSoftwareGlRenderer('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060, OpenGL 4.5)')).toBe(false);
+    expect(isSoftwareGlRenderer('')).toBe(false);
   });
 });

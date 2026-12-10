@@ -30,7 +30,9 @@ const ALLOWED_OBJECT_POSITIONS = new Set([
   'left center',
   'center center',
 ]);
-const SOFTWARE_GL_RE = /swiftshader|llvmpipe|softpipe|mesa/i;
+// CPU rasterisers only. Every Linux hardware driver (Intel iris, AMD radeonsi) also reports "Mesa",
+// so matching "mesa" throttled real GPUs to half resolution and every 4th frame.
+const SOFTWARE_GL_RE = /swiftshader|llvmpipe|softpipe|microsoft basic render/i;
 const SOFTWARE_FRAME_STRIDE = 4;
 const ECO_FRAME_STRIDE = 2;
 const RES_DIVISOR = 2;
@@ -313,8 +315,21 @@ export function isAllowedEmbedOrigin(origin: string): boolean {
   return ALLOWED_PROD_ORIGINS.has(origin) || ALLOWED_LOCAL_ORIGIN_RE.test(origin);
 }
 
+export function isSoftwareGlRenderer(rendererName: string): boolean {
+  return SOFTWARE_GL_RE.test(rendererName);
+}
+
 export function sanitizeObjectPosition(pos: string): string | null {
   return ALLOWED_OBJECT_POSITIONS.has(pos) ? pos : null;
+}
+
+export function buildHeroLayerStack(
+  base: readonly LayerDef[],
+  foreground: readonly LayerDef[],
+  backdrop: CampBackdrop,
+  camera: THREE.OrthographicCamera,
+): LayerDef[] {
+  return [...base, ...foreground, ...backdrop.buildHologramLayers(camera)];
 }
 
 export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => void> {
@@ -346,7 +361,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   const gl = renderer.getContext();
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const glRendererName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
-  const isSoftwareGl = SOFTWARE_GL_RE.test(glRendererName);
+  const isSoftwareGl = isSoftwareGlRenderer(glRendererName);
   const resDivisor = isSoftwareGl ? RES_DIVISOR : 1;
   const targetWidth = Math.round(meta.logicalWidth / resDivisor);
   const targetHeight = Math.round(meta.logicalHeight / resDivisor);
@@ -419,8 +434,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   };
 
   const buildCompositorFor = (entry: CachedBackdrop): Compositor => {
-    const layers: LayerDef[] = [
-      ...entry.layers,
+    const foreground: LayerDef[] = [
       {
         id: 'embed-hero-white-wedge',
         target: null,
@@ -448,7 +462,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
         camera: cam,
       },
     ];
-    return createCompositor(renderer, layers);
+    return createCompositor(renderer, buildHeroLayerStack(entry.layers, foreground, entry.backdrop, cam));
   };
 
   let activeBackdropEntry = getOrCreateBackdrop(activeSpec);
