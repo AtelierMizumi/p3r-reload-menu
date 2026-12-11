@@ -57,6 +57,7 @@ test('realtime 1080p walkthrough across all 10 Camp Menu screens & Chrome CDP fr
 
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto('/');
+  await page.waitForFunction(() => window.__P3R__ !== undefined);
   await page.evaluate(() => window.__P3R__.ready);
 
   const initial = await page.evaluate(() => window.__P3R__.state());

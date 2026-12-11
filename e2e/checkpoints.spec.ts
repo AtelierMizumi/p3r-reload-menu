@@ -91,6 +91,7 @@ test('renders all verification checkpoints and anim-onset windows at 1920x1080 D
 
   try {
     await page.goto(`/?replay=${encodeURIComponent(footageId)}&frame=0`);
+    await page.waitForFunction(() => window.__P3R__ !== undefined);
     await page.evaluate(() => window.__P3R__.ready);
 
     const dims = await page.evaluate(() => {
