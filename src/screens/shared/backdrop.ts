@@ -35,7 +35,11 @@ interface BackdropMeasurements {
     readonly monochromeRampScale: number;
     readonly monochromeInputScale: number;
     readonly monochromeContrast: number;
-    readonly waterLightOpacityScale: number;
+    /**
+     * Tap spacing (logical px) of the WaterLight blur standing in for NamiGaussType EUIGaussType::VeryWeak1, whose kernel
+     * lives in native code (enum: Off, MostWeak0, VeryWeak1, Weak2, Normal3, Strong4, VeryStrong5). Footage-fitted: 2 matches
+     * the high-frequency energy of the top band at f200/f250 (7 smeared the ripples into clouds, 0 is sharper than footage).
+     */
     readonly waterBlurRadiusPx: number;
     readonly waterCompositeAlpha: number;
     readonly waveColorScale: number;
@@ -135,13 +139,13 @@ function createTopDownQuadGeometry(
   return geom;
 }
 
+/**
+ * DT colour bytes / 255 written as-is (no sRGB-to-linear): RT_UI_Camp_Temp1 holds sRGB-encoded values
+ * (the monochrome pass writes CA_UI_CampColorCurve bytes unchanged), so GradA/GradB/WaterLight must add
+ * and blend in that same space. Passing SRGBColorSpace here linearised them (12,201,255 became 1,149,255).
+ */
 function toDirectRgb(c: ParamColor, byteMax: number): THREE.Color {
-  return new THREE.Color().setRGB(
-    c.R / byteMax,
-    c.G / byteMax,
-    c.B / byteMax,
-    THREE.SRGBColorSpace,
-  );
+  return new THREE.Color().setRGB(c.R / byteMax, c.G / byteMax, c.B / byteMax);
 }
 
 function createVerticalGradientGeometry(
@@ -277,11 +281,10 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   const scaleB = common[`Nami${config.screenKey}BScale`] as ParamVec2;
   const addB = Boolean(common[`Nami${config.screenKey}BAddBlend`]);
 
-  const wlOpacityScale = rootMeas.backdrop.waterLightOpacityScale;
   const baseWaterAColor = toDirectRgb(colA, byteMax);
-  const baseWaterAOpacity = (colA.A / byteMax) * wlOpacityScale;
+  const baseWaterAOpacity = colA.A / byteMax;
   const baseWaterBColor = toDirectRgb(colB, byteMax);
-  const baseWaterBOpacity = (colB.A / byteMax) * wlOpacityScale;
+  const baseWaterBOpacity = colB.A / byteMax;
 
   const waterAMat = new THREE.MeshBasicMaterial({
     color: baseWaterAColor.clone(),
@@ -394,6 +397,9 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     vertexShader: WATER_BLUR_VERT,
     fragmentShader: WATER_BLUR_FRAG,
     blending: THREE.AdditiveBlending,
+    // RT_UI_Camp_WaterTemp already holds colour * alpha (SRC_ALPHA/ONE mesh draws); add it with ONE/ONE so the
+    // DataTable alpha is applied once. SRC_ALPHA/ONE here re-weighted it by the target alpha (colour * alpha^3).
+    premultipliedAlpha: true,
     transparent: true,
     depthTest: false,
     depthWrite: false,
@@ -701,16 +707,14 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       theme.backdrop.waterA[0],
       theme.backdrop.waterA[1],
       theme.backdrop.waterA[2],
-      THREE.SRGBColorSpace,
     );
-    waterAMat.opacity = theme.backdrop.waterA[3] * wlOpacityScale;
+    waterAMat.opacity = theme.backdrop.waterA[3];
     waterBMat.color.setRGB(
       theme.backdrop.waterB[0],
       theme.backdrop.waterB[1],
       theme.backdrop.waterB[2],
-      THREE.SRGBColorSpace,
     );
-    waterBMat.opacity = theme.backdrop.waterB[3] * wlOpacityScale;
+    waterBMat.opacity = theme.backdrop.waterB[3];
     uTint.set(
       theme.backdrop.monoTint[0],
       theme.backdrop.monoTint[1],
