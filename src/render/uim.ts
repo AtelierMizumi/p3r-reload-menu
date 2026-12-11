@@ -90,15 +90,15 @@ export function createPooledUimGeometry(
 
   const geometry = new THREE.BufferGeometry();
   const posArr = new Float32Array(maxVerts * POSITION_STRIDE);
-  const posAttr = new THREE.Float32BufferAttribute(posArr, POSITION_STRIDE);
+  const posAttr = new THREE.BufferAttribute(posArr, POSITION_STRIDE);
   posAttr.setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('position', posAttr);
 
   let uvArr: Float32Array | null = null;
-  let uvAttr: THREE.Float32BufferAttribute | null = null;
+  let uvAttr: THREE.BufferAttribute | null = null;
   if (hasUv) {
     uvArr = new Float32Array(maxVerts * UV_STRIDE);
-    uvAttr = new THREE.Float32BufferAttribute(uvArr, UV_STRIDE);
+    uvAttr = new THREE.BufferAttribute(uvArr, UV_STRIDE);
     uvAttr.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('uv', uvAttr);
   }
@@ -114,7 +114,7 @@ export function createPooledUimGeometry(
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colArr, COLOR_STRIDE));
 
   const idxArr = new Uint16Array(maxIndices);
-  const idxAttr = new THREE.Uint16BufferAttribute(idxArr, 1);
+  const idxAttr = new THREE.BufferAttribute(idxArr, 1);
   idxAttr.setUsage(THREE.DynamicDrawUsage);
   geometry.setIndex(idxAttr);
   geometry.setDrawRange(0, 0);

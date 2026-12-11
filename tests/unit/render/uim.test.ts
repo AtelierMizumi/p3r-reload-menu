@@ -1,9 +1,26 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { uim } from '../../../src/generated';
-import { createUimPlayer } from '../../../src/render/uim';
+import { createPooledUimGeometry, createUimPlayer } from '../../../src/render/uim';
 
 describe('2D animated mesh primitive (UIM)', () => {
+  it('uploads pooled vertex, UV and index data when switching between Camp meshes', () => {
+    const defs = [uim.UIM_UI_Camp_In, uim.UIM_UI_Camp_Top_WaterLight_a_00];
+    const pool = createPooledUimGeometry(defs);
+    for (const [index, frame] of [[0, 0], [0, 37], [1, 0], [0, 1]]) {
+      const def = defs[index];
+      const reference = createUimPlayer(def).geometryAt(frame);
+      pool.setDefAndFrame(index, frame);
+      expect(pool.geometry.getIndex()!.array.slice(0, def.indexNum)).toEqual(reference.getIndex()!.array);
+      for (const attr of def.hasUv ? ['position', 'uv'] : ['position']) {
+        const expected = reference.getAttribute(attr).array;
+        expect(pool.geometry.getAttribute(attr).array.slice(0, expected.length)).toEqual(expected);
+      }
+      reference.dispose();
+    }
+    pool.geometry.dispose();
+  });
+
   it('evaluates UIM_UI_Camp_In (geomFormat=4 with UVs) at frame 0, mid-frame, fractional frame, and last frame', () => {
     const def = uim.UIM_UI_Camp_In;
     const player = createUimPlayer(def);
