@@ -502,11 +502,39 @@ function applySceneBlendMode(scene: THREE.Scene, mode: BlendMode, stencilRef?: n
   });
 }
 
+/** Query parameter listing compositor layer ids to skip, for isolating one layer's contribution. */
+const HIDE_LAYERS_PARAM = 'hideLayers';
+
+/** Parse `?hideLayers=id1,id2` into a set of layer ids (debug layer isolation). */
+export function parseHiddenLayerIds(search: string): ReadonlySet<string> {
+  const raw = new URLSearchParams(search).get(HIDE_LAYERS_PARAM) ?? '';
+  return new Set(
+    raw
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => id.length > 0),
+  );
+}
+
+function hiddenLayerIdsFromLocation(): ReadonlySet<string> {
+  return typeof window === 'undefined' ? new Set() : parseHiddenLayerIds(window.location.search);
+}
+
+export interface CompositorOptions {
+  /**
+   * Debug layer isolation: these layers still clear their target but draw nothing, so their
+   * contribution can be measured against footage. Defaults to `?hideLayers=` in the page URL.
+   */
+  readonly hiddenLayerIds?: ReadonlySet<string>;
+}
+
 /** Create an ordered 2D layer compositor with named render targets and blend/stencil passes. */
 export function createCompositor(
   renderer: CompositorRenderer,
   layers: LayerDef[],
+  options: CompositorOptions = {},
 ): Compositor {
+  const hiddenLayerIds = options.hiddenLayerIds ?? hiddenLayerIdsFromLocation();
   const orderedLayers = [...layers];
   const targets = new Map<string, THREE.WebGLRenderTarget>();
   const sizeVec = new THREE.Vector2();
@@ -547,6 +575,8 @@ export function createCompositor(
       if (layer.clear) {
         renderer.clear(true, true, true);
       }
+
+      if (hiddenLayerIds.has(layer.id)) continue;
 
       if (layer.render) {
         layer.render({
