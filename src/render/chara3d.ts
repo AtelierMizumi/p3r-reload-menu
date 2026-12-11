@@ -106,6 +106,8 @@ export interface CharaStage {
   setAccessoriesEnabled(enabled: boolean): void;
   setBackdropTexture(tex: THREE.Texture | null, isLinear?: boolean): void;
   setBackdropOffsetPx(offsetX: number, offsetY: number): void;
+  /** Pan/zoom the camera's view window (fractions of the frame) so poses cut off by the game camera can be re-framed by a host. */
+  setViewFraming(window: { x: number; y: number; width: number; height: number } | null): void;
   setHeroBlurStrength(strength: number): void;
   setRenderMode(mode: CharaRenderMode): void;
   play(animId: AnimId, startFrame: number): Promise<void>;
@@ -1435,6 +1437,7 @@ export function createCharaStage(
   let backdropTexture: THREE.Texture | null = null;
   let backdropIsLinear = false;
   const backdropOffsetPxVec = new THREE.Vector2(0, 0);
+  let viewFraming: { x: number; y: number; width: number; height: number } | null = null;
   const tmpBoneWorldPos = new THREE.Vector3();
   let heroBlurStrength = options.heroBlurStrength ?? 0;
   let renderMode: CharaRenderMode = options.renderMode ?? 'default';
@@ -1760,6 +1763,19 @@ export function createCharaStage(
       THREE.MathUtils.degToRad(-sCfg.cameraRot.Yaw),
       THREE.MathUtils.degToRad(sCfg.cameraRot.Roll),
     );
+    if (viewFraming) {
+      // three derives the aspect from fullWidth/fullHeight once a view is set, so keep the stage's own ratio.
+      stageCamera.setViewOffset(
+        stageAspect,
+        1,
+        viewFraming.x * stageAspect,
+        viewFraming.y,
+        viewFraming.width * stageAspect,
+        viewFraming.height,
+      );
+    } else {
+      stageCamera.clearViewOffset();
+    }
     stageCamera.updateProjectionMatrix();
 
     if (activeRoot) {
@@ -2184,6 +2200,11 @@ export function createCharaStage(
     backdropOffsetPxVec.set(offsetX, offsetY);
   }
 
+  function setViewFraming(win: { x: number; y: number; width: number; height: number } | null): void {
+    viewFraming = win;
+    applyStageTransformAndCamera();
+  }
+
   function projectBoneToCanvas(
     boneNames: readonly string[],
   ): { readonly x: number; readonly y: number } | null {
@@ -2480,6 +2501,7 @@ export function createCharaStage(
     setAccessoriesEnabled,
     setBackdropTexture,
     setBackdropOffsetPx,
+    setViewFraming,
     setHeroBlurStrength,
     setRenderMode,
     play,

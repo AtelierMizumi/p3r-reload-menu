@@ -142,6 +142,58 @@
         "min": 0.6
       },
       "source": "purple/crimson T_UI_HologramMask_A..D shards over the black type (footage RGB 82,6,125 and 91,2,42). Footage self-IoU f240-f250 0.857, f200-f250 0.782 (slow 800-frame Holog_Frame drift plus 720p chroma bleed); min 0.6 leaves room for that noise."
+    },
+    {
+      "id": "root-nose-f250",
+      "frame": 250,
+      "screen": "root",
+      "box": [
+        150,
+        470,
+        240,
+        570
+      ],
+      "metric": "hueShare",
+      "hueDeg": [
+        195,
+        220
+      ],
+      "sat": [
+        0.25,
+        0.8
+      ],
+      "valueMin": 0.4,
+      "target": {
+        "min": 0.03,
+        "max": 0.045
+      },
+      "source": "footage f250 steel-blue nose-bridge line share 0.037 (hue 195-220, the OlOpCamp outline against the cyan shade); f200 independently 0.039; render 0.000 before the native outline colour"
+    },
+    {
+      "id": "root-nose-f200",
+      "frame": 200,
+      "screen": "root",
+      "box": [
+        150,
+        470,
+        240,
+        570
+      ],
+      "metric": "hueShare",
+      "hueDeg": [
+        195,
+        220
+      ],
+      "sat": [
+        0.25,
+        0.8
+      ],
+      "valueMin": 0.4,
+      "target": {
+        "min": 0.031,
+        "max": 0.047
+      },
+      "source": "footage f200 nose-bridge line share 0.039"
     }
   ]
 }

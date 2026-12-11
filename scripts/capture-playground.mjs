@@ -108,6 +108,7 @@ async function main() {
     await page.waitForFunction(() => Boolean(window.__P3R__?.ready && window.__P3R_PLAYGROUND__), null, {
       timeout: 120_000,
     });
+    await page.waitForFunction(() => window.__P3R__ !== undefined);
     await page.evaluate(() => window.__P3R__.ready);
     // Allow async PC0005 GLB + textures + props to resolve & paint cleanly
     await new Promise((r) => setTimeout(r, 2500));
@@ -144,6 +145,7 @@ async function main() {
     // 4: Default URL regression (no drawer, Makoto Blue PC0051)
     await page.goto(`${baseUrl}/`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
     await page.waitForFunction(() => Boolean(window.__P3R__?.ready), null, { timeout: 120_000 });
+    await page.waitForFunction(() => window.__P3R__ !== undefined);
     await page.evaluate(() => window.__P3R__.ready);
     await new Promise((r) => setTimeout(r, 1500));
     await waitSettled(page, 20);
