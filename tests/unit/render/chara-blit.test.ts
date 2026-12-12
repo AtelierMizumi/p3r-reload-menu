@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { measurements, sprites } from '../../../src/generated';
 import {
   createCharaBlitMaterial,
+  setCharaBlitExitTint,
   setCharaBlitShadow,
   type CharaDropShadowConfig,
 } from '../../../src/render/charaBlit';
@@ -87,5 +90,50 @@ describe('Global Hard Drop Shadow (BUG-SHADE-02)', () => {
       0,
     );
     expect(totalVertices).toBe(16);
+  });
+});
+
+describe('character blit exit tint (camp change wipe silhouette)', () => {
+  it('replaces the character colour with the tint colour inside the exit mask, off by default', () => {
+    const mat = createCharaBlitMaterial();
+    expect(mat.uniforms.uExitTint.value).toBe(0);
+    const tex = new THREE.Texture();
+    setCharaBlitExitTint(mat, tex, [0, 0.5, 1, 1]);
+    expect(mat.uniforms.uExitTint.value).toBe(1);
+    expect(mat.uniforms.uExitMaskTex.value).toBe(tex);
+    setCharaBlitExitTint(mat, null, [0, 0.5, 1, 1]);
+    expect(mat.uniforms.uExitTint.value).toBe(0);
+    expect(mat.fragmentShader).toContain('uExitMaskTex');
+    // Both output paths (no drop shadow, used by root, and with drop shadow) must apply the tint.
+    const writes = mat.fragmentShader.match(/gl_FragColor = [^;]*;/g) ?? [];
+    expect(writes.length).toBeGreaterThan(1);
+    for (const w of writes) expect(w).toContain('applyExitTint(');
+  });
+});
+
+describe('character blit exit tint keeps ink lines', () => {
+  it('maps dark ink to black and lit areas to the tint colour through a luminance band', () => {
+    const mat = createCharaBlitMaterial();
+    setCharaBlitExitTint(mat, new THREE.Texture(), [0, 0.5, 1, 1], 0, 1, [0.1, 0.3]);
+    const low = mat.uniforms.uExitInkLow.value as number;
+    const high = mat.uniforms.uExitInkHigh.value as number;
+    expect(low).toBeGreaterThan(0);
+    expect(high).toBeGreaterThan(low);
+    expect(low).toBeCloseTo(new THREE.Color().setRGB(0.1, 0.1, 0.1, THREE.SRGBColorSpace).r, 6);
+    expect(mat.fragmentShader).toContain('smoothstep(uExitInkLow, uExitInkHigh');
+  });
+});
+
+describe('root exit tint layer order', () => {
+  it('fills backdrop/title under the character and tints the character before the menu sprites', () => {
+    const src = readFileSync(resolve(__dirname, '../../../src/screens/root/index.ts'), 'utf8');
+    const titleIdx = src.indexOf("id: 'root-title-plg'");
+    const fillIdx = src.indexOf("id: 'root-exit-fill'");
+    const charaIdx = src.indexOf("id: 'root-chara3d'");
+    const menuIdx = src.indexOf("id: 'root-base-spr'");
+    expect(fillIdx).toBeGreaterThan(titleIdx);
+    expect(charaIdx).toBeGreaterThan(fillIdx);
+    expect(menuIdx).toBeGreaterThan(charaIdx);
+    expect(src).toContain('setCharaBlitExitTint(');
   });
 });

@@ -17,7 +17,7 @@ import {
   uim,
 } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
-import { createCharaBlitMaterial } from '../../render/charaBlit';
+import { createCharaBlitMaterial, setCharaBlitExitTint } from '../../render/charaBlit';
 import type { RgbaTuple } from '../../render/color';
 import {
   create2DCamera,
@@ -34,6 +34,14 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { createUimPlayer } from '../../render/uim';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import {
+  CAMP_WIPE_MASK_GAIN,
+  CAMP_WIPE_MASK_THRESHOLD,
+  campWipeTracker,
+  createCampExitTint,
+  exitTintColors,
+  type CampExitTint,
+} from '../shared/campWipe';
 import { evaluateAnimFrames } from '../shared/easing';
 import { clearKeyHelpHitRegions, drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
 
@@ -274,6 +282,7 @@ export function createRootScreen(): RootScreenModule {
 
   let compositor: Compositor | null = null;
   let backdrop: CampBackdrop | null = null;
+  let exitTint: CampExitTint | null = null;
   let charaStage: CharaStage | null = null;
   let charaReadyPromise: Promise<void> | null = null;
   let currentHeroAnim = '';
@@ -457,6 +466,8 @@ export function createRootScreen(): RootScreenModule {
       });
     }
     if (!compositor) {
+      const tint = createCampExitTint(appRef.renderer);
+      exitTint = tint;
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
         {
@@ -472,6 +483,26 @@ export function createRootScreen(): RootScreenModule {
           blendMode: 'normal',
           scene: titlePlgScene,
           camera: cam,
+        },
+        {
+          id: 'root-exit-fill',
+          target: null,
+          blendMode: 'normal',
+          render: (ctx) => {
+            if (!appRef) return;
+            const exiting = tint.update(campWipeTracker.outgoing('root', ctx.frame));
+            setCharaBlitExitTint(
+              charaBlitMat,
+              exiting ? tint.maskTexture : null,
+              exitTintColors().silhouette,
+              CAMP_WIPE_MASK_THRESHOLD,
+              CAMP_WIPE_MASK_GAIN,
+              exitTintColors().inkBand,
+            );
+            appRef.renderer.setRenderTarget(ctx.target);
+          },
+          scene: tint.fillScene,
+          camera: tint.fillCamera,
         },
         {
           id: 'root-chara3d',
@@ -1089,6 +1120,8 @@ export function createRootScreen(): RootScreenModule {
     backdrop?.dispose();
     charaStage?.dispose();
     compositor?.dispose();
+    exitTint?.dispose();
+    exitTint = null;
   }
 
   return {

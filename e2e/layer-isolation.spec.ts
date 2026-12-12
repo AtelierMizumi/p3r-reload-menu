@@ -69,8 +69,9 @@ test('renders backdrop layer-isolation variants', async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
     const page = await ctx.newPage();
     try {
+      const extraQuery = process.env.P3R_EXTRA_QUERY ? `&${process.env.P3R_EXTRA_QUERY}` : '';
       const hide = hidden.length ? `&hideLayers=${encodeURIComponent(hidden.join(','))}` : '';
-      await page.goto(`/?replay=${encodeURIComponent(footageId)}&frame=0${hide}`);
+      await page.goto(`/?replay=${encodeURIComponent(footageId)}&frame=0${hide}${extraQuery}`);
       await page.waitForFunction(() => window.__P3R__ !== undefined);
       await page.evaluate(() => window.__P3R__.ready);
       for (const frame of frames) {

@@ -502,6 +502,20 @@ function applySceneBlendMode(scene: THREE.Scene, mode: BlendMode, stencilRef?: n
   });
 }
 
+/**
+ * Where a screen's final (untargeted) layers land. null = the canvas. Camp wipe transitions point this at an offscreen
+ * target so the outgoing and incoming screens can each render a full frame and be composited through the wipe mask.
+ */
+let screenOutputTarget: THREE.WebGLRenderTarget | null = null;
+
+export function setScreenOutputTarget(target: THREE.WebGLRenderTarget | null): void {
+  screenOutputTarget = target;
+}
+
+export function getScreenOutputTarget(): THREE.WebGLRenderTarget | null {
+  return screenOutputTarget;
+}
+
 /** Query parameter listing compositor layer ids to skip, for isolating one layer's contribution. */
 const HIDE_LAYERS_PARAM = 'hideLayers';
 
@@ -569,7 +583,7 @@ export function createCompositor(
     for (const layer of orderedLayers) {
       if (layer.visible === false) continue;
 
-      const rt = layer.target ? ensureTarget(layer.target) : null;
+      const rt = layer.target ? ensureTarget(layer.target) : screenOutputTarget;
       renderer.setRenderTarget(rt);
 
       if (layer.clear) {
@@ -596,7 +610,7 @@ export function createCompositor(
       }
     }
 
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(screenOutputTarget);
   }
 
   function dispose(): void {

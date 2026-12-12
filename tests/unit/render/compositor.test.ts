@@ -8,6 +8,7 @@ import {
   parseHiddenLayerIds,
   takePendingTextureUploads,
   resolveBlendState,
+  setScreenOutputTarget,
   type CompositorRenderer,
   type LayerDef,
 } from '../../../src/render/compositor';
@@ -272,5 +273,46 @@ describe('debug layer isolation (?hideLayers=)', () => {
       'target:screen',
     ]);
     expect(compositor.getLayerOrder()).toEqual(['layer-a', 'layer-b', 'layer-c']);
+  });
+});
+
+describe('screen output target override (camp wipe transitions render a screen offscreen)', () => {
+  it('sends untargeted layers and the final restore to the override target instead of the canvas', () => {
+    const seen: Array<THREE.WebGLRenderTarget | null> = [];
+    let current: THREE.WebGLRenderTarget | null = null;
+    const renderer: CompositorRenderer = {
+      setRenderTarget(target: THREE.WebGLRenderTarget | null) {
+        current = target;
+        seen.push(target);
+      },
+      getRenderTarget() {
+        return current;
+      },
+      clear() {},
+      render() {},
+      getSize(out: THREE.Vector2) {
+        return out.set(meta.logicalWidth, meta.logicalHeight);
+      },
+    };
+    const cam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
+    const layers: LayerDef[] = [
+      { id: 'offscreen', target: 'RT', scene: new THREE.Scene(), camera: cam },
+      { id: 'final', target: null, scene: new THREE.Scene(), camera: cam },
+    ];
+    const compositor = createCompositor(renderer, layers);
+    const override = new THREE.WebGLRenderTarget(4, 4);
+    setScreenOutputTarget(override);
+    try {
+      compositor.render(0);
+      expect(seen[1]).toBe(override);
+      expect(seen[seen.length - 1]).toBe(override);
+    } finally {
+      setScreenOutputTarget(null);
+    }
+    seen.length = 0;
+    compositor.render(1);
+    expect(seen[1]).toBeNull();
+    expect(seen[seen.length - 1]).toBeNull();
+    override.dispose();
   });
 });

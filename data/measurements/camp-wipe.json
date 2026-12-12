@@ -1,0 +1,43 @@
+{
+  "id": "camp-wipe",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [
+    252,
+    272
+  ],
+  "notes": "Camp screen-change wipe (root -> sub-screen). Hole shape is the native PLG_UI_Camp Wipe_In_Mask_B; mask alpha threshold/gain are the MM_UI_OneMask constants (clamp((a - 0.6) * 10)). Anchor, duration, exponent and end scale are FOOTAGE-FIT (hole right edge f257-f270 of the root->Skill wipe; same anchor seen for Item f593 and Equip f863): the native WipeChangeMaskB timing (CurveDown1, 11 frames, wait 2) does not reproduce the footage growth, and the scale/anchor driver is native code not in the extraction. endScale 2.4 is the first scale at which the mask covers 1920x1080 from the anchor. EXIT TINT: while the hole opens, the outgoing root shows Wipe_In_Mask_A (same anchor, native end scale 1.0 = CurveUp1 end) inside which the backdrop/title become flat fillColor and the character silhouette flat silhouetteColor; menu text and cursors stay on top. Colours (sRGB 0..1; bytes 0,44,205 fill and 0,111,254 silhouette) sampled f253/f255 (inside the blob, static). Duration 3 frames is FOOTAGE-FIT (blob right edge x~930/1200/1320 at f253/f254/f255); the DT WipeChangeMaskAFrame is 12. silhouetteInkBand: sRGB luminance band below which character pixels stay ink-dark (game keeps black hair/outline strokes on the silhouette). Our character's ink pixels sit below 20/255 and the next population starts above 80/255 (f252 histogram), so any band inside that gap gives the same split; 0.1..0.3 is inside it.",
+  "change": {
+    "maskShape": "Wipe_In_Mask_B",
+    "anchorPx": [
+      646,
+      403
+    ],
+    "holeFrames": 19,
+    "holeExponent": 2.6,
+    "holeEndScale": 2.4,
+    "maskAlphaThreshold": 0.6,
+    "maskAlphaGain": 10
+  },
+  "exit": {
+    "maskShape": "Wipe_In_Mask_A",
+    "animType": "EOneAnimType::CurveUp1",
+    "frames": 3,
+    "endScale": 1.0,
+    "fillColor": [
+      0.0,
+      0.1725,
+      0.8039,
+      1.0
+    ],
+    "silhouetteColor": [
+      0.0,
+      0.4353,
+      0.9961,
+      1.0
+    ],
+    "silhouetteInkBand": [
+      0.1,
+      0.3
+    ]
+  }
+}

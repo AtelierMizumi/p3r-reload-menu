@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { createAudio, type AudioEngine } from './audio/engine';
 import { preloadState } from './engine/assets';
 import { createClock, type Clock, type ClockMode } from './engine/clock';
-import { takePendingTextureUploads } from './render/compositor';
+import { setScreenOutputTarget, takePendingTextureUploads } from './render/compositor';
+import { createScreenSurfaces } from './render/screenSurface';
+import { campWipeTracker, createCampWipeRenderer } from './screens/shared/campWipe';
 import {
   createMenuMachine,
   type MenuMachine,
@@ -218,6 +220,13 @@ export function createApp(config: AppConfig): P3RApp {
     1,
   );
 
+  const surfaces = createScreenSurfaces(renderer);
+  const campWipe = campWipeTracker;
+  let campWipeRenderer: ReturnType<typeof createCampWipeRenderer> | null = null;
+  /** Debug: route the single-screen path through an offscreen surface (pixel-identity check for wipe transitions). */
+  const debugOffscreenScreens =
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('offscreenScreens') === '1';
+
   // Reference fixture boot state so initial boot parameters are anchored to Ground Truth.
   void fixture;
 
@@ -334,9 +343,37 @@ export function createApp(config: AppConfig): P3RApp {
   function renderFrame(frame = clock.frame): void {
     // Realtime only: keep the previous frame on canvas while the target sub-state's textures load (no blank/flat boxes).
     if (awaitingPreloadFor !== null) return;
-    const active = screens.get(fsm.state().screenId);
-    if (active) {
-      active.render(frame);
+    const current = fsm.state().screenId;
+    const active = screens.get(current);
+    const wipe = campWipe.active(current, frame);
+    const outgoing = wipe ? screens.get(wipe.from) : undefined;
+    if (active && wipe && outgoing) {
+      // Outgoing first, so the incoming screen's per-frame state (hit regions, overlays) is the one left standing.
+      const oldSurface = surfaces.surface('wipe-old');
+      const newSurface = surfaces.surface('wipe-new');
+      try {
+        setScreenOutputTarget(oldSurface);
+        outgoing.render(frame);
+        setScreenOutputTarget(newSurface);
+        active.render(frame);
+      } finally {
+        setScreenOutputTarget(null);
+      }
+      campWipeRenderer ??= createCampWipeRenderer(renderer);
+      campWipeRenderer.render(oldSurface.texture, newSurface.texture, wipe.elapsed);
+    } else if (active) {
+      if (debugOffscreenScreens) {
+        const surface = surfaces.surface('screen-a');
+        setScreenOutputTarget(surface);
+        try {
+          active.render(frame);
+        } finally {
+          setScreenOutputTarget(null);
+        }
+        surfaces.blitToCanvas(surface);
+      } else {
+        active.render(frame);
+      }
     }
     if (scene.children.length > 0) {
       renderer.render(scene, camera);
@@ -392,6 +429,7 @@ export function createApp(config: AppConfig): P3RApp {
     if (from.screenId !== to.screenId) {
       screens.get(from.screenId)?.exit(to, clock.frame);
       screens.get(to.screenId)?.enter(from, clock.frame);
+      campWipe.onScreenChange(from.screenId, to.screenId, clock.frame);
     }
     if (!seekReplayMode && from.subStateId !== to.subStateId) {
       const transitionFrame = clock.frame;
@@ -409,6 +447,7 @@ export function createApp(config: AppConfig): P3RApp {
           if (!seekReplayMode && isReady && fsm.state().subStateId === to.subStateId) {
             if (holdFrame && from.screenId !== to.screenId && clock.frame > transitionFrame) {
               targetScreen?.enter(from, clock.frame);
+              campWipe.restart(to.screenId, clock.frame);
             }
             renderFrame(clock.frame);
           }
@@ -508,6 +547,8 @@ export function createApp(config: AppConfig): P3RApp {
   function dispose(): void {
     disposed = true;
     setLoadingHold(null);
+    surfaces.dispose();
+    campWipeRenderer?.dispose();
     if (idlePrefetchTimer !== null) {
       clearTimeout(idlePrefetchTimer);
       idlePrefetchTimer = null;
