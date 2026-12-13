@@ -484,6 +484,9 @@ export function createRootScreen(): RootScreenModule {
           scene: titlePlgScene,
           camera: cam,
         },
+        // MB_UI_P_Hologram shards: over the black title type and the ground, under Makoto. Footage root idle
+        // (frames 200, 250) shows purple shards on the black type, and none on white skin or the wedge.
+        ...backdrop.buildHologramLayers(cam),
         {
           id: 'root-exit-fill',
           target: null,
@@ -584,8 +587,6 @@ export function createRootScreen(): RootScreenModule {
           camera: cam,
         },
       ];
-      // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
-      layers.push(...backdrop.buildHologramLayers(cam));
       compositor = createCompositor(appRef.renderer, layers);
     }
   }

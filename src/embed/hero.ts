@@ -351,13 +351,18 @@ export function sanitizeObjectPosition(pos: string): string | null {
   return ALLOWED_OBJECT_POSITIONS.has(pos) ? pos : null;
 }
 
+/**
+ * Shards sit under Makoto, so they show only where the character is transparent and never over her white
+ * skin or inner hair (footage root idle, frames 200 and 250). Same order as the root screen.
+ */
 export function buildHeroLayerStack(
   base: readonly LayerDef[],
-  foreground: readonly LayerDef[],
+  underCharacter: readonly LayerDef[],
+  character: readonly LayerDef[],
   backdrop: CampBackdrop,
   camera: THREE.OrthographicCamera,
 ): LayerDef[] {
-  return [...base, ...foreground, ...backdrop.buildHologramLayers(camera)];
+  return [...base, ...underCharacter, ...backdrop.buildHologramLayers(camera), ...character];
 }
 
 export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => void> {
@@ -467,7 +472,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   };
 
   const buildCompositorFor = (entry: CachedBackdrop): Compositor => {
-    const foreground: LayerDef[] = [
+    const underCharacter: LayerDef[] = [
       {
         id: 'embed-hero-white-wedge',
         target: null,
@@ -490,6 +495,8 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
         scene: systemBoardScene,
         camera: cam,
       },
+    ];
+    const characterLayers: LayerDef[] = [
       {
         id: 'embed-hero-chara3d',
         target: null,
@@ -514,7 +521,10 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
         camera: cam,
       },
     ];
-    return createCompositor(renderer, buildHeroLayerStack(entry.layers, foreground, entry.backdrop, cam));
+    return createCompositor(
+      renderer,
+      buildHeroLayerStack(entry.layers, underCharacter, characterLayers, entry.backdrop, cam),
+    );
   };
 
   let activeBackdropEntry = getOrCreateBackdrop(activeSpec);
