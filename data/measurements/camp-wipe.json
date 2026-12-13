@@ -43,10 +43,10 @@
     ]
   },
   "close": {
-    "notes": "FOOTAGE-FIT close wipe (sub -> root). The cancel input at f501 is the screen change, so elapsed = frame - 501. Same Wipe_In_Mask_B blob. ANCHOR is FOOTAGE-FIT: anchorPx [710,560] (three.js y-up, same convention as change.anchorPx), fitted by grid search of the blob triangles (data from the vertex buffer, rasterized offline) against footage: party-list gone at f504/f508/f512/f514 and SKILL-tag revealed at f504/f508. Error 0.011 (sum of squares) against 0.227 at the change anchor (646,403). The error is flat for anchors (710..725, 515..575); this point is the minimum on the grid. Footage keyframes (frames repeat in pairs): party list gone 0.083 at f501, 0.357 f504, 0.754 f508, 0.922 f512, 0.983 f514; SKILL tag 0.493 at f504, 0.904 at f508. Curve: holeFrames 13, holeExponent 0.65, holeEndScale 1.02 (fitted with the change anchor, re-checked with the new anchor).",
+    "notes": "FOOTAGE-FIT close wipe (sub -> root). The cancel input at f501 is the screen change, so elapsed = frame - 501. Same Wipe_In_Mask_B blob. ANCHOR is FOOTAGE-FIT: anchorPx [710,560] (three.js y-up, same convention as change.anchorPx), fitted by grid search of the blob triangles (data from the vertex buffer, rasterized offline) against footage: party-list gone at f504/f508/f512/f514 and SKILL-tag revealed at f504/f508. Error 0.011 (sum of squares) against 0.227 at the change anchor (646,403). The error is flat for anchors (710..725, 515..575); this point is the minimum on the grid. Footage keyframes (frames repeat in pairs): party list gone 0.083 at f501, 0.357 f504, 0.754 f508, 0.922 f512, 0.983 f514; SKILL tag 0.493 at f504, 0.904 at f508. Curve (FOOTAGE-FIT, GPU probe fit with anchor [710,560]): holeFrames 13, holeExponent 0.5, holeEndScale 1.02. Compared with exponent 0.65 (SKILL tag at f504 0.22 vs footage 0.49, party gone 0.325 at f504): exponent 0.5 gives tag 0.51 and party 0.46 at f504, party 0.81/0.96/0.99 at f508/f512/f514 (footage 0.754/0.922/0.983). Other tried: 11/0.5/1.0 (worse at f504), 13/0.5/0.9 (tag 0.33 at f504). Caveat: the root's own SKILL-tag coverage after f508 is confounded by root entry animation, so f508+ tag values are not used.",
     "maskShape": "Wipe_In_Mask_B",
     "holeFrames": 13,
-    "holeExponent": 0.65,
+    "holeExponent": 0.5,
     "holeEndScale": 1.02,
     "anchorPx": [
       710,
