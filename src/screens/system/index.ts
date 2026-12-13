@@ -344,6 +344,7 @@ export function createSystemScreen(): SystemScreenModule {
       masterVolume: c.defaultMasterVolume,
       bgmVolume: c.defaultBgmVolume,
       seVolume: c.defaultSeVolume,
+      seMuted: false,
       bgmMuted: false,
       unfocusedDucking: c.defaultUnfocusedDucking,
       bgmTrackId: getDefaultBgmTrackId(),

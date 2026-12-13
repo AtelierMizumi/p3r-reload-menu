@@ -20,6 +20,7 @@ export interface AudioSettings {
   readonly masterVolume: number;
   readonly bgmVolume: number;
   readonly seVolume: number;
+  readonly seMuted: boolean;
   readonly bgmMuted: boolean;
   readonly unfocusedDucking: number;
   readonly bgmTrackId: string;
@@ -134,6 +135,7 @@ function readStoredSettings(cfg: AudioRuntimeConfig): AudioSettings {
     masterVolume: cfg.defaultMasterVolume,
     bgmVolume: cfg.defaultBgmVolume,
     seVolume: cfg.defaultSeVolume,
+    seMuted: false,
     bgmMuted: false,
     unfocusedDucking: cfg.defaultUnfocusedDucking,
     bgmTrackId: defaultTrackId,
@@ -148,6 +150,7 @@ function readStoredSettings(cfg: AudioRuntimeConfig): AudioSettings {
       masterVolume: clampUnit(parsed.masterVolume, defaults.masterVolume),
       bgmVolume: clampUnit(parsed.bgmVolume, defaults.bgmVolume),
       seVolume: clampUnit(parsed.seVolume, defaults.seVolume),
+      seMuted: typeof parsed.seMuted === 'boolean' ? parsed.seMuted : defaults.seMuted,
       bgmMuted: typeof parsed.bgmMuted === 'boolean' ? parsed.bgmMuted : defaults.bgmMuted,
       unfocusedDucking: clampUnit(parsed.unfocusedDucking, defaults.unfocusedDucking),
       bgmTrackId: resolveValidBgmTrackId(cfg, parsed.bgmTrackId, defaults.bgmTrackId),
@@ -254,9 +257,10 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
       bgmGain.gain.setValueAtTime?.(targetBgm, now);
     }
     if (seGain) {
+      const targetSe = settings.seMuted ? 0 : settings.seVolume;
       seGain.gain.cancelScheduledValues?.(now);
-      seGain.gain.value = settings.seVolume;
-      seGain.gain.setValueAtTime?.(settings.seVolume, now);
+      seGain.gain.value = targetSe;
+      seGain.gain.setValueAtTime?.(targetSe, now);
     }
   }
 
@@ -363,7 +367,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
     const audioCtx = ensureContext();
     if (!audioCtx) return;
     void loadAudioBuffer(audioCtx, url).then((buf) => {
-      if (!buf || disposed || !ctx) return;
+      if (!buf || disposed || !ctx || settings.seMuted) return;
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.connect(seGain ?? ctx.destination);
@@ -406,7 +410,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
       timeSec: frame / meta.fps,
       url,
     });
-    if (unlocked && url) {
+    if (unlocked && url && !settings.seMuted) {
       triggerCuePlayback(url);
     }
   }
@@ -449,6 +453,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
       masterVolume: clampUnit(patch.masterVolume, settings.masterVolume),
       bgmVolume: clampUnit(patch.bgmVolume, settings.bgmVolume),
       seVolume: clampUnit(patch.seVolume, settings.seVolume),
+      seMuted: typeof patch.seMuted === 'boolean' ? patch.seMuted : settings.seMuted,
       bgmMuted: typeof patch.bgmMuted === 'boolean' ? patch.bgmMuted : settings.bgmMuted,
       unfocusedDucking: clampUnit(patch.unfocusedDucking, settings.unfocusedDucking),
       bgmTrackId: nextTrackId,
