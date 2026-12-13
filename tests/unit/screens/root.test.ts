@@ -15,7 +15,7 @@ import {
   sprites,
   uim,
 } from '../../../src/generated';
-import { createRootScreen, ROOT_MENU_ITEMS } from '../../../src/screens/root';
+import { createRootScreen, ROOT_MENU_ITEMS, suitekiFrameIndex } from '../../../src/screens/root';
 import { evaluateEasing } from '../../../src/screens/shared/easing';
 
 describe('shared easing evaluator', () => {
@@ -111,6 +111,15 @@ describe('screen/root (root.idle)', () => {
 
     input.dispose();
     clock.dispose();
+  });
+
+  it('keeps the Suiteki sprite active through footage f171 and clears it at f172', () => {
+    const elapsed = (frame: number) => frame - 138;
+    expect(suitekiFrameIndex(elapsed(137))).toBeNull();
+    expect(suitekiFrameIndex(elapsed(138))).toBe(140);
+    expect(suitekiFrameIndex(elapsed(168))).not.toBeNull();
+    expect(suitekiFrameIndex(elapsed(171))).toBe(149);
+    expect(suitekiFrameIndex(elapsed(172))).toBeNull();
   });
 
   it('maps suiteki water splash to T_UI_Camp_03/04/05 sprites 140..149 instead of Fortune card texture', () => {

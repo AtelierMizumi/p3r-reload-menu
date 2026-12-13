@@ -122,6 +122,7 @@ interface RootLayoutMeasurement {
   readonly suiteki: {
     readonly startSpriteIndex: number;
     readonly frameCount: number;
+    readonly durationFrames: number;
     readonly scaleX: number;
     readonly scaleY: number;
   };
@@ -204,6 +205,12 @@ function buildRootMenuItems(meas: RootLayoutMeasurement): readonly RootMenuItemD
 }
 
 const ROOT_MEAS = measurements['root-layout'] as RootLayoutMeasurement;
+
+export function suitekiFrameIndex(elapsedCamp: number): number | null {
+  const { startSpriteIndex, frameCount, durationFrames } = ROOT_MEAS.suiteki;
+  if (elapsedCamp < 0 || elapsedCamp >= durationFrames) return null;
+  return startSpriteIndex + Math.min(frameCount - 1, Math.floor((elapsedCamp / durationFrames) * frameCount));
+}
 export const ROOT_MENU_ITEMS: readonly RootMenuItemDef[] = buildRootMenuItems(ROOT_MEAS);
 
 function createDynamicTriangleGeometry(): THREE.BufferGeometry {
@@ -271,7 +278,6 @@ function formatYen(amount: number): string {
 /** Create the Camp Root screen module (`root.idle`). */
 export function createRootScreen(): RootScreenModule {
   const topParams = params.DT_CampParamTop.NewRow as Record<string, unknown>;
-  const commonParams = params.DT_CampParamCommon.NewRow as Record<string, unknown>;
   const campFrames = sprites.SPR_UI_Camp.frames['0'];
 
   let appRef: P3RApp | null = null;
@@ -1050,13 +1056,10 @@ export function createRootScreen(): RootScreenModule {
       { button: 'A', label: 'close' },
     ]);
 
-    // 6. Suiteki entry water splash (first SuitekiFrame = 20 frames on initial Camp open)
-    const suitekiTotal = Number(commonParams.SuitekiFrame ?? ROOT_MEAS.suiteki.frameCount);
-    if (isInitialEnter && elapsedCamp < suitekiTotal) {
-      const idx =
-        ROOT_MEAS.suiteki.startSpriteIndex +
-        Math.min(ROOT_MEAS.suiteki.frameCount - 1, Math.floor((elapsedCamp / suitekiTotal) * ROOT_MEAS.suiteki.frameCount));
-      const suitekiSpr = campFrames[idx];
+    // 6. Suiteki entry water splash, timed against the measured Camp opening.
+    const suitekiIdx = isInitialEnter ? suitekiFrameIndex(elapsedCamp) : null;
+    if (suitekiIdx !== null) {
+      const suitekiSpr = campFrames[suitekiIdx];
       if (suitekiSpr) {
         drawSprite(suitekiBatch, suitekiSpr, {
           x: 0,

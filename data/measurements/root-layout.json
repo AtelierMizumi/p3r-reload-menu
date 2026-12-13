@@ -205,6 +205,8 @@
   "suiteki": {
     "startSpriteIndex": 140,
     "frameCount": 10,
+    "durationFrames": 34,
+    "notes": "FOOTAGE-FIT 4d6x1CIgLSc: first entry splash at f138 (none at f137), the tail is visible over the hair at f171 and is gone at f172. Drive this entry sprite sequence for f138 through f171 inclusive. Before the fit, deterministic replay scheduled the sprite through f157 and cleared it at f158. Retain native sprite indices 140-149.",
     "scaleX": 2.0,
     "scaleY": 1.13924
   },
