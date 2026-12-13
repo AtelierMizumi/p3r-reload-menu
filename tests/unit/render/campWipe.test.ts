@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { measurements, plg } from '../../../src/generated';
 import {
+  campWalletVisible,
   changeWipeHoleScale,
   createCampWipeTracker,
   exitTintScale,
@@ -58,18 +59,47 @@ describe('camp wipe tracker (pure function of transition frame and current frame
 
 describe('camp root exit tint (Wipe_In_Mask_A over the outgoing root)', () => {
   const exit = (
-    measurements['camp-wipe'] as { exit: { maskShape: string; animType: string; frames: number; endScale: number } }
+    measurements['camp-wipe'] as {
+      exit: {
+        maskShape: string;
+        animType: string;
+        frames: number;
+        endScale: number;
+        leadFrames: number;
+        walletHideElapsed: number;
+      };
+    }
   ).exit;
 
   it('uses a mask shape that exists in PLG_UI_Camp', () => {
     expect(plg.PLG_UI_Camp.shapes.some((s) => s.name === exit.maskShape)).toBe(true);
   });
 
+  it('starts the tint leadFrames before the screen change (footage: tint leads the hole by one frame)', () => {
+    expect(exit.leadFrames).toBeGreaterThan(0);
+    expect(exitTintScale(-exit.leadFrames)).toBe(0);
+    expect(exitTintScale(0)).toBeGreaterThan(0);
+    expect(exitTintScale(0)).toBeCloseTo(
+      evaluateAnimFrames(exit.animType, exit.leadFrames, 0, exit.frames) * exit.endScale,
+      6,
+    );
+  });
+
   it('scales the tint blob with the native EOneAnimType curve up to the native end scale', () => {
-    expect(exitTintScale(0)).toBe(0);
-    expect(exitTintScale(exit.frames)).toBeCloseTo(exit.endScale, 6);
+    expect(exitTintScale(exit.frames - exit.leadFrames)).toBeCloseTo(exit.endScale, 6);
     expect(exitTintScale(exit.frames + 4)).toBeCloseTo(exit.endScale, 6);
-    expect(exitTintScale(1)).toBeCloseTo(evaluateAnimFrames(exit.animType, 1, 0, exit.frames) * exit.endScale, 6);
+    expect(exitTintScale(1)).toBeCloseTo(
+      evaluateAnimFrames(exit.animType, 1 + exit.leadFrames, 0, exit.frames) * exit.endScale,
+      6,
+    );
+  });
+
+  it('hides the root wallet from walletHideElapsed frames into the wipe (footage: wallet gone from f254)', () => {
+    expect(exit.walletHideElapsed).toBeGreaterThan(0);
+    expect(campWalletVisible(null)).toBe(true);
+    expect(campWalletVisible(exit.walletHideElapsed - 1)).toBe(true);
+    expect(campWalletVisible(exit.walletHideElapsed)).toBe(false);
+    expect(campWalletVisible(meas.holeFrames - 1)).toBe(false);
   });
 
   it('tells the outgoing screen how far into the wipe it is', () => {

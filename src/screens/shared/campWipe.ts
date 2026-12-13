@@ -38,6 +38,10 @@ interface CampExitTintMeasurement {
   /** FOOTAGE-FIT duration (native WipeChangeMaskAFrame is 12). */
   readonly frames: number;
   readonly endScale: number;
+  /** FOOTAGE-FIT: frames the tint starts before the hole (footage tint onset is one frame ahead of the screen change). */
+  readonly leadFrames: number;
+  /** FOOTAGE-FIT: wipe elapsed frame from which the root wallet is hidden (footage: visible f253, gone f254). */
+  readonly walletHideElapsed: number;
   /** FOOTAGE-FIT sRGB 0..1. */
   readonly fillColor: RgbaTuple;
   readonly silhouetteColor: RgbaTuple;
@@ -61,8 +65,14 @@ export function changeWipeHoleScale(elapsed: number): number {
   return meas.holeEndScale * Math.pow(t, meas.holeExponent);
 }
 
+/** Root wallet box and digits: hidden once the root exit wipe reaches walletHideElapsed (footage-fit). */
+export function campWalletVisible(elapsed: number | null): boolean {
+  return elapsed === null || elapsed < exitMeas.walletHideElapsed;
+}
+
+/** `elapsed` counts from the screen change; the tint runs `leadFrames` ahead of it (footage-fit). */
 export function exitTintScale(elapsed: number): number {
-  return evaluateAnimFrames(exitMeas.animType, elapsed, 0, exitMeas.frames) * exitMeas.endScale;
+  return evaluateAnimFrames(exitMeas.animType, elapsed + exitMeas.leadFrames, 0, exitMeas.frames) * exitMeas.endScale;
 }
 
 /** Exit tint colours as sRGB 0..1 tuples. */

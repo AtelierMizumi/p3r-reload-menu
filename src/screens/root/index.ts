@@ -37,6 +37,7 @@ import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '..
 import {
   CAMP_WIPE_MASK_GAIN,
   CAMP_WIPE_MASK_THRESHOLD,
+  campWalletVisible,
   campWipeTracker,
   createCampExitTint,
   exitTintColors,
@@ -591,7 +592,11 @@ export function createRootScreen(): RootScreenModule {
     }
   }
 
-  function drawWalletBox(batch: SpriteBatch, slideX: number): void {
+  /** `visible` is false while the root exit wipe has hidden the wallet (footage-fit, see campWalletVisible). */
+  function drawWalletBox(batch: SpriteBatch, slideX: number, visible: boolean): void {
+    walletBorderMesh.visible = visible;
+    walletFillMesh.visible = visible;
+    if (!visible) return;
     const w = ROOT_MEAS.wallet;
     const boxX = w.baseX + slideX;
     const boxY = w.baseY + (layout.DT_UILayout_CampRoot.TOP_MONEY as LayoutRowPoint).Y;
@@ -1038,7 +1043,7 @@ export function createRootScreen(): RootScreenModule {
 
     // 5. Wallet & Command Help & KeyHelp
     clearKeyHelpHitRegions();
-    drawWalletBox(overlayBatch, 0);
+    drawWalletBox(overlayBatch, 0, campWalletVisible(campWipeTracker.outgoing('root', frame)));
     drawCommandHelp(overlayBatch, activeItem);
     drawKeyHelpBar(overlayBatch, [
       { button: 'B', label: 'confirm' },
