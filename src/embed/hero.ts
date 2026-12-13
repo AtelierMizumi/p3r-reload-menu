@@ -20,6 +20,8 @@ import {
 } from '../render/compositor';
 import { evaluateAnimFrames } from '../screens/shared/easing';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../screens/shared/backdrop';
+import { mountTarotCard, type TarotCardHandle, type TarotPose } from './tarotCard';
+import { buildSystemBoardLayer } from './systemBoard';
 
 const ALLOWED_LOCAL_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 const ALLOWED_PROD_ORIGINS = new Set(['https://minhthuan.dev', 'https://www.minhthuan.dev']);
@@ -70,6 +72,10 @@ export interface EmbedSceneSpec {
   readonly renderMode: CharaRenderMode;
   readonly showCharacter: boolean;
   readonly showWhiteWedge: boolean;
+  /** Pose of the Pp2001 card Makoto holds on the social link screen; null hides the card. */
+  readonly tarotPose: TarotPose | null;
+  /** White board and BGM wordmark behind Makoto on the system screen's BGM sub-state. */
+  readonly showSystemBoard: boolean;
 }
 
 export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
@@ -85,6 +91,8 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
     renderMode: 'default',
     showCharacter: true,
     showWhiteWedge: true,
+    tarotPose: null,
+    showSystemBoard: false,
   },
   journal: {
     sceneId: 'journal',
@@ -98,6 +106,8 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
     renderMode: 'default',
     showCharacter: true,
     showWhiteWedge: false,
+    tarotPose: null,
+    showSystemBoard: false,
   },
   post: {
     sceneId: 'post',
@@ -111,6 +121,8 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
     renderMode: 'default',
     showCharacter: true,
     showWhiteWedge: false,
+    tarotPose: 'detail',
+    showSystemBoard: false,
   },
   projects: {
     sceneId: 'projects',
@@ -124,6 +136,8 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
     renderMode: 'default',
     showCharacter: true,
     showWhiteWedge: false,
+    tarotPose: null,
+    showSystemBoard: false,
   },
   portfolio: {
     sceneId: 'portfolio',
@@ -137,6 +151,8 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
     renderMode: 'default',
     showCharacter: true,
     showWhiteWedge: false,
+    tarotPose: null,
+    showSystemBoard: false,
   },
   music: {
     sceneId: 'music',
@@ -150,6 +166,8 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
     renderMode: 'default',
     showCharacter: true,
     showWhiteWedge: false,
+    tarotPose: null,
+    showSystemBoard: true,
   },
   lounge: {
     sceneId: 'lounge',
@@ -163,6 +181,8 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
     renderMode: 'itemSilhouette',
     showCharacter: true,
     showWhiteWedge: false,
+    tarotPose: null,
+    showSystemBoard: false,
   },
   about: {
     sceneId: 'about',
@@ -176,6 +196,8 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
     renderMode: 'default',
     showCharacter: true,
     showWhiteWedge: false,
+    tarotPose: null,
+    showSystemBoard: false,
   },
   archive: {
     sceneId: 'archive',
@@ -189,6 +211,8 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
     renderMode: 'default',
     showCharacter: false,
     showWhiteWedge: false,
+    tarotPose: null,
+    showSystemBoard: false,
   },
   contact: {
     sceneId: 'contact',
@@ -202,6 +226,8 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
     renderMode: 'default',
     showCharacter: true,
     showWhiteWedge: false,
+    tarotPose: 'list',
+    showSystemBoard: false,
   },
   config: {
     sceneId: 'config',
@@ -215,6 +241,8 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
     renderMode: 'default',
     showCharacter: true,
     showWhiteWedge: false,
+    tarotPose: null,
+    showSystemBoard: false,
   },
 };
 
@@ -388,6 +416,8 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   const wedgeMesh = createMesh2D(wedgeGeom, whiteWedgeMat, 0, 0, 0);
   whiteWedgeScene.add(stripMesh);
   whiteWedgeScene.add(wedgeMesh);
+  const systemBoardScene = create2DScene('embed-hero-system-board');
+  const systemBoard = buildSystemBoardLayer(systemBoardScene);
   const topParams = params.DT_CampParamTop.NewRow as Record<string, unknown>;
 
   const charaScene = create2DScene('embed-hero-chara3d');
@@ -415,6 +445,9 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   let ecoQuality = false;
   let sceneEnterFrame = 0;
   let currentHeroAnim = '';
+  // The tarot card mounts asynchronously so it never delays the first frame; until then the arcana is queued.
+  let tarot: TarotCardHandle | null = null;
+  let queuedArcana = 0;
 
   const getOrCreateBackdrop = (spec: EmbedSceneSpec): CachedBackdrop => {
     const existing = backdropCache.get(spec.screenKey);
@@ -447,6 +480,17 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
         camera: cam,
       },
       {
+        id: 'embed-hero-system-board',
+        target: null,
+        clear: false,
+        blendMode: 'normal',
+        render: () => {
+          systemBoardScene.visible = activeSpec.showSystemBoard;
+        },
+        scene: systemBoardScene,
+        camera: cam,
+      },
+      {
         id: 'embed-hero-chara3d',
         target: null,
         clear: false,
@@ -456,6 +500,14 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
           if (!activeSpec.showCharacter) return;
           charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET), false);
           charaStage.setBackdropOffsetPx(0, 0);
+          if (tarot && activeSpec.tarotPose) {
+            tarot.update(
+              ctx.frame,
+              sceneEnterFrame,
+              getStartAnimFrames(activeSpec.startAnim),
+              activeSpec.tarotPose,
+            );
+          }
           charaBlitMat.uniforms.uCharaTex.value = charaStage.render(ctx.frame);
         },
         scene: charaScene,
@@ -470,6 +522,20 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
 
   await Promise.all([activeBackdropEntry.ready, charaStage.setCharacter('PC0051')]);
   charaStage.setAccessoriesEnabled(true);
+  void mountTarotCard(charaStage).then(
+    (handle) => {
+      if (disposed) {
+        handle.dispose();
+        return;
+      }
+      tarot = handle;
+      handle.setArcana(queuedArcana);
+      handle.setVisible(activeSpec.tarotPose !== null);
+    },
+    (err: unknown) => {
+      console.error('p3r embed: tarot card failed to mount', err);
+    },
+  );
   if (activeSpec.loopAnim) {
     await charaStage.play(activeSpec.loopAnim, 0);
   }
@@ -533,6 +599,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     charaStage.setRenderMode(nextSpec.renderMode);
     whiteWedgeScene.visible = nextSpec.showWhiteWedge;
     charaScene.visible = nextSpec.showCharacter;
+    tarot?.setVisible(nextSpec.tarotPose !== null);
 
     if (nextSpec.showCharacter && nextSpec.startAnim) {
       currentHeroAnim = nextSpec.startAnim;
@@ -576,6 +643,8 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
       readonly accessories?: unknown;
       readonly replayStart?: unknown;
       readonly objectPosition?: unknown;
+      readonly tarotIndex?: unknown;
+      readonly index?: unknown;
     };
 
     if (payload.type === 'atelier:vt') {
@@ -586,6 +655,16 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
 
     if (payload.type === 'atelier:scene' && typeof payload.sceneId === 'string') {
       applySceneSpec(payload.sceneId, sanitizeFraming(payload.framing));
+      if (typeof payload.tarotIndex === 'number') {
+        queuedArcana = payload.tarotIndex;
+        tarot?.setArcana(payload.tarotIndex);
+      }
+      return;
+    }
+
+    if (payload.type === 'atelier:tarot' && typeof payload.index === 'number') {
+      queuedArcana = payload.index;
+      tarot?.setArcana(payload.index);
       return;
     }
 
@@ -622,6 +701,8 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     window.removeEventListener('message', onMessage);
     unsubClock();
     clock.dispose();
+    tarot?.dispose();
+    systemBoard.dispose();
     charaStage.dispose();
     for (const entry of backdropCache.values()) {
       entry.backdrop.dispose();

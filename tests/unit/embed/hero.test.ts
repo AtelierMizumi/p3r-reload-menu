@@ -70,6 +70,12 @@ describe('embed hero mode v2', () => {
     expect(music.startAnim).toBe('A_PC0051_UIA0022_BASE_SYSTEMCONFIGBGM');
     expect(music.loopAnim).toBe('A_PC0051_UIA0023_BASE_SYSTEMCONFIGBGMLOOP');
 
+    // Pp2001 is held on the social link screen only: the list pose for contact, the detail pose for post.
+    expect(resolveEmbedSceneSpec('contact').tarotPose).toBe('list');
+    expect(post.tarotPose).toBe('detail');
+    expect(main.tarotPose).toBeNull();
+    expect(resolveEmbedSceneSpec('music').tarotPose).toBeNull();
+
     const lounge = resolveEmbedSceneSpec('lounge');
     expect(lounge.renderMode).toBe('itemSilhouette');
 
