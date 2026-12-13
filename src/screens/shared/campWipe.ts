@@ -49,11 +49,21 @@ interface CampExitTintMeasurement {
   readonly silhouetteInkBand: readonly [number, number];
 }
 
+/** FOOTAGE-FIT: the sub-screen -> root reveal (cancel input at f501). Shares the change wipe's mask and anchor. */
+interface CampCloseWipeMeasurement {
+  readonly maskShape: string;
+  readonly holeFrames: number;
+  readonly holeExponent: number;
+  readonly holeEndScale: number;
+}
+
 const wipeMeas = measurements['camp-wipe'] as {
   readonly change: CampChangeWipeMeasurement;
+  readonly close: CampCloseWipeMeasurement;
   readonly exit: CampExitTintMeasurement;
 };
 const meas = wipeMeas.change;
+const closeMeas = wipeMeas.close;
 const exitMeas = wipeMeas.exit;
 
 export const CAMP_WIPE_MASK_THRESHOLD = meas.maskAlphaThreshold;
@@ -63,6 +73,18 @@ export function changeWipeHoleScale(elapsed: number): number {
   if (elapsed <= 0) return 0;
   const t = Math.min(1, elapsed / meas.holeFrames);
   return meas.holeEndScale * Math.pow(t, meas.holeExponent);
+}
+
+/** Hole scale of the sub-screen -> root reveal (same blob, its own footage-fit curve). */
+export function closeHoleScale(elapsed: number): number {
+  if (elapsed <= 0) return 0;
+  const t = Math.min(1, elapsed / closeMeas.holeFrames);
+  return closeMeas.holeEndScale * Math.pow(t, closeMeas.holeExponent);
+}
+
+/** Hole scale for a wipe that started from `from` (root leaving for a sub-screen, or a sub-screen returning to root). */
+export function campWipeHoleScale(from: ScreenId, elapsed: number): number {
+  return from === 'root' ? changeWipeHoleScale(elapsed) : closeHoleScale(elapsed);
 }
 
 /** Root wallet box and digits: hidden once the root exit wipe reaches walletHideElapsed (footage-fit). */
@@ -88,6 +110,10 @@ export function isChangeWipe(from: ScreenId, to: ScreenId): boolean {
   return from === 'root' && to !== 'root';
 }
 
+export function isCloseWipe(from: ScreenId, to: ScreenId): boolean {
+  return from !== 'root' && to === 'root';
+}
+
 export interface ActiveCampWipe {
   readonly from: ScreenId;
   readonly elapsed: number;
@@ -109,11 +135,12 @@ export function createCampWipeTracker(): CampWipeTracker {
   function elapsedAt(frame: number): number | null {
     if (!wipe) return null;
     const elapsed = frame - wipe.start;
-    return elapsed < 0 || elapsed >= meas.holeFrames ? null : elapsed;
+    const duration = wipe.from === 'root' ? meas.holeFrames : closeMeas.holeFrames;
+    return elapsed < 0 || elapsed >= duration ? null : elapsed;
   }
   return {
     onScreenChange(from, to, frame) {
-      wipe = isChangeWipe(from, to) ? { from, to, start: frame } : null;
+      wipe = isChangeWipe(from, to) || isCloseWipe(from, to) ? { from, to, start: frame } : null;
     },
     restart(to, frame) {
       if (wipe && wipe.to === to) wipe.start = frame;
@@ -217,8 +244,8 @@ void main() {
 `;
 
 export interface CampWipeRenderer {
-  /** Composite the outgoing and incoming screen surfaces to the canvas through the wipe mask. */
-  render(oldTex: THREE.Texture, newTex: THREE.Texture, elapsed: number): void;
+  /** Composite the outgoing and incoming screen surfaces to the canvas through the wipe mask at `holeScale`. */
+  render(oldTex: THREE.Texture, newTex: THREE.Texture, holeScale: number): void;
   dispose(): void;
 }
 
@@ -243,8 +270,8 @@ export function createCampWipeRenderer(renderer: THREE.WebGLRenderer): CampWipeR
   });
   quadScene.add(new THREE.Mesh(quadGeom, quadMat));
 
-  function render(oldTex: THREE.Texture, newTex: THREE.Texture, elapsed: number): void {
-    mask.render(changeWipeHoleScale(elapsed));
+  function render(oldTex: THREE.Texture, newTex: THREE.Texture, holeScale: number): void {
+    mask.render(holeScale);
     quadMat.uniforms.uOld.value = oldTex;
     quadMat.uniforms.uNew.value = newTex;
     renderer.setRenderTarget(null);

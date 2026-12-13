@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { measurements, plg } from '../../../src/generated';
 import {
   campWalletVisible,
+  campWipeHoleScale,
   changeWipeHoleScale,
+  closeHoleScale,
   createCampWipeTracker,
   exitTintScale,
   isChangeWipe,
+  isCloseWipe,
 } from '../../../src/screens/shared/campWipe';
 import { evaluateAnimFrames } from '../../../src/screens/shared/easing';
 
@@ -52,8 +55,40 @@ describe('camp wipe tracker (pure function of transition frame and current frame
     tracker.onScreenChange('root', 'skill', 253);
     tracker.restart('skill', 258);
     expect(tracker.active('skill', 258)).toEqual({ from: 'root', elapsed: 0 });
-    tracker.onScreenChange('skill', 'root', 300);
-    expect(tracker.active('root', 301)).toBeNull();
+    tracker.onScreenChange('skill', 'item', 300);
+    expect(tracker.active('item', 301)).toBeNull();
+  });
+});
+
+describe('camp close wipe (sub-screen -> root, footage-fit)', () => {
+  const close = (measurements['camp-wipe'] as { close: { holeFrames: number; holeEndScale: number } }).close;
+
+  it('is a wipe when returning from any sub-screen to root, and only then', () => {
+    expect(isCloseWipe('skill', 'root')).toBe(true);
+    expect(isCloseWipe('item', 'root')).toBe(true);
+    expect(isCloseWipe('root', 'skill')).toBe(false);
+    expect(isCloseWipe('skill', 'item')).toBe(false);
+  });
+
+  it('grows the root reveal from nothing to the full-cover scale over its own holeFrames, ease-in', () => {
+    expect(closeHoleScale(0)).toBe(0);
+    expect(closeHoleScale(close.holeFrames)).toBeCloseTo(close.holeEndScale, 6);
+    for (let f = 1; f <= close.holeFrames; f++) {
+      expect(closeHoleScale(f)).toBeGreaterThan(closeHoleScale(f - 1));
+    }
+  });
+
+  it('starts the reveal on the frame the cancel input changes the screen (footage: f501)', () => {
+    const tracker = createCampWipeTracker();
+    tracker.onScreenChange('skill', 'root', 501);
+    expect(tracker.active('root', 500)).toBeNull();
+    expect(tracker.active('root', 501)).toEqual({ from: 'skill', elapsed: 0 });
+    expect(tracker.active('root', 501 + close.holeFrames)).toBeNull();
+  });
+
+  it('picks the hole scale curve from the direction of the wipe', () => {
+    expect(campWipeHoleScale('root', 5)).toBeCloseTo(changeWipeHoleScale(5), 9);
+    expect(campWipeHoleScale('skill', 5)).toBeCloseTo(closeHoleScale(5), 9);
   });
 });
 

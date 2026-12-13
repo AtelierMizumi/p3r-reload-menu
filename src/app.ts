@@ -4,7 +4,7 @@ import { preloadState } from './engine/assets';
 import { createClock, type Clock, type ClockMode } from './engine/clock';
 import { setScreenOutputTarget, takePendingTextureUploads } from './render/compositor';
 import { createScreenSurfaces } from './render/screenSurface';
-import { campWipeTracker, createCampWipeRenderer } from './screens/shared/campWipe';
+import { campWipeHoleScale, campWipeTracker, createCampWipeRenderer } from './screens/shared/campWipe';
 import {
   createMenuMachine,
   type MenuMachine,
@@ -360,7 +360,7 @@ export function createApp(config: AppConfig): P3RApp {
         setScreenOutputTarget(null);
       }
       campWipeRenderer ??= createCampWipeRenderer(renderer);
-      campWipeRenderer.render(oldSurface.texture, newSurface.texture, wipe.elapsed);
+      campWipeRenderer.render(oldSurface.texture, newSurface.texture, campWipeHoleScale(wipe.from, wipe.elapsed));
     } else if (active) {
       if (debugOffscreenScreens) {
         const surface = surfaces.surface('screen-a');

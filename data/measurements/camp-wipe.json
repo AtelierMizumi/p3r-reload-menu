@@ -41,5 +41,12 @@
       0.1,
       0.3
     ]
+  },
+  "close": {
+    "notes": "FOOTAGE-FIT close wipe (sub -> root). The cancel input at f501 is the screen change, so elapsed = frame - 501. Same Wipe_In_Mask_B blob and the shared change anchor (hypothesis, not separately fitted). Footage keyframes (the footage repeats frames in pairs): Skill party list still visible: 0.083 gone at f501, 0.357 at f504, 0.754 at f508, 0.922 at f512, 0.983 at f514. Fit: holeFrames 13, holeExponent 0.65 (power-law growth, ease-out), holeEndScale 1.02 (scale at which the party-list gone fraction matches f514). Measured on our render (probe, own references f500/f526): party gone 0.361 at f504, 0.782 at f508, 0.974 at f512, 0.992 at f514, all within 0.07 of footage. Residual, not fitted: the SKILL tag (x 526-697, y 214-303 at 1280x720) is revealed about 1-2 frames later in ours (root tag 0.05 at f504 vs footage 0.49), so the anchor may sit further right than (646,403) px.",
+    "maskShape": "Wipe_In_Mask_B",
+    "holeFrames": 13,
+    "holeExponent": 0.65,
+    "holeEndScale": 1.02
   }
 }
