@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { measurements, plg } from '../../../src/generated';
 import {
   campWalletVisible,
+  campWipeHole,
   campWipeHoleScale,
   changeWipeHoleScale,
   closeHoleScale,
@@ -84,6 +85,14 @@ describe('camp close wipe (sub-screen -> root, footage-fit)', () => {
     expect(tracker.active('root', 500)).toBeNull();
     expect(tracker.active('root', 501)).toEqual({ from: 'skill', elapsed: 0 });
     expect(tracker.active('root', 501 + close.holeFrames)).toBeNull();
+  });
+
+  it('uses the close anchor (footage-fit) for sub -> root and the change anchor for root -> sub', () => {
+    const anchors = (measurements['camp-wipe'] as { change: { anchorPx: number[] }; close: { anchorPx: number[] } });
+    expect(campWipeHole('skill', 5).anchorPx).toEqual(anchors.close.anchorPx);
+    expect(campWipeHole('root', 5).anchorPx).toEqual(anchors.change.anchorPx);
+    expect(anchors.close.anchorPx).not.toEqual(anchors.change.anchorPx);
+    expect(campWipeHole('skill', 5).scale).toBeCloseTo(closeHoleScale(5), 9);
   });
 
   it('picks the hole scale curve from the direction of the wipe', () => {

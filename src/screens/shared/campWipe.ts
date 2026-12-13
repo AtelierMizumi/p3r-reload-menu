@@ -52,6 +52,8 @@ interface CampExitTintMeasurement {
 /** FOOTAGE-FIT: the sub-screen -> root reveal (cancel input at f501). Shares the change wipe's mask and anchor. */
 interface CampCloseWipeMeasurement {
   readonly maskShape: string;
+  /** FOOTAGE-FIT: blob origin for the reveal (three.js y-up, 1920x1080). */
+  readonly anchorPx: readonly [number, number];
   readonly holeFrames: number;
   readonly holeExponent: number;
   readonly holeEndScale: number;
@@ -80,6 +82,13 @@ export function closeHoleScale(elapsed: number): number {
   if (elapsed <= 0) return 0;
   const t = Math.min(1, elapsed / closeMeas.holeFrames);
   return closeMeas.holeEndScale * Math.pow(t, closeMeas.holeExponent);
+}
+
+/** Hole blob for a wipe that started from `from`: scale and anchor (each direction has its own footage-fit values). */
+export function campWipeHole(from: ScreenId, elapsed: number): { scale: number; anchorPx: readonly [number, number] } {
+  return from === 'root'
+    ? { scale: changeWipeHoleScale(elapsed), anchorPx: meas.anchorPx }
+    : { scale: closeHoleScale(elapsed), anchorPx: closeMeas.anchorPx };
 }
 
 /** Hole scale for a wipe that started from `from` (root leaving for a sub-screen, or a sub-screen returning to root). */
@@ -163,11 +172,11 @@ export const campWipeTracker = createCampWipeTracker();
 /** Renders one PLG blob, at the shared anchor and a given scale, into an alpha mask target. */
 interface PlgMaskTarget {
   readonly texture: THREE.Texture;
-  render(scale: number): void;
+  render(scale: number, anchorPx?: readonly [number, number]): void;
   dispose(): void;
 }
 
-function createPlgMaskTarget(renderer: THREE.WebGLRenderer, shapeName: string): PlgMaskTarget {
+function createPlgMaskTarget(renderer: THREE.WebGLRenderer, shapeName: string, defaultAnchor: readonly [number, number]): PlgMaskTarget {
   const shape = plg.PLG_UI_Camp.shapes.find((s) => s.name === shapeName);
   if (!shape) throw new Error(`camp wipe: PLG shape ${shapeName} missing`);
   const target = new THREE.WebGLRenderTarget(meta.logicalWidth, meta.logicalHeight, { depthBuffer: false });
@@ -182,11 +191,12 @@ function createPlgMaskTarget(renderer: THREE.WebGLRenderer, shapeName: string): 
     side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geom, mat);
-  mesh.position.set(meas.anchorPx[0], meas.anchorPx[1], 0);
+  mesh.position.set(defaultAnchor[0], defaultAnchor[1], 0);
   scene.add(mesh);
   const savedClear = new THREE.Color();
 
-  function render(scale: number): void {
+  function render(scale: number, anchorPx: readonly [number, number] = defaultAnchor): void {
+    mesh.position.set(anchorPx[0], anchorPx[1], 0);
     mesh.scale.set(scale, scale, 1);
     mesh.visible = scale > 0;
     const prevTarget = renderer.getRenderTarget();
@@ -244,13 +254,13 @@ void main() {
 `;
 
 export interface CampWipeRenderer {
-  /** Composite the outgoing and incoming screen surfaces to the canvas through the wipe mask at `holeScale`. */
-  render(oldTex: THREE.Texture, newTex: THREE.Texture, holeScale: number): void;
+  /** Composite the outgoing and incoming screen surfaces to the canvas through the wipe mask (see campWipeHole). */
+  render(oldTex: THREE.Texture, newTex: THREE.Texture, hole: { scale: number; anchorPx: readonly [number, number] }): void;
   dispose(): void;
 }
 
 export function createCampWipeRenderer(renderer: THREE.WebGLRenderer): CampWipeRenderer {
-  const mask = createPlgMaskTarget(renderer, meas.maskShape);
+  const mask = createPlgMaskTarget(renderer, meas.maskShape, meas.anchorPx);
   const quadScene = new THREE.Scene();
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quadGeom = createFullscreenClipQuad();
@@ -270,8 +280,8 @@ export function createCampWipeRenderer(renderer: THREE.WebGLRenderer): CampWipeR
   });
   quadScene.add(new THREE.Mesh(quadGeom, quadMat));
 
-  function render(oldTex: THREE.Texture, newTex: THREE.Texture, holeScale: number): void {
-    mask.render(holeScale);
+  function render(oldTex: THREE.Texture, newTex: THREE.Texture, hole: { scale: number; anchorPx: readonly [number, number] }): void {
+    mask.render(hole.scale, hole.anchorPx);
     quadMat.uniforms.uOld.value = oldTex;
     quadMat.uniforms.uNew.value = newTex;
     renderer.setRenderTarget(null);
@@ -298,7 +308,7 @@ export interface CampExitTint {
 }
 
 export function createCampExitTint(renderer: THREE.WebGLRenderer): CampExitTint {
-  const mask = createPlgMaskTarget(renderer, exitMeas.maskShape);
+  const mask = createPlgMaskTarget(renderer, exitMeas.maskShape, meas.anchorPx);
   const fill = exitTintColors().fill;
   const fillScene = new THREE.Scene();
   const fillCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
