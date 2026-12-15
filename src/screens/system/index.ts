@@ -3,13 +3,17 @@ import type { P3RApp, ScreenModule } from '../../app';
 import type { AudioSettings } from '../../audio/engine';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import { createHitRegionRegistry, notifyHoverSelectionChange, notifyRealtimeCue, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import { isReducedMotion } from '../../engine/motion';
 import { assets, fixture, meta, plg, sprites } from '../../generated';
 import type { PlgShapeDef } from '../../generated/plg';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
-import { createCharaBlitMaterial, setCharaBlitShadow } from '../../render/charaBlit';
+import {
+  createCharaBlitMaterial,
+  setCharaBlitShadow,
+  setCharaBlitShadowSurfaceMask,
+} from '../../render/charaBlit';
 import type { RgbaTuple } from '../../render/color';
 import {
   create2DCamera,
@@ -72,6 +76,8 @@ import {
 } from './helpers';
 
 const CONFIG_BG_TARGET = 'RT_UI_Camp_ConfigBg';
+const CONFIG_WHITE_MASK_TARGET = 'RT_UI_Camp_ConfigWhiteMask';
+const SYSTEM_TOP_BG_TARGET = 'RT_UI_Camp_SystemTopBg';
 
 const SYSTEM_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -247,6 +253,7 @@ export function createSystemScreen(): SystemScreenModule {
   const configBlueBoardScene = create2DScene('system-config-blueboard');
   const configBgBlitScene = create2DScene('system-config-bg-blit');
   const plgBgScene = create2DScene('system-plg-bg');
+  const configWhiteMaskScene = create2DScene('system-config-white-mask');
   const heroScene = create2DScene('system-hero');
   const topBaseSprScene = create2DScene('system-top-base-spr');
   const topRedCursorScene = create2DScene('system-top-red-cursor');
@@ -536,7 +543,27 @@ export function createSystemScreen(): SystemScreenModule {
           },
         },
         { id: 'system-sub-bg', target: null, blendMode: 'normal', scene: subBgScene, camera: cam },
+        {
+          id: 'system-top-bg-copy',
+          target: SYSTEM_TOP_BG_TARGET,
+          clear: true,
+          blendMode: 'opaque',
+          scene: configBgCopyScene,
+          camera: cam,
+          render: (ctx) => {
+            configBgCopyMat.uniforms.uTex.value = ctx.getTargetTexture(BACKDROP_FINAL_TARGET);
+          },
+        },
+        { id: 'system-top-sub-bg-rt', target: SYSTEM_TOP_BG_TARGET, blendMode: 'normal', scene: subBgScene, camera: cam },
         { id: 'system-plg-bg', target: null, blendMode: 'normal', scene: plgBgScene, camera: cam },
+        {
+          id: 'system-config-white-mask',
+          target: CONFIG_WHITE_MASK_TARGET,
+          clear: true,
+          blendMode: 'normal',
+          scene: configWhiteMaskScene,
+          camera: cam,
+        },
         {
           id: 'system-hero',
           target: null,
@@ -547,10 +574,14 @@ export function createSystemScreen(): SystemScreenModule {
             if (!charaStage || !charaBlitMat || !charaBlitMesh || !charaBlitMesh.visible) return;
             const isConfig = currentSubState === 'system.config' || currentSubState === 'system.configDetail';
             charaStage.setBackdropTexture(
-              ctx.getTargetTexture(isConfig ? CONFIG_BG_TARGET : BACKDROP_FINAL_TARGET),
-              isConfig,
+              ctx.getTargetTexture(isConfig ? CONFIG_BG_TARGET : SYSTEM_TOP_BG_TARGET),
+              true,
             );
             charaStage.setBackdropOffsetPx(charaBlitMesh.position.x, charaBlitMesh.position.y);
+            setCharaBlitShadowSurfaceMask(
+              charaBlitMat,
+              isConfig ? ctx.getTargetTexture(CONFIG_WHITE_MASK_TARGET) : null,
+            );
             charaBlitMat.uniforms.uCharaTex.value = charaStage.render(ctx.frame);
           },
         },
@@ -654,19 +685,19 @@ export function createSystemScreen(): SystemScreenModule {
     const dist = Number(sysParams.SystemTopInMenuDist ?? 0);
     const slideX = (1 - aoT) * -dist;
 
-    addPlgShape(plgBgScene, findCampPlg('white'), {
-      x: m.systemTop.whiteArc.x + slideX,
-      y: m.systemTop.whiteArc.y,
-      scaleX: m.systemTop.whiteArc.scale,
-      scaleY: m.systemTop.whiteArc.scale,
-      color: c.white,
-    });
     addPlgShape(plgBgScene, findCampPlg('blue'), {
       x: m.systemTop.blueArc.x + slideX,
       y: m.systemTop.blueArc.y,
       scaleX: m.systemTop.blueArc.scale,
       scaleY: m.systemTop.blueArc.scale,
       color: c.topBlueArc,
+    });
+    addPlgShape(plgBgScene, findCampPlg('white'), {
+      x: m.systemTop.whiteArc.x + slideX,
+      y: m.systemTop.whiteArc.y,
+      scaleX: m.systemTop.whiteArc.scale,
+      scaleY: m.systemTop.whiteArc.scale,
+      color: c.white,
     });
     addPlgShape(plgBgScene, findCampPlg('SYSTEM'), {
       x: m.systemTop.systemPlg.x + (1 - titleT) * -dist,
@@ -1349,13 +1380,16 @@ export function createSystemScreen(): SystemScreenModule {
       angleDeg: cfg.blueBoard.angleDeg,
       color: c.configBoardNavy,
     });
-    addPlgShape(plgBgScene, findCampPlg('WhiteBoard'), {
+    const whiteBoardPlg = findCampPlg('WhiteBoard');
+    const whiteBoardSpec = {
       x: cfg.whiteBoard.x,
       y: cfg.whiteBoard.y,
       scaleX: cfg.whiteBoard.scale,
       scaleY: cfg.whiteBoard.scale,
       color: c.white,
-    });
+    };
+    addPlgShape(plgBgScene, whiteBoardPlg, whiteBoardSpec);
+    addPlgShape(configWhiteMaskScene, whiteBoardPlg, whiteBoardSpec);
     addPlgShape(plgBgScene, findCampPlg(isDetail && isBgm ? 'BGM' : 'CONFIG'), {
       x: isDetail && isBgm ? cfg.bgmPlg.x : cfg.configPlg.x,
       y: isDetail && isBgm ? cfg.bgmPlg.y : cfg.configPlg.y,
@@ -2427,6 +2461,7 @@ export function createSystemScreen(): SystemScreenModule {
               if (topIndex !== i) {
                 topIndex = i;
                 cursorAnimFrame = frame;
+                notifyHoverSelectionChange(appRef, frame);
               }
               return true;
             },
@@ -2434,6 +2469,7 @@ export function createSystemScreen(): SystemScreenModule {
               topIndex = i;
               cursorAnimFrame = frame;
               if (appRef) {
+                notifyRealtimeCue(appRef, 'cue.confirm', frame);
                 appRef.fsm.dispatch(item.openAction as Action);
                 syncFromFsm();
               } else {
@@ -2492,7 +2528,10 @@ export function createSystemScreen(): SystemScreenModule {
         const ry = tl.startY + r * tl.rowPitchY;
         hitRegions.addRect(`sys-tut-row-${r}`, tl.pillLeftX, ry, tl.pillRightX - tl.pillLeftX, tl.rowPitchY, {
           onHover: () => {
-            tutorialCursor = idx;
+            if (tutorialCursor !== idx) {
+              tutorialCursor = idx;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {
@@ -2511,7 +2550,10 @@ export function createSystemScreen(): SystemScreenModule {
         const ry = cl.startY + i * cl.rowPitchY;
         hitRegions.addRect(`sys-cfg-cat-${i}`, cl.pillLeftX, ry, cl.pillRightX - cl.pillLeftX, cl.pillHeight, {
           onHover: () => {
-            configCategoryIndex = i;
+            if (configCategoryIndex !== i) {
+              configCategoryIndex = i;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {
@@ -2535,7 +2577,10 @@ export function createSystemScreen(): SystemScreenModule {
         const ry = cl.startY + r * cl.rowPitchY;
         hitRegions.addRect(`sys-cfg-detail-${r}`, cl.pillLeftX, ry, cl.detailPillRightX - cl.pillLeftX, cl.pillHeight, {
           onHover: () => {
-            configDetailCursor = idx;
+            if (configDetailCursor !== idx) {
+              configDetailCursor = idx;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {
@@ -2548,7 +2593,10 @@ export function createSystemScreen(): SystemScreenModule {
           const field = row.audioField;
           hitRegions.addRect(`sys-cfg-slider-${r}`, cl.sliderX, ry, cl.sliderWidth, cl.pillHeight, {
             onHover: () => {
-              configDetailCursor = idx;
+              if (configDetailCursor !== idx) {
+                configDetailCursor = idx;
+                notifyHoverSelectionChange(appRef, frame);
+              }
               return true;
             },
             onClick: () => {
@@ -2580,7 +2628,10 @@ export function createSystemScreen(): SystemScreenModule {
         const ry = dl.startY + r * dl.rowPitchY;
         hitRegions.addRect(`sys-dict-${r}`, dl.pillLeftX, ry, dl.pillRightX - dl.pillLeftX, dl.rowPitchY, {
           onHover: () => {
-            dictionaryCursor = idx;
+            if (dictionaryCursor !== idx) {
+              dictionaryCursor = idx;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {
@@ -2597,7 +2648,10 @@ export function createSystemScreen(): SystemScreenModule {
       const rt = m.returnToTitle;
       hitRegions.addRect('sys-rtt-yes', rt.buttonYesX, rt.buttonY, rt.buttonW, rt.buttonH, {
         onHover: () => {
-          confirmChoice = true;
+          if (!confirmChoice) {
+            confirmChoice = true;
+            notifyHoverSelectionChange(appRef, frame);
+          }
           return true;
         },
         onClick: () => {
@@ -2608,7 +2662,10 @@ export function createSystemScreen(): SystemScreenModule {
       });
       hitRegions.addRect('sys-rtt-no', rt.buttonNoX, rt.buttonY, rt.buttonW, rt.buttonH, {
         onHover: () => {
-          confirmChoice = false;
+          if (confirmChoice) {
+            confirmChoice = false;
+            notifyHoverSelectionChange(appRef, frame);
+          }
           return true;
         },
         onClick: () => {
@@ -2626,7 +2683,10 @@ export function createSystemScreen(): SystemScreenModule {
         const rt = m.returnToTitle;
         hitRegions.addRect('sys-slot-yes', rt.buttonYesX, rt.buttonY, rt.buttonW, rt.buttonH, {
           onHover: () => {
-            confirmChoice = true;
+            if (!confirmChoice) {
+              confirmChoice = true;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {
@@ -2637,7 +2697,10 @@ export function createSystemScreen(): SystemScreenModule {
         });
         hitRegions.addRect('sys-slot-no', rt.buttonNoX, rt.buttonY, rt.buttonW, rt.buttonH, {
           onHover: () => {
-            confirmChoice = false;
+            if (confirmChoice) {
+              confirmChoice = false;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {
@@ -2660,8 +2723,15 @@ export function createSystemScreen(): SystemScreenModule {
         const ry = sl.startY + r * sl.pitchY;
         hitRegions.addRect(`sys-slot-${r}`, sl.startX, ry, sl.unselectedWidth, sl.unselectedHeight, {
           onHover: () => {
-            if (isRewind) rewindCursor = idx;
-            else saveLoadCursor = idx;
+            if (isRewind) {
+              if (rewindCursor !== idx) {
+                rewindCursor = idx;
+                notifyHoverSelectionChange(appRef, frame);
+              }
+            } else if (saveLoadCursor !== idx) {
+              saveLoadCursor = idx;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {
@@ -3125,6 +3195,7 @@ export function createSystemScreen(): SystemScreenModule {
       clearSceneObjects(configSubBgScene);
       clearSceneObjects(configBlueBoardScene);
       clearSceneObjects(plgBgScene);
+      clearSceneObjects(configWhiteMaskScene);
       clearSceneObjects(topBaseSprScene);
       clearSceneObjects(topRedCursorScene);
       clearSceneObjects(topWhiteCursorScene);
@@ -3175,6 +3246,7 @@ export function createSystemScreen(): SystemScreenModule {
       disposed = true;
       backdrop?.dispose();
       backdrop = null;
+      clearSceneObjects(configWhiteMaskScene);
       charaStage?.dispose();
       charaStage = null;
       compositor?.dispose();

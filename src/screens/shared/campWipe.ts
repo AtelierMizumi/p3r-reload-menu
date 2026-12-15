@@ -22,6 +22,7 @@ interface CampChangeWipeMeasurement {
   readonly anchorPx: readonly [number, number];
   /** FOOTAGE-FIT: frames from the screen change until the blob covers the screen. */
   readonly holeFrames: number;
+  readonly realtimeDurationMs?: number;
   /** FOOTAGE-FIT: ease-in exponent of the blob scale. */
   readonly holeExponent: number;
   /** Scale at which the blob covers 1920x1080 from the anchor. */
@@ -49,14 +50,28 @@ interface CampExitTintMeasurement {
   readonly silhouetteInkBand: readonly [number, number];
 }
 
-/** FOOTAGE-FIT: the sub-screen -> root reveal (cancel input at f501). Shares the change wipe's mask and anchor. */
+interface CloseBubbleSpec {
+  readonly centerPx: readonly [number, number];
+  readonly startRadiusPx: number;
+  readonly endRadiusPx: number;
+  readonly exponent: number;
+  readonly delayFrac: number;
+}
+
+/** FOOTAGE-FIT: the sub-screen -> root reveal (cancel input at f501 / f798: two opposite-corner circular bubbles). */
 interface CampCloseWipeMeasurement {
   readonly maskShape: string;
-  /** FOOTAGE-FIT: blob origin for the reveal (three.js y-up, 1920x1080). */
+  /** FOOTAGE-FIT: blob origin for backward-compatible curve helpers (three.js y-up, 1920x1080). */
   readonly anchorPx: readonly [number, number];
   readonly holeFrames: number;
+  readonly realtimeDurationMs?: number;
   readonly holeExponent: number;
   readonly holeEndScale: number;
+  readonly edgeFeatherPx: number;
+  readonly bubbles: {
+    readonly topRight: CloseBubbleSpec;
+    readonly bottomLeft: CloseBubbleSpec;
+  };
 }
 
 const wipeMeas = measurements['camp-wipe'] as {
@@ -89,6 +104,43 @@ export function campWipeHole(from: ScreenId, elapsed: number): { scale: number; 
   return from === 'root'
     ? { scale: changeWipeHoleScale(elapsed), anchorPx: meas.anchorPx }
     : { scale: closeHoleScale(elapsed), anchorPx: closeMeas.anchorPx };
+}
+
+export interface CloseBubbleState {
+  readonly x: number;
+  readonly y: number;
+  readonly r: number;
+}
+
+function evalBubbleRadius(spec: CloseBubbleSpec, rawFrac: number): number {
+  if (rawFrac < 0) return 0;
+  const delay = spec.delayFrac;
+  if (rawFrac <= delay) return spec.startRadiusPx;
+  const span = Math.max(1 - delay, Number.EPSILON);
+  const u = Math.min(1, (rawFrac - delay) / span);
+  return spec.startRadiusPx + (spec.endRadiusPx - spec.startRadiusPx) * Math.pow(u, spec.exponent);
+}
+
+/** Compute the two opposite-corner circular reveal bubbles (top-down 1920x1080 logical px) for return-to-root. */
+export function campCloseBubbles(elapsed: number): {
+  readonly topRight: CloseBubbleState;
+  readonly bottomLeft: CloseBubbleState;
+} {
+  if (elapsed < 0) {
+    const tr = closeMeas.bubbles.topRight;
+    const bl = closeMeas.bubbles.bottomLeft;
+    return {
+      topRight: { x: tr.centerPx[0], y: tr.centerPx[1], r: 0 },
+      bottomLeft: { x: bl.centerPx[0], y: bl.centerPx[1], r: 0 },
+    };
+  }
+  const u = Math.min(1, elapsed / closeMeas.holeFrames);
+  const tr = closeMeas.bubbles.topRight;
+  const bl = closeMeas.bubbles.bottomLeft;
+  return {
+    topRight: { x: tr.centerPx[0], y: tr.centerPx[1], r: evalBubbleRadius(tr, u) },
+    bottomLeft: { x: bl.centerPx[0], y: bl.centerPx[1], r: evalBubbleRadius(bl, u) },
+  };
 }
 
 /** Hole scale for a wipe that started from `from` (root leaving for a sub-screen, or a sub-screen returning to root). */
@@ -130,9 +182,9 @@ export interface ActiveCampWipe {
 
 /** Remembers the last screen change; the wipe phase is a pure function of its start frame and the current frame. */
 export interface CampWipeTracker {
-  onScreenChange(from: ScreenId, to: ScreenId, frame: number): void;
+  onScreenChange(from: ScreenId, to: ScreenId, frame: number, realtime?: boolean): void;
   /** The incoming screen actually started later (realtime preload hold). */
-  restart(to: ScreenId, frame: number): void;
+  restart(to: ScreenId, frame: number, realtime?: boolean): void;
   /** The wipe the incoming (current) screen is in, if any. */
   active(current: ScreenId, frame: number): ActiveCampWipe | null;
   /** Frames since the wipe started, if `screen` is the outgoing screen of an active wipe. */
@@ -140,19 +192,47 @@ export interface CampWipeTracker {
 }
 
 export function createCampWipeTracker(): CampWipeTracker {
-  let wipe: { from: ScreenId; to: ScreenId; start: number } | null = null;
+  let wipe: {
+    from: ScreenId;
+    to: ScreenId;
+    start: number;
+    realtime: boolean;
+    startMs: number;
+  } | null = null;
+  function readNowMs(): number {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  }
   function elapsedAt(frame: number): number | null {
     if (!wipe) return null;
-    const elapsed = frame - wipe.start;
     const duration = wipe.from === 'root' ? meas.holeFrames : closeMeas.holeFrames;
+    if (wipe.realtime) {
+      const durationMs =
+        wipe.from === 'root'
+          ? (meas.realtimeDurationMs ?? 0)
+          : (closeMeas.realtimeDurationMs ?? 0);
+      if (durationMs > 0) {
+        const elapsed = ((readNowMs() - wipe.startMs) / durationMs) * duration;
+        return elapsed < 0 || elapsed >= duration ? null : elapsed;
+      }
+    }
+    const elapsed = frame - wipe.start;
     return elapsed < 0 || elapsed >= duration ? null : elapsed;
   }
   return {
-    onScreenChange(from, to, frame) {
-      wipe = isChangeWipe(from, to) || isCloseWipe(from, to) ? { from, to, start: frame } : null;
+    onScreenChange(from, to, frame, realtime = false) {
+      wipe =
+        isChangeWipe(from, to) || isCloseWipe(from, to)
+          ? { from, to, start: frame, realtime, startMs: readNowMs() }
+          : null;
     },
-    restart(to, frame) {
-      if (wipe && wipe.to === to) wipe.start = frame;
+    restart(to, frame, realtime = false) {
+      if (wipe && wipe.to === to) {
+        wipe.start = frame;
+        wipe.realtime = realtime;
+        wipe.startMs = readNowMs();
+      }
     },
     active(current, frame) {
       if (!wipe || wipe.to !== current) return null;
@@ -193,6 +273,9 @@ function createPlgMaskTarget(renderer: THREE.WebGLRenderer, shapeName: string, d
   const mesh = new THREE.Mesh(geom, mat);
   mesh.position.set(defaultAnchor[0], defaultAnchor[1], 0);
   scene.add(mesh);
+  if (typeof renderer?.compile === 'function') {
+    renderer.compile(scene, cam);
+  }
   const savedClear = new THREE.Color();
 
   function render(scale: number, anchorPx: readonly [number, number] = defaultAnchor): void {
@@ -240,6 +323,23 @@ void main() {
 }
 `;
 
+/** Single-pass AA 2-bubble SDF composite for sub-screen -> root return wipe. */
+const CLOSE_TWO_BUBBLE_FRAG = /* glsl */ `
+uniform sampler2D uOld;
+uniform sampler2D uNew;
+uniform vec2 uResolution;
+uniform vec3 uBubbleA;
+uniform vec3 uBubbleB;
+uniform float uFeather;
+varying vec2 vUv;
+void main() {
+  vec2 px = vec2(vUv.x * uResolution.x, (1.0 - vUv.y) * uResolution.y);
+  float d = min(length(px - uBubbleA.xy) - uBubbleA.z, length(px - uBubbleB.xy) - uBubbleB.z);
+  float m = 1.0 - smoothstep(-uFeather, uFeather, d);
+  gl_FragColor = mix(texture2D(uOld, vUv), texture2D(uNew, vUv), m);
+}
+`;
+
 /** Flat colour inside the mask, transparent outside (normal blending over the layers below). */
 const FILL_FRAG = /* glsl */ `
 uniform sampler2D uMask;
@@ -254,8 +354,10 @@ void main() {
 `;
 
 export interface CampWipeRenderer {
-  /** Composite the outgoing and incoming screen surfaces to the canvas through the wipe mask (see campWipeHole). */
+  /** Composite the outgoing and incoming screen surfaces to the canvas through the forward PLG wipe mask. */
   render(oldTex: THREE.Texture, newTex: THREE.Texture, hole: { scale: number; anchorPx: readonly [number, number] }): void;
+  /** Composite the outgoing sub-screen and incoming root screen via the 2 opposite-corner SDF reveal bubbles. */
+  renderClose(oldTex: THREE.Texture, newTex: THREE.Texture, elapsed: number): void;
   dispose(): void;
 }
 
@@ -280,6 +382,29 @@ export function createCampWipeRenderer(renderer: THREE.WebGLRenderer): CampWipeR
   });
   quadScene.add(new THREE.Mesh(quadGeom, quadMat));
 
+  const closeScene = new THREE.Scene();
+  const closeMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uOld: { value: null },
+      uNew: { value: null },
+      uResolution: { value: new THREE.Vector2(meta.logicalWidth, meta.logicalHeight) },
+      uBubbleA: { value: new THREE.Vector3(0, 0, 0) },
+      uBubbleB: { value: new THREE.Vector3(0, 0, 0) },
+      uFeather: { value: closeMeas.edgeFeatherPx },
+    },
+    vertexShader: CLIP_QUAD_VERT,
+    fragmentShader: CLOSE_TWO_BUBBLE_FRAG,
+    blending: THREE.NoBlending,
+    depthTest: false,
+    depthWrite: false,
+  });
+  closeScene.add(new THREE.Mesh(quadGeom, closeMat));
+
+  if (typeof renderer?.compile === 'function') {
+    renderer.compile(quadScene, quadCam);
+    renderer.compile(closeScene, quadCam);
+  }
+
   function render(oldTex: THREE.Texture, newTex: THREE.Texture, hole: { scale: number; anchorPx: readonly [number, number] }): void {
     mask.render(hole.scale, hole.anchorPx);
     quadMat.uniforms.uOld.value = oldTex;
@@ -288,13 +413,32 @@ export function createCampWipeRenderer(renderer: THREE.WebGLRenderer): CampWipeR
     renderer.render(quadScene, quadCam);
   }
 
+  function renderClose(oldTex: THREE.Texture, newTex: THREE.Texture, elapsed: number): void {
+    const bubbles = campCloseBubbles(elapsed);
+    closeMat.uniforms.uOld.value = oldTex;
+    closeMat.uniforms.uNew.value = newTex;
+    (closeMat.uniforms.uBubbleA.value as THREE.Vector3).set(
+      bubbles.topRight.x,
+      bubbles.topRight.y,
+      bubbles.topRight.r,
+    );
+    (closeMat.uniforms.uBubbleB.value as THREE.Vector3).set(
+      bubbles.bottomLeft.x,
+      bubbles.bottomLeft.y,
+      bubbles.bottomLeft.r,
+    );
+    renderer.setRenderTarget(null);
+    renderer.render(closeScene, quadCam);
+  }
+
   function dispose(): void {
     mask.dispose();
     quadGeom.dispose();
     quadMat.dispose();
+    closeMat.dispose();
   }
 
-  return { render, dispose };
+  return { render, renderClose, dispose };
 }
 
 export interface CampExitTint {
@@ -329,6 +473,11 @@ export function createCampExitTint(renderer: THREE.WebGLRenderer): CampExitTint 
   const fillMesh = new THREE.Mesh(fillGeom, fillMat);
   fillMesh.visible = false;
   fillScene.add(fillMesh);
+  if (typeof renderer?.compile === 'function') {
+    renderer.compile(fillScene, fillCamera);
+    mask.render(exitMeas.endScale);
+    mask.render(0);
+  }
 
   function update(elapsed: number | null): boolean {
     if (elapsed === null) {

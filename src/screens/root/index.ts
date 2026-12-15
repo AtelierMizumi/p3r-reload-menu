@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import { createHitRegionRegistry, notifyHoverSelectionChange, notifyRealtimeCue, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import { isReducedMotion } from '../../engine/motion';
 import {
@@ -802,6 +802,7 @@ export function createRootScreen(): RootScreenModule {
           if (selectedIndex !== i) {
             selectedIndex = i;
             cursorSelectFrame = frame;
+            notifyHoverSelectionChange(appRef, frame);
           }
           return true;
         },
@@ -809,6 +810,7 @@ export function createRootScreen(): RootScreenModule {
           selectedIndex = i;
           cursorSelectFrame = frame;
           if (appRef) {
+            notifyRealtimeCue(appRef, 'cue.confirm', frame);
             appRef.fsm.dispatch(item.openAction);
           } else {
             triggerScreenAction(appRef, onAction, 'confirm', frame);

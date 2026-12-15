@@ -7,6 +7,7 @@ import {
   createCharaBlitMaterial,
   setCharaBlitExitTint,
   setCharaBlitShadow,
+  setCharaBlitShadowSurfaceMask,
   type CharaDropShadowConfig,
 } from '../../../src/render/charaBlit';
 import { createSpriteBatch } from '../../../src/render/spr';
@@ -135,5 +136,30 @@ describe('root exit tint layer order', () => {
     expect(charaIdx).toBeGreaterThan(fillIdx);
     expect(menuIdx).toBeGreaterThan(charaIdx);
     expect(src).toContain('setCharaBlitExitTint(');
+  });
+});
+
+describe('character surface-masked drop shadow', () => {
+  it('masks character drop shadow to a white-surface mask texture when provided', () => {
+    const mat = createCharaBlitMaterial();
+    expect(mat.uniforms.uHasShadowSurfaceMask.value).toBe(0);
+    expect(mat.uniforms.uShadowSurfaceMaskTex.value).toBeNull();
+
+    const maskTex = new THREE.Texture();
+    setCharaBlitShadowSurfaceMask(mat, maskTex);
+    expect(mat.uniforms.uHasShadowSurfaceMask.value).toBe(1);
+    expect(mat.uniforms.uShadowSurfaceMaskTex.value).toBe(maskTex);
+
+    setCharaBlitShadowSurfaceMask(mat, null);
+    expect(mat.uniforms.uHasShadowSurfaceMask.value).toBe(0);
+    expect(mat.uniforms.uShadowSurfaceMaskTex.value).toBeNull();
+
+    expect(mat.vertexShader).toContain('vScreenUv');
+    expect(mat.fragmentShader).toContain('uShadowSurfaceMaskTex');
+    expect(mat.fragmentShader).toContain('texture2D(uShadowSurfaceMaskTex, vScreenUv)');
+    expect(mat.fragmentShader).toContain('surfaceMaskSample.r * surfaceMaskSample.a');
+    expect(mat.fragmentShader).toMatch(/surfaceMask\s*\*/);
+
+    mat.dispose();
   });
 });

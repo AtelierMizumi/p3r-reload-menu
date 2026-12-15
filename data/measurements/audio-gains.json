@@ -1,0 +1,1005 @@
+{
+  "id": "audio-gains",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [
+    0,
+    10033
+  ],
+  "notes": "Per-cue psychoacoustic short-transient (K_50ms) normalization gains measured from decoded 48 kHz .ogg cues. Hover=-26 LUFS, Action=-23 LUFS, Heavy/Alert=-22 LUFS, TruePeak <= -1.8 dBTP.",
+  "defaultGain": 0.25,
+  "cursorChokeMs": 35,
+  "cursorFadeSec": 0.008,
+  "cursorCueIds": [
+    "0",
+    "0000_Sys_Cursor",
+    "507",
+    "0507_Sys_Mail_Cursor",
+    "601",
+    "0601_Shop_Cursor_Weapon",
+    "607",
+    "0607_Velvet_Tarot_Cursor"
+  ],
+  "cues": {
+    "0000_Sys_Cursor": {
+      "cueId": "0",
+      "tier": "hover",
+      "gain": 0.196492,
+      "gainDb": -14.133,
+      "rawK50Lufs": -11.867,
+      "rawTruePeakDbtp": -6.121,
+      "rawBand2_5kDb": -23.127
+    },
+    "0001_ok_1": {
+      "cueId": "1",
+      "tier": "action",
+      "gain": 0.361106,
+      "gainDb": -8.847,
+      "rawK50Lufs": -14.153,
+      "rawTruePeakDbtp": -3.941,
+      "rawBand2_5kDb": -26.51
+    },
+    "0002_cancel": {
+      "cueId": "2",
+      "tier": "action",
+      "gain": 0.210647,
+      "gainDb": -13.529,
+      "rawK50Lufs": -9.471,
+      "rawTruePeakDbtp": -4.162,
+      "rawBand2_5kDb": -17.814
+    },
+    "0003_camp_open": {
+      "cueId": "3",
+      "tier": "action",
+      "gain": 0.308025,
+      "gainDb": -10.228,
+      "rawK50Lufs": -12.772,
+      "rawTruePeakDbtp": -5.94,
+      "rawBand2_5kDb": -18.278
+    },
+    "0004_camp_close": {
+      "cueId": "4",
+      "tier": "action",
+      "gain": 0.256507,
+      "gainDb": -11.818,
+      "rawK50Lufs": -11.182,
+      "rawTruePeakDbtp": -6.738,
+      "rawBand2_5kDb": -17.033
+    },
+    "0005_page": {
+      "cueId": "5",
+      "tier": "action",
+      "gain": 0.218652,
+      "gainDb": -13.205,
+      "rawK50Lufs": -9.795,
+      "rawTruePeakDbtp": -3.368,
+      "rawBand2_5kDb": -26.875
+    },
+    "0006_shopping": {
+      "cueId": "6",
+      "tier": "heavy",
+      "gain": 0.187754,
+      "gainDb": -14.528,
+      "rawK50Lufs": -7.472,
+      "rawTruePeakDbtp": -2.127,
+      "rawBand2_5kDb": -16.552
+    },
+    "0007_shoppimg_quantity": {
+      "cueId": "7",
+      "tier": "heavy",
+      "gain": 0.490616,
+      "gainDb": -6.185,
+      "rawK50Lufs": -15.815,
+      "rawTruePeakDbtp": -3.342,
+      "rawBand2_5kDb": -29.814
+    },
+    "0008_error": {
+      "cueId": "8",
+      "tier": "heavy",
+      "gain": 0.189194,
+      "gainDb": -14.462,
+      "rawK50Lufs": -7.538,
+      "rawTruePeakDbtp": -3.0,
+      "rawBand2_5kDb": -17.268
+    },
+    "0009_message": {
+      "cueId": "9",
+      "tier": "heavy",
+      "gain": 0.817647,
+      "gainDb": -1.749,
+      "rawK50Lufs": -20.251,
+      "rawTruePeakDbtp": -4.565,
+      "rawBand2_5kDb": -33.691
+    },
+    "0010_experience": {
+      "cueId": "10",
+      "tier": "heavy",
+      "gain": 0.092706,
+      "gainDb": -20.658,
+      "rawK50Lufs": -1.342,
+      "rawTruePeakDbtp": 0.402,
+      "rawBand2_5kDb": -8.368
+    },
+    "0011_coin": {
+      "cueId": "11",
+      "tier": "heavy",
+      "gain": 0.127665,
+      "gainDb": -17.879,
+      "rawK50Lufs": -4.121,
+      "rawTruePeakDbtp": -0.332,
+      "rawBand2_5kDb": -26.931
+    },
+    "0012_equiped": {
+      "cueId": "12",
+      "tier": "heavy",
+      "gain": 0.076072,
+      "gainDb": -22.376,
+      "rawK50Lufs": 0.376,
+      "rawTruePeakDbtp": -0.014,
+      "rawBand2_5kDb": -5.062
+    },
+    "0013_flash_cutin": {
+      "cueId": "13",
+      "tier": "heavy",
+      "gain": 0.194043,
+      "gainDb": -14.242,
+      "rawK50Lufs": -7.758,
+      "rawTruePeakDbtp": -3.358,
+      "rawBand2_5kDb": -14.502
+    },
+    "0014_ok_2": {
+      "cueId": "14",
+      "tier": "action",
+      "gain": 0.358671,
+      "gainDb": -8.906,
+      "rawK50Lufs": -14.094,
+      "rawTruePeakDbtp": -4.563,
+      "rawBand2_5kDb": -21.784
+    },
+    "0015_Sys_Item_Trede": {
+      "cueId": "15",
+      "tier": "heavy",
+      "gain": 0.333316,
+      "gainDb": -9.543,
+      "rawK50Lufs": -12.457,
+      "rawTruePeakDbtp": -2.81,
+      "rawBand2_5kDb": -22.069
+    },
+    "0016_persona_change": {
+      "cueId": "16",
+      "tier": "heavy",
+      "gain": 0.11641,
+      "gainDb": -18.68,
+      "rawK50Lufs": -3.32,
+      "rawTruePeakDbtp": -0.69,
+      "rawBand2_5kDb": -17.036
+    },
+    "0017_Sys_Get_Item": {
+      "cueId": "17",
+      "tier": "heavy",
+      "gain": 0.185321,
+      "gainDb": -14.642,
+      "rawK50Lufs": -7.358,
+      "rawTruePeakDbtp": -2.515,
+      "rawBand2_5kDb": -14.57
+    },
+    "0018_Sys_BackLog": {
+      "cueId": "18",
+      "tier": "heavy",
+      "gain": 0.173168,
+      "gainDb": -15.231,
+      "rawK50Lufs": -6.769,
+      "rawTruePeakDbtp": -3.567,
+      "rawBand2_5kDb": -15.548
+    },
+    "0019_A_Event_Choices_Cursor": {
+      "cueId": "19",
+      "tier": "hover",
+      "gain": 0.088107,
+      "gainDb": -21.1,
+      "rawK50Lufs": -4.9,
+      "rawTruePeakDbtp": -0.353,
+      "rawBand2_5kDb": -43.488
+    },
+    "0020_A_Event_Choices_OK": {
+      "cueId": "20",
+      "tier": "heavy",
+      "gain": 0.119907,
+      "gainDb": -18.423,
+      "rawK50Lufs": -3.577,
+      "rawTruePeakDbtp": 0.283,
+      "rawBand2_5kDb": -22.267
+    },
+    "0021_Sys_Tutorial_Info": {
+      "cueId": "21",
+      "tier": "heavy",
+      "gain": 0.42388,
+      "gainDb": -7.455,
+      "rawK50Lufs": -14.545,
+      "rawTruePeakDbtp": -3.404,
+      "rawBand2_5kDb": -26.259
+    },
+    "0022_Sys_Tutorial_Image": {
+      "cueId": "22",
+      "tier": "heavy",
+      "gain": 0.64105,
+      "gainDb": -3.862,
+      "rawK50Lufs": -18.138,
+      "rawTruePeakDbtp": -9.117,
+      "rawBand2_5kDb": -27.512
+    },
+    "0023_Sys_SaveLoad": {
+      "cueId": "23",
+      "tier": "heavy",
+      "gain": 0.218219,
+      "gainDb": -13.222,
+      "rawK50Lufs": -8.778,
+      "rawTruePeakDbtp": -3.389,
+      "rawBand2_5kDb": -16.176
+    },
+    "0024_Sys_Info_Success": {
+      "cueId": "24",
+      "tier": "heavy",
+      "gain": 0.274273,
+      "gainDb": -11.236,
+      "rawK50Lufs": -10.764,
+      "rawTruePeakDbtp": -3.387,
+      "rawBand2_5kDb": -24.298
+    },
+    "0025_Sys_Skip_Start": {
+      "cueId": "25",
+      "tier": "heavy",
+      "gain": 0.331946,
+      "gainDb": -9.579,
+      "rawK50Lufs": -12.421,
+      "rawTruePeakDbtp": -3.055,
+      "rawBand2_5kDb": -21.852
+    },
+    "0026_Sys_Skip_Stop": {
+      "cueId": "26",
+      "tier": "heavy",
+      "gain": 0.331946,
+      "gainDb": -9.579,
+      "rawK50Lufs": -12.421,
+      "rawTruePeakDbtp": -3.055,
+      "rawBand2_5kDb": -21.852
+    },
+    "0027_Sys_Map_Detail": {
+      "cueId": "27",
+      "tier": "heavy",
+      "gain": 0.190599,
+      "gainDb": -14.398,
+      "rawK50Lufs": -7.602,
+      "rawTruePeakDbtp": -5.933,
+      "rawBand2_5kDb": -13.608
+    },
+    "0028_Sys_Configue_Switch": {
+      "cueId": "28",
+      "tier": "action",
+      "gain": 0.277135,
+      "gainDb": -11.146,
+      "rawK50Lufs": -11.854,
+      "rawTruePeakDbtp": -0.911,
+      "rawBand2_5kDb": -18.786
+    },
+    "0029_Sys_Title_Name": {
+      "cueId": "29",
+      "tier": "heavy",
+      "gain": 0.337707,
+      "gainDb": -9.429,
+      "rawK50Lufs": -12.571,
+      "rawTruePeakDbtp": -6.253,
+      "rawBand2_5kDb": -31.786
+    },
+    "0030_Sys_Title_NameEntry": {
+      "cueId": "30",
+      "tier": "heavy",
+      "gain": 0.599322,
+      "gainDb": -4.447,
+      "rawK50Lufs": -17.553,
+      "rawTruePeakDbtp": -4.637,
+      "rawBand2_5kDb": -29.588
+    },
+    "0031_Sys_Theurgia_PersonalityOpen": {
+      "cueId": "31",
+      "tier": "heavy",
+      "gain": 0.366316,
+      "gainDb": -8.723,
+      "rawK50Lufs": -13.277,
+      "rawTruePeakDbtp": -6.278,
+      "rawBand2_5kDb": -24.04
+    },
+    "0032_Sys_Theurgia_PersonalityClose": {
+      "cueId": "32",
+      "tier": "heavy",
+      "gain": 0.312941,
+      "gainDb": -10.091,
+      "rawK50Lufs": -11.909,
+      "rawTruePeakDbtp": -7.067,
+      "rawBand2_5kDb": -18.339
+    },
+    "0033_Sys_Play_Record": {
+      "cueId": "33",
+      "tier": "heavy",
+      "gain": 0.361513,
+      "gainDb": -8.838,
+      "rawK50Lufs": -13.162,
+      "rawTruePeakDbtp": -6.669,
+      "rawBand2_5kDb": -18.445
+    },
+    "0034_Sys_Answer_Rate": {
+      "cueId": "34",
+      "tier": "heavy",
+      "gain": 0.361513,
+      "gainDb": -8.838,
+      "rawK50Lufs": -13.162,
+      "rawTruePeakDbtp": -6.669,
+      "rawBand2_5kDb": -18.445
+    },
+    "0035_Sys_Persona_Status_Commentary": {
+      "cueId": "35",
+      "tier": "heavy",
+      "gain": 0.298937,
+      "gainDb": -10.488,
+      "rawK50Lufs": -11.512,
+      "rawTruePeakDbtp": -2.341,
+      "rawBand2_5kDb": -22.29
+    },
+    "0036_Sys_Persona_Delete": {
+      "cueId": "36",
+      "tier": "heavy",
+      "gain": 0.185968,
+      "gainDb": -14.611,
+      "rawK50Lufs": -7.389,
+      "rawTruePeakDbtp": 0.138,
+      "rawBand2_5kDb": -17.639
+    },
+    "0037_Sys_Auto": {
+      "cueId": "37",
+      "tier": "heavy",
+      "gain": 0.340808,
+      "gainDb": -9.35,
+      "rawK50Lufs": -12.65,
+      "rawTruePeakDbtp": -0.714,
+      "rawBand2_5kDb": -24.824
+    },
+    "0038_Sys_SaveSuccess": {
+      "cueId": "38",
+      "tier": "heavy",
+      "gain": 0.248189,
+      "gainDb": -12.104,
+      "rawK50Lufs": -9.896,
+      "rawTruePeakDbtp": -4.904,
+      "rawBand2_5kDb": -19.382
+    },
+    "0039_Sys_Skill_Trans_1": {
+      "cueId": "39",
+      "tier": "heavy",
+      "gain": 0.166345,
+      "gainDb": -15.58,
+      "rawK50Lufs": -6.42,
+      "rawTruePeakDbtp": -0.422,
+      "rawBand2_5kDb": -14.575
+    },
+    "0040_Sys_Skill_Trans_2": {
+      "cueId": "40",
+      "tier": "heavy",
+      "gain": 0.135499,
+      "gainDb": -17.361,
+      "rawK50Lufs": -4.639,
+      "rawTruePeakDbtp": 0.33,
+      "rawBand2_5kDb": -15.893
+    },
+    "0041_Sys_Skill_Trans_3": {
+      "cueId": "41",
+      "tier": "heavy",
+      "gain": 0.127944,
+      "gainDb": -17.86,
+      "rawK50Lufs": -4.14,
+      "rawTruePeakDbtp": -0.315,
+      "rawBand2_5kDb": -15.745
+    },
+    "0042_Sys_Map_Scale": {
+      "cueId": "42",
+      "tier": "heavy",
+      "gain": 0.178669,
+      "gainDb": -14.959,
+      "rawK50Lufs": -7.041,
+      "rawTruePeakDbtp": -6.223,
+      "rawBand2_5kDb": -13.087
+    },
+    "0400_Fld_Transfer": {
+      "cueId": "400",
+      "tier": "heavy",
+      "gain": 0.261594,
+      "gainDb": -11.647,
+      "rawK50Lufs": -10.353,
+      "rawTruePeakDbtp": -2.544,
+      "rawBand2_5kDb": -25.384
+    },
+    "0403_Sys_Call_Phone": {
+      "cueId": "403",
+      "tier": "heavy",
+      "gain": 0.220894,
+      "gainDb": -13.116,
+      "rawK50Lufs": -8.884,
+      "rawTruePeakDbtp": -4.35,
+      "rawBand2_5kDb": -17.581
+    },
+    "0404_door_wood_knock_01": {
+      "cueId": "404",
+      "tier": "heavy",
+      "gain": 0.517806,
+      "gainDb": -5.717,
+      "rawK50Lufs": -16.283,
+      "rawTruePeakDbtp": -7.825,
+      "rawBand2_5kDb": -38.626
+    },
+    "0414_Fld_Navi_Open": {
+      "cueId": "414",
+      "tier": "heavy",
+      "gain": 0.163912,
+      "gainDb": -15.708,
+      "rawK50Lufs": -6.292,
+      "rawTruePeakDbtp": -3.398,
+      "rawBand2_5kDb": -15.096
+    },
+    "0500_Sys_Comm_PointUp_1": {
+      "cueId": "500",
+      "tier": "heavy",
+      "gain": 0.140158,
+      "gainDb": -17.068,
+      "rawK50Lufs": -4.932,
+      "rawTruePeakDbtp": -0.64,
+      "rawBand2_5kDb": -18.988
+    },
+    "0501_Sys_Comm_PointUp_2": {
+      "cueId": "501",
+      "tier": "heavy",
+      "gain": 0.139863,
+      "gainDb": -17.086,
+      "rawK50Lufs": -4.914,
+      "rawTruePeakDbtp": -0.598,
+      "rawBand2_5kDb": -17.064
+    },
+    "0502_Sys_Comm_PointUp_3": {
+      "cueId": "502",
+      "tier": "heavy",
+      "gain": 0.140103,
+      "gainDb": -17.071,
+      "rawK50Lufs": -4.929,
+      "rawTruePeakDbtp": -0.617,
+      "rawBand2_5kDb": -15.156
+    },
+    "0503_Sys_Human_PointUp_1": {
+      "cueId": "503",
+      "tier": "heavy",
+      "gain": 0.140021,
+      "gainDb": -17.076,
+      "rawK50Lufs": -4.924,
+      "rawTruePeakDbtp": -0.648,
+      "rawBand2_5kDb": -16.582
+    },
+    "0504_Sys_Human_PointUp_2": {
+      "cueId": "504",
+      "tier": "heavy",
+      "gain": 0.140141,
+      "gainDb": -17.069,
+      "rawK50Lufs": -4.931,
+      "rawTruePeakDbtp": -0.615,
+      "rawBand2_5kDb": -16.659
+    },
+    "0505_Sys_Human_PointUp_3": {
+      "cueId": "505",
+      "tier": "heavy",
+      "gain": 0.140033,
+      "gainDb": -17.075,
+      "rawK50Lufs": -4.925,
+      "rawTruePeakDbtp": -0.614,
+      "rawBand2_5kDb": -13.754
+    },
+    "0506_Sys_Mail_Open": {
+      "cueId": "506",
+      "tier": "heavy",
+      "gain": 0.132902,
+      "gainDb": -17.529,
+      "rawK50Lufs": -4.471,
+      "rawTruePeakDbtp": -3.397,
+      "rawBand2_5kDb": -10.323
+    },
+    "0507_Sys_Mail_Cursor": {
+      "cueId": "507",
+      "tier": "hover",
+      "gain": 0.180185,
+      "gainDb": -14.886,
+      "rawK50Lufs": -11.114,
+      "rawTruePeakDbtp": -9.138,
+      "rawBand2_5kDb": -43.524
+    },
+    "0508_Sys_Mail_OK": {
+      "cueId": "508",
+      "tier": "heavy",
+      "gain": 0.312437,
+      "gainDb": -10.105,
+      "rawK50Lufs": -11.895,
+      "rawTruePeakDbtp": -9.078,
+      "rawBand2_5kDb": -29.078
+    },
+    "0509_Sys_Mail_Close": {
+      "cueId": "509",
+      "tier": "heavy",
+      "gain": 0.950403,
+      "gainDb": -0.442,
+      "rawK50Lufs": -21.558,
+      "rawTruePeakDbtp": -4.247,
+      "rawBand2_5kDb": -27.636
+    },
+    "0510_Sys_Mail_Cancel": {
+      "cueId": "510",
+      "tier": "heavy",
+      "gain": 0.19387,
+      "gainDb": -14.25,
+      "rawK50Lufs": -7.75,
+      "rawTruePeakDbtp": -3.102,
+      "rawBand2_5kDb": -14.504
+    },
+    "0511_Sys_Human_Point_Up": {
+      "cueId": "511",
+      "tier": "heavy",
+      "gain": 0.17116,
+      "gainDb": -15.332,
+      "rawK50Lufs": -6.668,
+      "rawTruePeakDbtp": -3.156,
+      "rawBand2_5kDb": -16.839
+    },
+    "0512_Sys_Cmmu_Open": {
+      "cueId": "512",
+      "tier": "heavy",
+      "gain": 0.179735,
+      "gainDb": -14.907,
+      "rawK50Lufs": -7.093,
+      "rawTruePeakDbtp": -0.162,
+      "rawBand2_5kDb": -24.245
+    },
+    "0513_Sys_Cmmu_Open_Turn": {
+      "cueId": "513",
+      "tier": "heavy",
+      "gain": 0.316318,
+      "gainDb": -9.998,
+      "rawK50Lufs": -12.002,
+      "rawTruePeakDbtp": -5.649,
+      "rawBand2_5kDb": -41.339
+    },
+    "0514_Sys_Cmmu_RankUp": {
+      "cueId": "514",
+      "tier": "heavy",
+      "gain": 0.136743,
+      "gainDb": -17.282,
+      "rawK50Lufs": -4.718,
+      "rawTruePeakDbtp": 0.853,
+      "rawBand2_5kDb": -18.524
+    },
+    "0515_Sys_Cmmu_Whoosh": {
+      "cueId": "515",
+      "tier": "heavy",
+      "gain": 0.124769,
+      "gainDb": -18.078,
+      "rawK50Lufs": -3.922,
+      "rawTruePeakDbtp": 1.126,
+      "rawBand2_5kDb": -14.132
+    },
+    "0516_Sys_Cmmu_Star_Max": {
+      "cueId": "516",
+      "tier": "heavy",
+      "gain": 0.229553,
+      "gainDb": -12.782,
+      "rawK50Lufs": -9.218,
+      "rawTruePeakDbtp": -1.276,
+      "rawBand2_5kDb": -18.321
+    },
+    "0517_Sys_Cmmu_Star_Up": {
+      "cueId": "517",
+      "tier": "heavy",
+      "gain": 0.206721,
+      "gainDb": -13.692,
+      "rawK50Lufs": -8.308,
+      "rawTruePeakDbtp": -0.584,
+      "rawBand2_5kDb": -16.285
+    },
+    "0518_Sys_Cmmu_Reverse": {
+      "cueId": "518",
+      "tier": "heavy",
+      "gain": 0.136298,
+      "gainDb": -17.31,
+      "rawK50Lufs": -4.69,
+      "rawTruePeakDbtp": 0.785,
+      "rawBand2_5kDb": -19.231
+    },
+    "0519_Sys_Cmmu_Reverse_Break": {
+      "cueId": "519",
+      "tier": "heavy",
+      "gain": 0.124712,
+      "gainDb": -18.082,
+      "rawK50Lufs": -3.918,
+      "rawTruePeakDbtp": 1.964,
+      "rawBand2_5kDb": -15.896
+    },
+    "0520_Sys_Cmmu_Reverse_Text": {
+      "cueId": "520",
+      "tier": "heavy",
+      "gain": 0.144161,
+      "gainDb": -16.823,
+      "rawK50Lufs": -5.177,
+      "rawTruePeakDbtp": -0.21,
+      "rawBand2_5kDb": -12.786
+    },
+    "0521_Sys_Cmmu_Reverse_Turn": {
+      "cueId": "521",
+      "tier": "heavy",
+      "gain": 0.299906,
+      "gainDb": -10.46,
+      "rawK50Lufs": -11.54,
+      "rawTruePeakDbtp": -3.913,
+      "rawBand2_5kDb": -18.657
+    },
+    "0522_Sys_Cmmu_Release_Turn": {
+      "cueId": "522",
+      "tier": "heavy",
+      "gain": 0.258535,
+      "gainDb": -11.75,
+      "rawK50Lufs": -10.25,
+      "rawTruePeakDbtp": -3.999,
+      "rawBand2_5kDb": -18.057
+    },
+    "0523_Sys_Human_Point_1": {
+      "cueId": "523",
+      "tier": "heavy",
+      "gain": 0.182042,
+      "gainDb": -14.797,
+      "rawK50Lufs": -7.203,
+      "rawTruePeakDbtp": -2.331,
+      "rawBand2_5kDb": -13.62
+    },
+    "0524_Sys_Human_Point_2": {
+      "cueId": "524",
+      "tier": "heavy",
+      "gain": 0.185052,
+      "gainDb": -14.654,
+      "rawK50Lufs": -7.346,
+      "rawTruePeakDbtp": -1.693,
+      "rawBand2_5kDb": -19.384
+    },
+    "0525_Sys_PC_Notify_Yko": {
+      "cueId": "525",
+      "tier": "heavy",
+      "gain": 0.16346,
+      "gainDb": -15.732,
+      "rawK50Lufs": -6.268,
+      "rawTruePeakDbtp": -3.2,
+      "rawBand2_5kDb": -15.618
+    },
+    "0526_Sys_Theurgia_Personality_1": {
+      "cueId": "526",
+      "tier": "heavy",
+      "gain": 0.161779,
+      "gainDb": -15.822,
+      "rawK50Lufs": -6.178,
+      "rawTruePeakDbtp": -0.729,
+      "rawBand2_5kDb": -14.237
+    },
+    "0527_Sys_Theurgia_Open": {
+      "cueId": "527",
+      "tier": "heavy",
+      "gain": 0.234123,
+      "gainDb": -12.611,
+      "rawK50Lufs": -9.389,
+      "rawTruePeakDbtp": -2.442,
+      "rawBand2_5kDb": -18.263
+    },
+    "0528_Sys_Theurgia_Personality_2": {
+      "cueId": "528",
+      "tier": "heavy",
+      "gain": 0.113121,
+      "gainDb": -18.929,
+      "rawK50Lufs": -3.071,
+      "rawTruePeakDbtp": 0.407,
+      "rawBand2_5kDb": -19.158
+    },
+    "0529_Sys_Theurgia_Get": {
+      "cueId": "529",
+      "tier": "heavy",
+      "gain": 0.188157,
+      "gainDb": -14.51,
+      "rawK50Lufs": -7.49,
+      "rawTruePeakDbtp": -0.467,
+      "rawBand2_5kDb": -15.634
+    },
+    "0530_Sys_Human_Point_RankUp": {
+      "cueId": "530",
+      "tier": "heavy",
+      "gain": 0.257046,
+      "gainDb": -11.8,
+      "rawK50Lufs": -10.2,
+      "rawTruePeakDbtp": -5.361,
+      "rawBand2_5kDb": -19.985
+    },
+    "0600_Shop_Top_Weapon": {
+      "cueId": "600",
+      "tier": "heavy",
+      "gain": 0.295999,
+      "gainDb": -10.574,
+      "rawK50Lufs": -11.426,
+      "rawTruePeakDbtp": -3.485,
+      "rawBand2_5kDb": -21.977
+    },
+    "0601_Shop_Cursor_Weapon": {
+      "cueId": "601",
+      "tier": "hover",
+      "gain": 0.243288,
+      "gainDb": -12.278,
+      "rawK50Lufs": -13.722,
+      "rawTruePeakDbtp": -1.546,
+      "rawBand2_5kDb": -24.246
+    },
+    "0602_Shop_Top_Pharmacy": {
+      "cueId": "602",
+      "tier": "heavy",
+      "gain": 0.368105,
+      "gainDb": -8.681,
+      "rawK50Lufs": -13.319,
+      "rawTruePeakDbtp": -3.581,
+      "rawBand2_5kDb": -20.928
+    },
+    "0603_Shop_Top_Antique": {
+      "cueId": "603",
+      "tier": "heavy",
+      "gain": 0.30424,
+      "gainDb": -10.336,
+      "rawK50Lufs": -11.664,
+      "rawTruePeakDbtp": -3.463,
+      "rawBand2_5kDb": -22.98
+    },
+    "0604_Shop_Top": {
+      "cueId": "604",
+      "tier": "heavy",
+      "gain": 0.237229,
+      "gainDb": -12.497,
+      "rawK50Lufs": -9.503,
+      "rawTruePeakDbtp": -2.883,
+      "rawBand2_5kDb": -19.442
+    },
+    "0605_BeBlueV_Menu": {
+      "cueId": "605",
+      "tier": "heavy",
+      "gain": 0.237229,
+      "gainDb": -12.497,
+      "rawK50Lufs": -9.503,
+      "rawTruePeakDbtp": -2.883,
+      "rawBand2_5kDb": -19.442
+    },
+    "0606_Velvet_Tarot_Set": {
+      "cueId": "606",
+      "tier": "heavy",
+      "gain": 0.353238,
+      "gainDb": -9.039,
+      "rawK50Lufs": -12.961,
+      "rawTruePeakDbtp": -4.028,
+      "rawBand2_5kDb": -25.276
+    },
+    "0607_Velvet_Tarot_Cursor": {
+      "cueId": "607",
+      "tier": "hover",
+      "gain": 0.368297,
+      "gainDb": -8.676,
+      "rawK50Lufs": -17.324,
+      "rawTruePeakDbtp": -4.37,
+      "rawBand2_5kDb": -29.488
+    },
+    "0608_Velvet_Tarot_Ok": {
+      "cueId": "608",
+      "tier": "heavy",
+      "gain": 0.32937,
+      "gainDb": -9.646,
+      "rawK50Lufs": -12.354,
+      "rawTruePeakDbtp": -3.406,
+      "rawBand2_5kDb": -25.531
+    },
+    "0609_Velvet_Tarot_Flip": {
+      "cueId": "609",
+      "tier": "heavy",
+      "gain": 0.632306,
+      "gainDb": -3.981,
+      "rawK50Lufs": -18.019,
+      "rawTruePeakDbtp": -4.414,
+      "rawBand2_5kDb": -28.396
+    },
+    "0610_Velvet_Tarot_Flip_Single": {
+      "cueId": "610",
+      "tier": "heavy",
+      "gain": 0.632306,
+      "gainDb": -3.981,
+      "rawK50Lufs": -18.019,
+      "rawTruePeakDbtp": -4.414,
+      "rawBand2_5kDb": -28.396
+    },
+    "0611_Shop_Weapon_Compare": {
+      "cueId": "611",
+      "tier": "heavy",
+      "gain": 0.700996,
+      "gainDb": -3.086,
+      "rawK50Lufs": -18.914,
+      "rawTruePeakDbtp": -5.632,
+      "rawBand2_5kDb": -28.829
+    },
+    "0612_Elizabeth_Request_Detail": {
+      "cueId": "612",
+      "tier": "heavy",
+      "gain": 0.298937,
+      "gainDb": -10.488,
+      "rawK50Lufs": -11.512,
+      "rawTruePeakDbtp": -2.341,
+      "rawBand2_5kDb": -22.29
+    },
+    "0613_Elizabeth_Request_Receive": {
+      "cueId": "613",
+      "tier": "heavy",
+      "gain": 0.295596,
+      "gainDb": -10.586,
+      "rawK50Lufs": -11.414,
+      "rawTruePeakDbtp": -2.341,
+      "rawBand2_5kDb": -18.569
+    },
+    "0614_Elizabeth_Request_Top": {
+      "cueId": "614",
+      "tier": "heavy",
+      "gain": 0.237229,
+      "gainDb": -12.497,
+      "rawK50Lufs": -9.503,
+      "rawTruePeakDbtp": -2.883,
+      "rawBand2_5kDb": -19.442
+    },
+    "0615_Velvet_Book_PersonaSelect": {
+      "cueId": "615",
+      "tier": "heavy",
+      "gain": 0.32937,
+      "gainDb": -9.646,
+      "rawK50Lufs": -12.354,
+      "rawTruePeakDbtp": -3.406,
+      "rawBand2_5kDb": -25.531
+    },
+    "0616_Velvet_Book_Registration": {
+      "cueId": "616",
+      "tier": "heavy",
+      "gain": 0.239152,
+      "gainDb": -12.427,
+      "rawK50Lufs": -9.573,
+      "rawTruePeakDbtp": -2.698,
+      "rawBand2_5kDb": -18.294
+    },
+    "0617_Velvet_Book_PersonaPurchase": {
+      "cueId": "617",
+      "tier": "heavy",
+      "gain": 0.228146,
+      "gainDb": -12.836,
+      "rawK50Lufs": -9.164,
+      "rawTruePeakDbtp": -4.509,
+      "rawBand2_5kDb": -17.228
+    },
+    "0618_Velvet_Persona_Lock": {
+      "cueId": "618",
+      "tier": "heavy",
+      "gain": 0.449179,
+      "gainDb": -6.952,
+      "rawK50Lufs": -15.048,
+      "rawTruePeakDbtp": -2.838,
+      "rawBand2_5kDb": -25.386
+    },
+    "0619_Velvet_Persona_UnLock": {
+      "cueId": "619",
+      "tier": "heavy",
+      "gain": 0.453542,
+      "gainDb": -6.868,
+      "rawK50Lufs": -15.132,
+      "rawTruePeakDbtp": -3.476,
+      "rawBand2_5kDb": -23.846
+    },
+    "4000_ShuffleTime_Start": {
+      "cueId": "4000",
+      "tier": "heavy",
+      "gain": 0.233905,
+      "gainDb": -12.619,
+      "rawK50Lufs": -9.381,
+      "rawTruePeakDbtp": -3.435,
+      "rawBand2_5kDb": -28.698
+    },
+    "4001_ShuffleTime_CardSet": {
+      "cueId": "4001",
+      "tier": "heavy",
+      "gain": 0.26494,
+      "gainDb": -11.537,
+      "rawK50Lufs": -10.463,
+      "rawTruePeakDbtp": -3.533,
+      "rawBand2_5kDb": -21.197
+    },
+    "4002_ShuffleTime_Select": {
+      "cueId": "4002",
+      "tier": "heavy",
+      "gain": 0.377448,
+      "gainDb": -8.463,
+      "rawK50Lufs": -13.537,
+      "rawTruePeakDbtp": -5.415,
+      "rawBand2_5kDb": -24.491
+    },
+    "4003_ShuffleTime_Result": {
+      "cueId": "4003",
+      "tier": "heavy",
+      "gain": 0.172147,
+      "gainDb": -15.282,
+      "rawK50Lufs": -6.718,
+      "rawTruePeakDbtp": -0.074,
+      "rawBand2_5kDb": -17.815
+    },
+    "4004_ShuffleTime_ArcanaBurst": {
+      "cueId": "4004",
+      "tier": "heavy",
+      "gain": 0.234158,
+      "gainDb": -12.61,
+      "rawK50Lufs": -9.39,
+      "rawTruePeakDbtp": -0.59,
+      "rawBand2_5kDb": -17.209
+    },
+    "4005_ShuffleTime_ExpUp": {
+      "cueId": "4005",
+      "tier": "heavy",
+      "gain": 0.381909,
+      "gainDb": -8.361,
+      "rawK50Lufs": -13.639,
+      "rawTruePeakDbtp": -7.563,
+      "rawBand2_5kDb": -25.109
+    },
+    "4006_ShuffleTime_Whoosh": {
+      "cueId": "4006",
+      "tier": "heavy",
+      "gain": 0.189116,
+      "gainDb": -14.465,
+      "rawK50Lufs": -7.535,
+      "rawTruePeakDbtp": -0.37,
+      "rawBand2_5kDb": -25.137
+    },
+    "4007_ShuffleTime_Skill": {
+      "cueId": "4007",
+      "tier": "heavy",
+      "gain": 0.11641,
+      "gainDb": -18.68,
+      "rawK50Lufs": -3.32,
+      "rawTruePeakDbtp": -0.69,
+      "rawBand2_5kDb": -17.036
+    },
+    "4014_ShuffleTime_ParameterUp": {
+      "cueId": "4014",
+      "tier": "heavy",
+      "gain": 0.618423,
+      "gainDb": -4.174,
+      "rawK50Lufs": -17.826,
+      "rawTruePeakDbtp": -5.814,
+      "rawBand2_5kDb": -28.41
+    },
+    "4015_ShuffleTime_SpArcana_Flip": {
+      "cueId": "4015",
+      "tier": "heavy",
+      "gain": 0.145691,
+      "gainDb": -16.731,
+      "rawK50Lufs": -5.269,
+      "rawTruePeakDbtp": -0.652,
+      "rawBand2_5kDb": -35.499
+    },
+    "4016_ShuffleTime_Stockover": {
+      "cueId": "4016",
+      "tier": "heavy",
+      "gain": 0.201761,
+      "gainDb": -13.903,
+      "rawK50Lufs": -8.097,
+      "rawTruePeakDbtp": 0.301,
+      "rawBand2_5kDb": -19.562
+    }
+  }
+}

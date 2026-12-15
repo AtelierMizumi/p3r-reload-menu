@@ -3,7 +3,7 @@ import { SkeletonUtils } from 'three/examples/jsm/Addons.js';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import { createHitRegionRegistry, notifyHoverSelectionChange, notifyRealtimeCue, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import { fonts, meta, plg, sprites } from '../../generated';
 import {
@@ -1725,12 +1725,14 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
             if (selectedMemberIndex !== mIdx) {
               selectedMemberIndex = mIdx;
               memberChangeFrame = frame;
+              notifyHoverSelectionChange(appRef, frame);
             }
             return true;
           },
           onClick: () => {
             selectedMemberIndex = mIdx;
             memberChangeFrame = frame;
+            notifyRealtimeCue(appRef, 'cue.confirm', frame);
             return true;
           },
         });
@@ -1749,6 +1751,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
           if (selectedIndex !== idx) {
             selectedIndex = idx;
             cursorAnimFrame = frame;
+            notifyHoverSelectionChange(appRef, frame);
           }
           return true;
         },

@@ -671,10 +671,23 @@ const pendingTextureUploads = new Set<THREE.Texture>();
  * with `renderer.initTexture` behind the loading badge or in idle time, so a screen's first frame
  * does not pay for the upload in the middle of its enter animation.
  */
-export function takePendingTextureUploads(): THREE.Texture[] {
-  const out = [...pendingTextureUploads];
-  pendingTextureUploads.clear();
+export function takePendingTextureUploads(maxCount?: number): THREE.Texture[] {
+  if (typeof maxCount !== 'number' || maxCount < 0) {
+    const out = [...pendingTextureUploads];
+    pendingTextureUploads.clear();
+    return out;
+  }
+  const out: THREE.Texture[] = [];
+  for (const tex of pendingTextureUploads) {
+    if (out.length >= maxCount) break;
+    out.push(tex);
+    pendingTextureUploads.delete(tex);
+  }
   return out;
+}
+
+export function hasPendingTextureUploads(): boolean {
+  return pendingTextureUploads.size > 0;
 }
 
 /**

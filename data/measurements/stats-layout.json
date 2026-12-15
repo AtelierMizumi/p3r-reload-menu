@@ -60,7 +60,8 @@
     "detailDarkPanel": [0.18, 0.19, 0.23, 0.96],
     "topBannerGrey": [0.69, 0.72, 0.89, 0.85],
     "plgWatermarkGrey": [0.66, 0.72, 0.88, 0.55],
-    "circleCenterWhite": [0.65, 0.76, 0.96, 0.36],
+    "circleCenterWhite": [1.0, 1.0, 1.0, 1.0],
+    "circleCenterChecker": [0.694, 0.718, 0.902, 0.92],
     "circleCenterBlue": [0.22, 0.42, 0.8, 0.52],
     "shardBlue": [0.12, 0.52, 0.96, 0.78],
     "shardMagenta": [0.78, 0.18, 0.55, 0.62],
@@ -277,12 +278,13 @@
       "PC0006": 229
     },
     "centerCircle": {
-      "x": 1150,
-      "y": 420,
+      "x": 1385,
+      "y": 498,
       "bgScale": 1.38,
-      "senterScale": 0.92,
-      "statsScale": 0.88,
-      "outsideScale": 0.92
+      "senterScale": 1.15,
+      "senterAngleDeg": 0,
+      "statsScale": 1.15,
+      "outsideScale": 1.15
     },
     "topBanner": {
       "polygon": [842, 48, 1920, -170, 1920, 0, 882, 212],
@@ -306,12 +308,14 @@
       "bumperOutlinePx": 3
     },
     "glassCutout": {
-      "polygon": [1072, 266, 1488, 222, 1524, 358, 1004, 388],
-      "texX": 985,
-      "texY": 198,
-      "texW": 545,
-      "texH": 220,
-      "tint": [0.78, 0.88, 1.0, 0.94]
+      "polygon": [1148, 304, 1514, 272, 1396, 446, 1048, 462],
+      "texX": 1045,
+      "texY": 250,
+      "texW": 515,
+      "texH": 275,
+      "tint": [0.76, 0.80, 0.96, 0.98],
+      "blackFloor": 0.065,
+      "softEdge": 0.04
     },
     "shards": [
       { "points": [1626, 72, 1666, 48, 1656, 212, 1630, 178], "tint": "blue" },
@@ -320,7 +324,6 @@
       { "points": [1002, 920, 1068, 962, 1018, 988], "tint": "blue" },
       { "points": [912, 976, 948, 1012, 922, 1026], "tint": "blue" }
     ],
-    "rightBottomWedge": [1530, 1080, 1920, 960, 1920, 1080, 1530, 1080],
     "guide": {
       "promptSpriteIndex": 570,
       "orderPromptSpriteIndex": 578,

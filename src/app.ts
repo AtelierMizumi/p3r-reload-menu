@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { createAudio, type AudioEngine } from './audio/engine';
 import { preloadState } from './engine/assets';
 import { createClock, type Clock, type ClockMode } from './engine/clock';
-import { setScreenOutputTarget, takePendingTextureUploads } from './render/compositor';
+import {
+  hasPendingTextureUploads,
+  setScreenOutputTarget,
+  takePendingTextureUploads,
+} from './render/compositor';
 import { createScreenSurfaces } from './render/screenSurface';
 import { campWipeHole, campWipeTracker, createCampWipeRenderer } from './screens/shared/campWipe';
 import {
@@ -71,6 +75,7 @@ export interface P3RApp {
   getScreen(id: ScreenId): ScreenModule | undefined;
   getAllScreens(): readonly ScreenModule[];
   setSeekReplayMode(active: boolean): void;
+  prefetchDone?: () => boolean;
   renderFrame(frame?: number): void;
   updateViewport(): void;
   dispose(): void;
@@ -223,6 +228,8 @@ export function createApp(config: AppConfig): P3RApp {
   const surfaces = createScreenSurfaces(renderer);
   const campWipe = campWipeTracker;
   let campWipeRenderer: ReturnType<typeof createCampWipeRenderer> | null = null;
+  let wipeSeq = 0;
+  let capturedWipeKey: string | null = null;
   /** Debug: route the single-screen path through an offscreen surface (pixel-identity check for wipe transitions). */
   const debugOffscreenScreens =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('offscreenScreens') === '1';
@@ -241,8 +248,25 @@ export function createApp(config: AppConfig): P3RApp {
   const loadingBadgeEl = mode === 'realtime' ? mountLoadingBadge(runtimeMeas.loadingBadge) : null;
 
   /** Upload textures created by preloads now, while the previous frame is held, not on the next screen's first frame. */
-  function uploadPendingTextures(): void {
-    for (const tex of takePendingTextureUploads()) {
+  const warmedScreens = new Set<ScreenId>(['root']);
+
+  function warmScreenRender(screenId: ScreenId): void {
+    const mod = screens.get(screenId);
+    if (!mod || warmedScreens.has(screenId)) return;
+    warmedScreens.add(screenId);
+    const warmSurface = surfaces.surface('wipe-new');
+    setScreenOutputTarget(warmSurface);
+    try {
+      mod.render(clock.frame);
+    } finally {
+      setScreenOutputTarget(null);
+    }
+  }
+
+  let isPrefetchDone = mode !== 'realtime';
+
+  function uploadPendingTextures(maxCount?: number): void {
+    for (const tex of takePendingTextureUploads(maxCount)) {
       renderer.initTexture(tex);
     }
   }
@@ -307,6 +331,7 @@ export function createApp(config: AppConfig): P3RApp {
     setSeekReplayMode: (active: boolean) => {
       seekReplayMode = active;
     },
+    prefetchDone: () => isPrefetchDone,
     renderFrame,
     updateViewport,
     dispose,
@@ -351,17 +376,27 @@ export function createApp(config: AppConfig): P3RApp {
       // Outgoing first, so the incoming screen's per-frame state (hit regions, overlays) is the one left standing.
       const oldSurface = surfaces.surface('wipe-old');
       const newSurface = surfaces.surface('wipe-new');
+      const activeWipeKey = `${wipeSeq}:${wipe.from}->${current}`;
+      const needOldRender = mode !== 'realtime' || capturedWipeKey !== activeWipeKey;
       try {
-        setScreenOutputTarget(oldSurface);
-        outgoing.render(frame);
+        if (needOldRender) {
+          setScreenOutputTarget(oldSurface);
+          outgoing.render(frame);
+          capturedWipeKey = activeWipeKey;
+        }
         setScreenOutputTarget(newSurface);
         active.render(frame);
       } finally {
         setScreenOutputTarget(null);
       }
       campWipeRenderer ??= createCampWipeRenderer(renderer);
-      campWipeRenderer.render(oldSurface.texture, newSurface.texture, campWipeHole(wipe.from, wipe.elapsed));
+      if (wipe.from === 'root') {
+        campWipeRenderer.render(oldSurface.texture, newSurface.texture, campWipeHole(wipe.from, wipe.elapsed));
+      } else {
+        campWipeRenderer.renderClose(oldSurface.texture, newSurface.texture, wipe.elapsed);
+      }
     } else if (active) {
+      capturedWipeKey = null;
       if (debugOffscreenScreens) {
         const surface = surfaces.surface('screen-a');
         setScreenOutputTarget(surface);
@@ -427,9 +462,10 @@ export function createApp(config: AppConfig): P3RApp {
 
   const unsubTransition = fsm.onTransition(({ from, to }) => {
     if (from.screenId !== to.screenId) {
+      wipeSeq += 1;
       screens.get(from.screenId)?.exit(to, clock.frame);
       screens.get(to.screenId)?.enter(from, clock.frame);
-      campWipe.onScreenChange(from.screenId, to.screenId, clock.frame);
+      campWipe.onScreenChange(from.screenId, to.screenId, clock.frame, mode === 'realtime');
     }
     if (!seekReplayMode && from.subStateId !== to.subStateId) {
       const transitionFrame = clock.frame;
@@ -446,10 +482,13 @@ export function createApp(config: AppConfig): P3RApp {
           if (awaitingPreloadFor === to.subStateId) setLoadingHold(null);
           if (!seekReplayMode && isReady && fsm.state().subStateId === to.subStateId) {
             if (holdFrame && from.screenId !== to.screenId && clock.frame > transitionFrame) {
+              wipeSeq += 1;
               targetScreen?.enter(from, clock.frame);
-              campWipe.restart(to.screenId, clock.frame);
+              campWipe.restart(to.screenId, clock.frame, true);
             }
-            renderFrame(clock.frame);
+            if (!holdFrame || clock.frame > transitionFrame) {
+              renderFrame(clock.frame);
+            }
           }
         });
     }
@@ -490,19 +529,28 @@ export function createApp(config: AppConfig): P3RApp {
   let idlePrefetchTimer: ReturnType<typeof setTimeout> | null = null;
   function scheduleBackgroundPrefetch(): void {
     if (mode !== 'realtime' || typeof window === 'undefined') return;
-    const queue: SubStateId[] = [
-      'skill.partySelect',
-      'item.list',
-      'equip.partyList',
-      'persona.list',
-      'stats.partyList',
-      'quest.requests',
-      'socialLink.list',
-      'calendar.monthGrid',
-      'system.top',
+    const queue: Array<{ readonly screenId: ScreenId; readonly subStateId: SubStateId }> = [
+      { screenId: 'skill', subStateId: 'skill.partySelect' },
+      { screenId: 'item', subStateId: 'item.list' },
+      { screenId: 'stats', subStateId: 'stats.partyList' },
+      { screenId: 'equip', subStateId: 'equip.partyList' },
+      { screenId: 'quest', subStateId: 'quest.requests' },
+      { screenId: 'calendar', subStateId: 'calendar.monthGrid' },
+      { screenId: 'system', subStateId: 'system.top' },
+      { screenId: 'socialLink', subStateId: 'socialLink.list' },
+      { screenId: 'persona', subStateId: 'persona.list' },
     ];
+    let pendingWarmScreen: ScreenId | null = null;
+    const warmStepDelayMs = runtimeMeas.loadingIndicatorDelayMs;
+    const drainStepDelayMs = runtimeMeas.prefetchStepDelayMs / runtimeMeas.loadingIndicatorDelayMs > 0
+      ? Math.min(runtimeMeas.prefetchStepDelayMs, runtimeMeas.loadingIndicatorDelayMs)
+      : runtimeMeas.prefetchStepDelayMs;
     const runNext = (): void => {
-      if (disposed || queue.length === 0) return;
+      if (disposed) return;
+      if (queue.length === 0 && !hasPendingTextureUploads() && pendingWarmScreen === null) {
+        isPrefetchDone = true;
+        return;
+      }
       const idle =
         (
           window as Window & {
@@ -510,17 +558,39 @@ export function createApp(config: AppConfig): P3RApp {
           }
         ).requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1));
       idle(() => {
-        if (disposed || queue.length === 0) return;
-        if (awaitingPreloadFor !== null) {
-          idlePrefetchTimer = setTimeout(runNext, runtimeMeas.prefetchStepDelayMs);
+        if (disposed) return;
+        const curScreen = fsm.state().screenId;
+        if (awaitingPreloadFor !== null || campWipe.active(curScreen, clock.frame) !== null || curScreen !== 'root') {
+          idlePrefetchTimer = setTimeout(runNext, warmStepDelayMs);
           return;
         }
-        const nextSub = queue.shift()!;
-        void preloadState(nextSub)
+        if (hasPendingTextureUploads()) {
+          uploadPendingTextures(2);
+          idlePrefetchTimer = setTimeout(runNext, 1);
+          return;
+        }
+        if (pendingWarmScreen !== null) {
+          const targetId = pendingWarmScreen;
+          pendingWarmScreen = null;
+          warmScreenRender(targetId);
+          idlePrefetchTimer = setTimeout(runNext, 1);
+          return;
+        }
+        const next = queue.shift();
+        if (!next) {
+          isPrefetchDone = true;
+          return;
+        }
+        const nextScreen = screens.get(next.screenId);
+        void Promise.all([
+          preloadState(next.subStateId),
+          nextScreen?.preload?.(next.subStateId) ?? Promise.resolve(),
+        ])
           .catch(() => undefined)
           .then(() => {
-            if (!disposed && queue.length > 0) {
-              idlePrefetchTimer = setTimeout(runNext, runtimeMeas.prefetchStepDelayMs);
+            pendingWarmScreen = next.screenId;
+            if (!disposed) {
+              idlePrefetchTimer = setTimeout(runNext, drainStepDelayMs);
             }
           });
       });
@@ -537,7 +607,20 @@ export function createApp(config: AppConfig): P3RApp {
     preloadState('root.idle'),
     rootScreen?.preload?.('root.idle') ?? Promise.resolve(),
   ]).then(() => {
-    if (mode === 'realtime') uploadPendingTextures();
+    if (mode === 'realtime') {
+      uploadPendingTextures();
+      const warmOld = surfaces.surface('wipe-old');
+      const warmNew = surfaces.surface('wipe-new');
+      setScreenOutputTarget(warmOld);
+      try {
+        screens.get('root')?.render(clock.frame);
+      } finally {
+        setScreenOutputTarget(null);
+      }
+      campWipeRenderer ??= createCampWipeRenderer(renderer);
+      campWipeRenderer.render(warmOld.texture, warmNew.texture, campWipeHole('root', 1));
+      campWipeRenderer.renderClose(warmOld.texture, warmNew.texture, 1);
+    }
     isReady = true;
     renderFrame(clock.frame);
     scheduleBackgroundPrefetch();

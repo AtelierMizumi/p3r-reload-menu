@@ -38,11 +38,13 @@ export function resolveSystemBoardShapes(): readonly SystemBoardShape[] {
   ];
 }
 
-/** Add the board shapes to a 2D scene. The caller owns visibility; dispose releases the GPU buffers. */
-export function buildSystemBoardLayer(scene: THREE.Scene): { dispose(): void } {
+function mountSystemBoardShapes(
+  scene: THREE.Scene,
+  shapes: readonly SystemBoardShape[],
+): { dispose(): void } {
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
-  for (const shape of resolveSystemBoardShapes()) {
+  for (const shape of shapes) {
     const def = plg.PLG_UI_Camp.shapes.find((s) => s.name === shape.shapeName);
     if (!def) {
       throw new Error(`p3r embed: PLG shape ${shape.shapeName} is missing from the extracted game data`);
@@ -61,4 +63,17 @@ export function buildSystemBoardLayer(scene: THREE.Scene): { dispose(): void } {
       for (const m of materials) m.dispose();
     },
   };
+}
+
+/** Add the board shapes to a 2D scene. The caller owns visibility; dispose releases the GPU buffers. */
+export function buildSystemBoardLayer(scene: THREE.Scene): { dispose(): void } {
+  return mountSystemBoardShapes(scene, resolveSystemBoardShapes());
+}
+
+/** Add only the WhiteBoard backing shape to a mask scene so character shadows stay clipped to the board. */
+export function buildSystemBoardWhiteMaskLayer(scene: THREE.Scene): { dispose(): void } {
+  return mountSystemBoardShapes(
+    scene,
+    resolveSystemBoardShapes().filter((s) => s.shapeName === 'WhiteBoard'),
+  );
 }

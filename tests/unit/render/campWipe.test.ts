@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { measurements, plg } from '../../../src/generated';
 import {
+  campCloseBubbles,
   campWalletVisible,
   campWipeHole,
   campWipeHoleScale,
@@ -98,6 +99,18 @@ describe('camp close wipe (sub-screen -> root, footage-fit)', () => {
   it('picks the hole scale curve from the direction of the wipe', () => {
     expect(campWipeHoleScale('root', 5)).toBeCloseTo(changeWipeHoleScale(5), 9);
     expect(campWipeHoleScale('skill', 5)).toBeCloseTo(closeHoleScale(5), 9);
+  });
+
+  it('produces two opposite-corner bubbles with topRight larger than bottomLeft', () => {
+    const early = campCloseBubbles(2);
+    expect(early.topRight.x).toBeGreaterThan(1000);
+    expect(early.topRight.y).toBeLessThan(300);
+    expect(early.bottomLeft.x).toBeLessThan(700);
+    expect(early.bottomLeft.y).toBeGreaterThan(700);
+    expect(early.topRight.r).toBeGreaterThan(early.bottomLeft.r);
+    const done = campCloseBubbles(close.holeFrames);
+    expect(done.topRight.r).toBeGreaterThan(1800);
+    expect(done.bottomLeft.r).toBeGreaterThan(1800);
   });
 });
 

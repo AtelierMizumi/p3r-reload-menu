@@ -20,9 +20,11 @@ export interface CharaBlitOptions {
 
 const CHARA_BLIT_VERT = /* glsl */ `
 varying vec2 vUv;
+varying vec2 vScreenUv;
 void main() {
   vUv = uv;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vScreenUv = (gl_Position.xy / gl_Position.w) * 0.5 + 0.5;
 }
 `;
 
@@ -39,6 +41,8 @@ uniform float uShadowEnabled;
 uniform vec2 uShadowOffsetPx;
 uniform vec3 uShadowColor;
 uniform float uShadowOpacity;
+uniform sampler2D uShadowSurfaceMaskTex;
+uniform float uHasShadowSurfaceMask;
 uniform float uExitTint;
 uniform sampler2D uExitMaskTex;
 uniform vec3 uExitColor;
@@ -47,6 +51,7 @@ uniform float uExitGain;
 uniform float uExitInkLow;
 uniform float uExitInkHigh;
 varying vec2 vUv;
+varying vec2 vScreenUv;
 
 float evalClipAndMask(vec2 uv) {
   float topDownY = 1.0 - uv.y;
@@ -83,7 +88,11 @@ void main() {
   vec2 shadowUv = vUv + vec2(-uShadowOffsetPx.x / uViewportSize.x, uShadowOffsetPx.y / uViewportSize.y);
   float inBounds = step(0.0, shadowUv.x) * step(shadowUv.x, 1.0) * step(0.0, shadowUv.y) * step(shadowUv.y, 1.0);
   float shSampleA = inBounds > 0.5 ? texture2D(uCharaTex, clamp(shadowUv, vec2(0.0), vec2(1.0))).a : 0.0;
-  float shA = clamp(shSampleA * uShadowOpacity * evalClipAndMask(clamp(shadowUv, vec2(0.0), vec2(1.0))) * inBounds, 0.0, 1.0);
+  vec4 surfaceMaskSample = texture2D(uShadowSurfaceMaskTex, vScreenUv);
+  float surfaceMask = uHasShadowSurfaceMask > 0.5
+    ? (surfaceMaskSample.r * surfaceMaskSample.a)
+    : 1.0;
+  float shA = clamp(shSampleA * uShadowOpacity * surfaceMask * evalClipAndMask(clamp(shadowUv, vec2(0.0), vec2(1.0))) * inBounds, 0.0, 1.0);
 
   float outA = mainA + shA * (1.0 - mainA);
   vec3 outRgb = outA > 0.0001
@@ -116,6 +125,18 @@ export function setCharaBlitShadow(
   (mat.uniforms.uShadowOffsetPx.value as THREE.Vector2).set(shadow.offsetX, shadow.offsetY);
   (mat.uniforms.uShadowColor.value as THREE.Color).copy(toLinearColor(shadow.color));
   mat.uniforms.uShadowOpacity.value = shadow.opacity;
+}
+
+/**
+ * Restrict character drop shadow to surfaces rendered in `maskTex` (alpha > 0), such as white wedges/arcs.
+ * Pass null to allow shadow everywhere.
+ */
+export function setCharaBlitShadowSurfaceMask(
+  mat: THREE.ShaderMaterial,
+  maskTex: THREE.Texture | null,
+): void {
+  mat.uniforms.uShadowSurfaceMaskTex.value = maskTex;
+  mat.uniforms.uHasShadowSurfaceMask.value = maskTex ? 1 : 0;
 }
 
 /**
@@ -163,6 +184,8 @@ export function createCharaBlitMaterial(opts: CharaBlitOptions = {}): THREE.Shad
       },
       uShadowColor: { value: shadowCol },
       uShadowOpacity: { value: shadow?.opacity ?? 0 },
+      uShadowSurfaceMaskTex: { value: null },
+      uHasShadowSurfaceMask: { value: 0 },
       uExitTint: { value: 0 },
       uExitMaskTex: { value: null },
       uExitColor: { value: new THREE.Color(0, 0, 0) },

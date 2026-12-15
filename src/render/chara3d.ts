@@ -110,6 +110,14 @@ export interface CharaStage {
   setViewFraming(window: { x: number; y: number; width: number; height: number } | null): void;
   setHeroBlurStrength(strength: number): void;
   setRenderMode(mode: CharaRenderMode): void;
+  setStatusGlassTexture(
+    tex: THREE.Texture | null,
+    opts?: {
+      readonly tint?: readonly [number, number, number, number];
+      readonly blackFloor?: number;
+      readonly softEdge?: number;
+    },
+  ): void;
   play(animId: AnimId, startFrame: number): Promise<void>;
   render(frame: number): THREE.Texture;
   renderForegroundBones(frame: number, bonePrefixes: readonly string[]): THREE.Texture;
@@ -700,8 +708,8 @@ export function classifyCampMaterial(
   if (isOutline) {
     return {
       isOutline: true,
-      outlineSign: 1,
-      outlineSide: THREE.BackSide,
+      outlineSign: -1,
+      outlineSide: THREE.FrontSide,
       isSilhouette: false,
       isFillOnly: false,
       isEye: false,
@@ -856,6 +864,9 @@ uniform float uSphereRadius;
 uniform float uSphereHardness;
 uniform float uRtShadowBlend;
 uniform float uFgMaskOnly;
+uniform float uStatusCutoutGrade;
+uniform float uSystemPureCutout;
+uniform float uEquipCutoutGrade;
 
 varying vec2 vTexUv;
 varying vec3 vWorldNormal;
@@ -872,6 +883,9 @@ vec3 linearToSrgbSafe(vec3 c) {
 }
 
 vec3 evalBackdropCutout(vec3 bgLin, vec2 screenUv) {
+  if (uSystemPureCutout > 0.5) {
+    return clamp(bgLin, 0.0, 1.0);
+  }
   vec2 topDownUv = vec2(screenUv.x, 1.0 - screenUv.y);
   float distPx = length((topDownUv - uSpherePos) * max(uViewportSize, vec2(1.0)));
   float sphereFalloff = clamp(1.0 - distPx / max(uSphereRadius, 1.0), 0.0, 1.0);
@@ -882,6 +896,14 @@ vec3 evalBackdropCutout(vec3 bgLin, vec2 screenUv) {
 
   vec3 flatCutout = mix(bgLin, bgLin * mix(vec3(1.0), gradTint * 1.2, 0.85), gradStrength);
   flatCutout += uSphereColor.rgb * sphereWeight * 0.06;
+  if (uStatusCutoutGrade > 0.5) {
+    float sy = smoothstep(0.16, 0.82, topDownUv.y);
+    vec3 topCyan = bgLin * vec3(1.55, 1.78, 1.36) + vec3(0.022, 0.052, 0.075);
+    vec3 botCobalt = bgLin * vec3(0.44, 0.36, 0.90);
+    flatCutout = mix(topCyan, botCobalt, sy);
+  } else if (uEquipCutoutGrade > 0.5) {
+    flatCutout *= vec3(0.82, 0.56, 0.90);
+  }
   return clamp(flatCutout, 0.0, 1.0);
 }
 
@@ -1049,15 +1071,20 @@ const OUTLINE_VERTEX_SHADER = /* glsl */ `
 #include <skinning_pars_vertex>
 
 attribute float aFgBoneMask;
+attribute float aOutlineWeight;
+attribute float aCollarOutlineMask;
 
 uniform float uLineWidthNear;
 uniform float uLineWidthFar;
 uniform float uOutlineSign;
+uniform float uSuppressCollarOutline;
 
 varying float vFgBoneMask;
+varying float vCollarOutlineMask;
 
 void main() {
   vFgBoneMask = aFgBoneMask;
+  vCollarOutlineMask = aCollarOutlineMask;
   #include <beginnormal_vertex>
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
@@ -1070,7 +1097,7 @@ void main() {
   vec3 safeNormal = dot(objectNormal, objectNormal) > 0.00000001
     ? normalize(objectNormal)
     : vec3(0.0);
-  transformed += safeNormal * (worldWidth * uOutlineSign);
+  transformed += safeNormal * (worldWidth * uOutlineSign * aOutlineWeight * (1.0 - aCollarOutlineMask * uSuppressCollarOutline));
   #include <project_vertex>
 }
 `;
@@ -1080,15 +1107,66 @@ uniform vec3 uLineColor;
 uniform vec3 uItemOutlineCobalt;
 uniform float uItemSilMode;
 uniform float uFgMaskOnly;
+uniform float uSuppressCollarOutline;
 
+varying float vFgBoneMask;
+varying float vCollarOutlineMask;
+
+void main() {
+  if (uFgMaskOnly > 0.5 && vFgBoneMask < 0.5) discard;
+  if (uSuppressCollarOutline > 0.5 && vCollarOutlineMask > 0.5) discard;
+  vec3 col = uItemSilMode > 0.5
+    ? uItemOutlineCobalt
+    : mix(uLineColor * 0.14, vec3(0.009, 0.016, 0.052), 0.5);
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+const GLASS_3D_VERTEX_SHADER = /* glsl */ `
+#include <common>
+#include <uv_pars_vertex>
+#include <skinning_pars_vertex>
+
+attribute float aFgBoneMask;
+
+varying vec2 vTexUv;
+varying float vFgBoneMask;
+
+void main() {
+  vTexUv = uv;
+  vFgBoneMask = aFgBoneMask;
+  #include <beginnormal_vertex>
+  #include <skinbase_vertex>
+  #include <begin_vertex>
+  #include <skinning_vertex>
+  #include <project_vertex>
+}
+`;
+
+const GLASS_3D_FRAGMENT_SHADER = /* glsl */ `
+uniform sampler2D uGlassMap;
+uniform float uHasGlassMap;
+uniform vec3 uGlassTint;
+uniform vec3 uFillColor;
+uniform float uBlackFloor;
+uniform float uSoftEdge;
+uniform float uFgMaskOnly;
+
+varying vec2 vTexUv;
 varying float vFgBoneMask;
 
 void main() {
   if (uFgMaskOnly > 0.5 && vFgBoneMask < 0.5) discard;
-  vec3 col = uItemSilMode > 0.5
-    ? uItemOutlineCobalt
-    : mix(uLineColor * 0.08, vec3(0.004, 0.010, 0.036), 0.5);
-  gl_FragColor = vec4(col, 1.0);
+  if (uHasGlassMap < 0.5) {
+    gl_FragColor = vec4(uFillColor, 1.0);
+    return;
+  }
+  vec4 c = texture2D(uGlassMap, vTexUv);
+  float lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float hi = uBlackFloor + max(uSoftEdge, 0.0001);
+  float crush = smoothstep(uBlackFloor, hi, lum);
+  vec3 rgb = c.rgb * crush * uGlassTint;
+  gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
 }
 `;
 
@@ -1358,6 +1436,11 @@ export function createCharaStage(
 
   const solidWhiteTex = createSolidTexture();
   const managedMaterials = new Set<THREE.Material>();
+  const statusGlassMaterials = new Set<THREE.ShaderMaterial>();
+  let activeStatusGlassTex: THREE.Texture | null = null;
+  const activeStatusGlassTint = new THREE.Color(1, 1, 1);
+  let activeStatusGlassBlackFloor = 0;
+  let activeStatusGlassSoftEdge = 0;
 
   const postQuadGeom = new THREE.PlaneGeometry(2, 2);
   const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -1556,6 +1639,7 @@ export function createCharaStage(
           uItemOutlineCobalt: { value: new THREE.Color(...itemSilCfg.outlineCobalt) },
           uItemSilMode: { value: renderMode === 'itemSilhouette' ? 1 : 0 },
           uFgMaskOnly: { value: 0 },
+          uSuppressCollarOutline: { value: currentScreenId === 'stats' ? 1 : 0 },
         },
         vertexShader: OUTLINE_VERTEX_SHADER,
         fragmentShader: OUTLINE_FRAGMENT_SHADER,
@@ -1565,6 +1649,29 @@ export function createCharaStage(
       });
       managedMaterials.add(outlineMat);
       return outlineMat;
+    }
+
+    if (matName.includes('CaFiOpTxRs')) {
+      const glassMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uGlassMap: { value: activeStatusGlassTex ?? solidWhiteTex },
+          uHasGlassMap: { value: activeStatusGlassTex ? 1 : 0 },
+          uGlassTint: { value: activeStatusGlassTint.clone() },
+          uFillColor: { value: getColorFromParams(colors, 'FillColor', whiteColor) },
+          uBlackFloor: { value: activeStatusGlassBlackFloor },
+          uSoftEdge: { value: activeStatusGlassSoftEdge },
+          uFgMaskOnly: { value: 0 },
+        },
+        vertexShader: GLASS_3D_VERTEX_SHADER,
+        fragmentShader: GLASS_3D_FRAGMENT_SHADER,
+        side: THREE.DoubleSide,
+        depthTest: true,
+        depthWrite: true,
+        transparent: false,
+      });
+      managedMaterials.add(glassMat);
+      statusGlassMaterials.add(glassMat);
+      return glassMat;
     }
 
     const screenFill = getFillColorForScreen(currentScreenId);
@@ -1666,6 +1773,9 @@ export function createCharaStage(
           ),
         },
         uGradOff: { value: campChara.GradationOFF },
+        uStatusCutoutGrade: { value: currentScreenId === 'stats' ? 1 : 0 },
+        uSystemPureCutout: { value: currentScreenId === 'system' ? 1 : 0 },
+        uEquipCutoutGrade: { value: currentScreenId === 'equip' ? 1 : 0 },
         uRimColor: {
           value: new THREE.Color(
             campChara.RimLightColor.R,
@@ -1860,7 +1970,19 @@ export function createCharaStage(
           mat.uniforms.uSphereRadius.value = campChara.SphereRadius;
           mat.uniforms.uSphereHardness.value = campChara.ShpereHardness;
           mat.uniforms.uRtShadowBlend.value = campChara.RTShadowColor_Blend;
+          if (mat.uniforms.uStatusCutoutGrade) {
+            mat.uniforms.uStatusCutoutGrade.value = currentScreenId === 'stats' ? 1 : 0;
+          }
+          if (mat.uniforms.uSystemPureCutout) {
+            mat.uniforms.uSystemPureCutout.value = currentScreenId === 'system' ? 1 : 0;
+          }
+          if (mat.uniforms.uEquipCutoutGrade) {
+            mat.uniforms.uEquipCutoutGrade.value = currentScreenId === 'equip' ? 1 : 0;
+          }
         }
+      }
+      if (mat.uniforms.uSuppressCollarOutline) {
+        mat.uniforms.uSuppressCollarOutline.value = currentScreenId === 'stats' ? 1 : 0;
       }
       if (mat.uniforms.uLineColor && mat.uniforms.uBaseLineColor) {
         if (themeOverride?.outlineColor) {
@@ -1921,6 +2043,61 @@ export function createCharaStage(
     return attr;
   }
 
+  function ensureOutlineWeightAttribute(geom: THREE.BufferGeometry): void {
+    if (geom.getAttribute('aOutlineWeight')) return;
+    const posAttr = geom.getAttribute('position');
+    const count = posAttr ? posAttr.count : 0;
+    const weights = new Float32Array(count);
+    const src = geom.getAttribute('_ue_color_0') ?? geom.getAttribute('_UE_COLOR_0');
+    if (src) {
+      for (let i = 0; i < count; i += 1) {
+        const raw = src.getX(i);
+        weights[i] = src.normalized ? raw * 2 : (raw > 1 ? (raw / BYTE_MAX) * 2 : raw * 2);
+      }
+    } else {
+      weights.fill(1);
+    }
+    geom.setAttribute('aOutlineWeight', new THREE.BufferAttribute(weights, 1));
+  }
+
+  function ensureCollarOutlineMaskAttribute(mesh: THREE.Mesh): void {
+    const geom = mesh.geometry;
+    if (geom.getAttribute('aCollarOutlineMask')) return;
+    const posAttr = geom.getAttribute('position');
+    const count = posAttr ? posAttr.count : 0;
+    const mask = new Float32Array(count);
+    const bodyCollarPrefixes = [
+      'Jnt_C_Neck',
+      'Jnt_C_Spine_02',
+      'Jnt_C_Spine_01',
+      'Jnt_L_Clavicle',
+      'Jnt_R_Clavicle',
+    ];
+    const threshold = 1 / 2;
+    if (mesh instanceof THREE.SkinnedMesh && mesh.skeleton) {
+      const isFaceMesh = mesh.skeleton.bones.some((b) => b.name.startsWith('Jnt_C_Jaw'));
+      const collarPrefixes = isFaceMesh ? bodyCollarPrefixes : [...bodyCollarPrefixes, 'Jnt_C_Head'];
+      const isCollarBone = mesh.skeleton.bones.map((b) =>
+        collarPrefixes.some((prefix) => b.name.startsWith(prefix)),
+      );
+      const skinIdx = geom.getAttribute('skinIndex');
+      const skinWt = geom.getAttribute('skinWeight');
+      if (skinIdx && skinWt) {
+        for (let v = 0; v < count; v += 1) {
+          let collarWt = 0;
+          for (let k = 0; k < 4; k += 1) {
+            const boneIdx = Math.round(skinIdx.getComponent(v, k));
+            if (isCollarBone[boneIdx]) {
+              collarWt += skinWt.getComponent(v, k);
+            }
+          }
+          mask[v] = collarWt >= threshold ? 1 : 0;
+        }
+      }
+    }
+    geom.setAttribute('aCollarOutlineMask', new THREE.BufferAttribute(mask, 1));
+  }
+
   function updateForegroundBoneMasks(bonePrefixes: readonly string[]): void {
     if (!activeRoot) return;
     const key = bonePrefixes.join('|');
@@ -1969,6 +2146,8 @@ export function createCharaStage(
       node.castShadow = false;
       node.receiveShadow = false;
       ensureZeroFgMaskAttribute(node.geometry);
+      ensureOutlineWeightAttribute(node.geometry);
+      ensureCollarOutlineMaskAttribute(node);
 
       if (Array.isArray(node.material)) {
         node.material = node.material.map((m) =>
@@ -2198,6 +2377,31 @@ export function createCharaStage(
 
   function setBackdropOffsetPx(offsetX: number, offsetY: number): void {
     backdropOffsetPxVec.set(offsetX, offsetY);
+  }
+
+  function setStatusGlassTexture(
+    tex: THREE.Texture | null,
+    opts?: {
+      readonly tint?: readonly [number, number, number, number];
+      readonly blackFloor?: number;
+      readonly softEdge?: number;
+    },
+  ): void {
+    activeStatusGlassTex = tex;
+    if (opts?.tint) {
+      activeStatusGlassTint.setRGB(opts.tint[0], opts.tint[1], opts.tint[2], THREE.SRGBColorSpace);
+    } else {
+      activeStatusGlassTint.setRGB(1, 1, 1);
+    }
+    activeStatusGlassBlackFloor = opts?.blackFloor ?? 0;
+    activeStatusGlassSoftEdge = opts?.softEdge ?? 0;
+    for (const mat of statusGlassMaterials) {
+      mat.uniforms.uGlassMap!.value = activeStatusGlassTex ?? solidWhiteTex;
+      mat.uniforms.uHasGlassMap!.value = activeStatusGlassTex ? 1 : 0;
+      (mat.uniforms.uGlassTint!.value as THREE.Color).copy(activeStatusGlassTint);
+      mat.uniforms.uBlackFloor!.value = activeStatusGlassBlackFloor;
+      mat.uniforms.uSoftEdge!.value = activeStatusGlassSoftEdge;
+    }
   }
 
   function setViewFraming(win: { x: number; y: number; width: number; height: number } | null): void {
@@ -2449,6 +2653,7 @@ export function createCharaStage(
       mat.dispose();
     }
     managedMaterials.clear();
+    statusGlassMaterials.clear();
   }
 
   const unsubPlayground = subscribePlaygroundState((pgState) => {
@@ -2504,6 +2709,7 @@ export function createCharaStage(
     setViewFraming,
     setHeroBlurStrength,
     setRenderMode,
+    setStatusGlassTexture,
     play,
     render,
     renderForegroundBones,

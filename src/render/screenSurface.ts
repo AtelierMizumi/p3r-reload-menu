@@ -7,7 +7,7 @@ import { meta } from '../generated';
  * Surfaces match the canvas: 1920x1080 at DPR 1 (ADR 0007), depth + stencil for mask layers, MSAA like the
  * antialiased canvas.
  */
-const SURFACE_SAMPLES = 4;
+const SURFACE_SAMPLES = 0;
 
 const COPY_VERT = /* glsl */ `
 varying vec2 vUv;

@@ -7,7 +7,11 @@ import {
   type CampCharaKey,
   type CharaRenderMode,
 } from '../render/chara3d';
-import { createCharaBlitMaterial } from '../render/charaBlit';
+import {
+  createCharaBlitMaterial,
+  setCharaBlitShadow,
+  setCharaBlitShadowSurfaceMask,
+} from '../render/charaBlit';
 import {
   create2DCamera,
   create2DScene,
@@ -20,8 +24,9 @@ import {
 } from '../render/compositor';
 import { evaluateAnimFrames } from '../screens/shared/easing';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../screens/shared/backdrop';
+import { getSystemLayout } from '../screens/system/helpers';
 import { mountTarotCard, type TarotCardHandle, type TarotPose } from './tarotCard';
-import { buildSystemBoardLayer } from './systemBoard';
+import { buildSystemBoardLayer, buildSystemBoardWhiteMaskLayer } from './systemBoard';
 
 const ALLOWED_LOCAL_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 const ALLOWED_PROD_ORIGINS = new Set(['https://minhthuan.dev', 'https://www.minhthuan.dev']);
@@ -421,8 +426,11 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   const wedgeMesh = createMesh2D(wedgeGeom, whiteWedgeMat, 0, 0, 0);
   whiteWedgeScene.add(stripMesh);
   whiteWedgeScene.add(wedgeMesh);
+  const EMBED_WHITE_MASK_TARGET = 'embed-hero-white-shadow-mask';
   const systemBoardScene = create2DScene('embed-hero-system-board');
   const systemBoard = buildSystemBoardLayer(systemBoardScene);
+  const systemBoardMaskScene = create2DScene('embed-hero-system-board-mask');
+  const systemBoardMask = buildSystemBoardWhiteMaskLayer(systemBoardMaskScene);
   const topParams = params.DT_CampParamTop.NewRow as Record<string, unknown>;
 
   const charaScene = create2DScene('embed-hero-chara3d');
@@ -495,6 +503,17 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
         scene: systemBoardScene,
         camera: cam,
       },
+      {
+        id: 'embed-hero-white-shadow-mask',
+        target: EMBED_WHITE_MASK_TARGET,
+        clear: true,
+        blendMode: 'normal',
+        render: () => {
+          systemBoardMaskScene.visible = activeSpec.showSystemBoard;
+        },
+        scene: systemBoardMaskScene,
+        camera: cam,
+      },
     ];
     const characterLayers: LayerDef[] = [
       {
@@ -507,6 +526,13 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
           if (!activeSpec.showCharacter) return;
           charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET), false);
           charaStage.setBackdropOffsetPx(0, 0);
+          if (activeSpec.showSystemBoard) {
+            setCharaBlitShadow(charaBlitMat, getSystemLayout().config.hero.dropShadow ?? null);
+            setCharaBlitShadowSurfaceMask(charaBlitMat, ctx.getTargetTexture(EMBED_WHITE_MASK_TARGET));
+          } else {
+            setCharaBlitShadow(charaBlitMat, null);
+            setCharaBlitShadowSurfaceMask(charaBlitMat, null);
+          }
           if (tarot && activeSpec.tarotPose) {
             tarot.update(
               ctx.frame,
@@ -663,6 +689,23 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
       return;
     }
 
+    if (payload.type === 'atelier:query-metrics') {
+      renderAtFrame(clock.frame);
+      const head = charaStage.projectBoneToCanvas(['Jnt_C_Head_00', 'Jnt_Head', 'Head', 'head']);
+      const neck = charaStage.projectBoneToCanvas(['Jnt_C_Neck_00', 'Jnt_Neck', 'Neck', 'neck']);
+      window.parent?.postMessage(
+        {
+          type: 'atelier:metrics',
+          sceneId: activeSpec.sceneId,
+          viewport: { width: targetWidth, height: targetHeight },
+          bones: { head, neck },
+          alphaBbox: null,
+        },
+        '*',
+      );
+      return;
+    }
+
     if (payload.type === 'atelier:scene' && typeof payload.sceneId === 'string') {
       applySceneSpec(payload.sceneId, sanitizeFraming(payload.framing));
       if (typeof payload.tarotIndex === 'number') {
@@ -713,6 +756,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     clock.dispose();
     tarot?.dispose();
     systemBoard.dispose();
+    systemBoardMask.dispose();
     charaStage.dispose();
     for (const entry of backdropCache.values()) {
       entry.backdrop.dispose();

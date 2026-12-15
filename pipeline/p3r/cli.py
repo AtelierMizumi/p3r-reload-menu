@@ -7,6 +7,7 @@ from typing import Annotated
 import typer
 
 from p3r import audio, extract, fixture, footage, gen, inventory, measure, report, shaders, timeline
+from p3r.verify import audio_loudness as verify_audio_loudness_mod
 from p3r.verify import region as verify_region_mod
 from p3r.verify import timing as verify_timing_mod
 from p3r.verify import visual as verify_visual_mod
@@ -469,6 +470,42 @@ def verify_audio_cmd(
         f"BGM={bgm['bestTrackId']} ({bgm['bestTrackName']}, ncc={bgm['bestScore']:.4f}, lag={bgm['lagSamples']} samples) "
         f"-> {summary['reportPath']}"
     )
+    if not summary["passed"]:
+        raise typer.Exit(code=1)
+
+
+@verify_app.command("audio-loudness")
+def verify_audio_loudness_cmd(
+    gains_path: Annotated[
+        Path | None,
+        typer.Option("--gains", help="Override data/measurements/audio-gains.json."),
+    ] = None,
+    extract_dir: Annotated[
+        Path | None,
+        typer.Option("--extract-dir", help="Override $P3R_EXTRACT_DIR root."),
+    ] = None,
+) -> None:
+    """Verify short-transient psychoacoustic loudness (K_50ms, 2-5 kHz, True Peak) of all cues."""
+    try:
+        summary = verify_audio_loudness_mod.verify_audio_loudness(
+            extract_dir=extract_dir,
+            gains_path=gains_path,
+        )
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        typer.echo(f"Audio loudness verification error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    status = "PASS" if summary["passed"] else "FAIL"
+    typer.echo(
+        f"Audio Loudness {status}: {summary['passedCount']}/{summary['cueCount']} cues pass -> {summary['reportPath']}"
+    )
+    for r in summary["failures"][:15]:
+        typer.echo(
+            f"  FAIL {r.stem} ({r.tier}): raw_k50={r.raw_k50_lufs:.2f}, gain_db={r.gain_db:+.2f}, "
+            f"eff_k50={r.eff_k50_lufs:.2f}, eff_tp={r.eff_tp_dbtp:.2f} ({'; '.join(r.reasons)})"
+        )
+    if len(summary["failures"]) > 15:
+        typer.echo(f"  ... and {len(summary['failures']) - 15} more failures")
     if not summary["passed"]:
         raise typer.Exit(code=1)
 

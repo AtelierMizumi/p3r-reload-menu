@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
-import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import { createHitRegionRegistry, notifyHoverSelectionChange, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import type { MenuState, SubStateId } from '../../engine/fsm';
 import { layout, meta, plg, sprites } from '../../generated';
@@ -1115,6 +1115,7 @@ export function createQuestScreen(): QuestScreenModule {
           if (getActiveCursor() !== idx) {
             setActiveCursor(idx);
             cursorAnimFrame = frame;
+            notifyHoverSelectionChange(appRef, frame);
           }
           return true;
         },

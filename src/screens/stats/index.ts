@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import { createHitRegionRegistry, notifyHoverSelectionChange, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import {
   assets,
@@ -108,6 +108,7 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
     readonly topBannerGrey: RgbaTuple;
     readonly plgWatermarkGrey: RgbaTuple;
     readonly circleCenterWhite: RgbaTuple;
+    readonly circleCenterChecker: RgbaTuple;
     readonly circleCenterBlue: RgbaTuple;
     readonly shardBlue: RgbaTuple;
     readonly shardMagenta: RgbaTuple;
@@ -190,6 +191,7 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
       readonly y: number;
       readonly bgScale: number;
       readonly senterScale: number;
+      readonly senterAngleDeg?: number;
       readonly statsScale: number;
       readonly outsideScale: number;
     };
@@ -220,13 +222,14 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
       readonly texW: number;
       readonly texH: number;
       readonly tint?: RgbaTuple;
+      readonly blackFloor?: number;
+      readonly softEdge?: number;
     };
     readonly foregroundHandBonePrefixes: readonly string[];
     readonly shards?: ReadonlyArray<{
       readonly points: readonly number[];
       readonly tint: 'blue' | 'magenta';
     }>;
-    readonly rightBottomWedge: readonly number[];
     readonly guide: {
       readonly promptSpriteIndex: number;
       readonly orderPromptSpriteIndex: number;
@@ -280,23 +283,12 @@ const HERO_ANIM_LOOP = 'A_PC0051_UIA0010_BASE_CampSTATUSLoop';
 const HERO_MASK_KEY = 'textures/Xrd777/UI/Camp/Textures/HeroGaussMask/T_UI_HeroGaussMaskStatus.png';
 const STATUS_TEX_PREFIX = 'textures/Xrd777/UI/Camp/Status/Textures/T_UI_Camp_Status_Character_';
 const CIRCLE_SEGMENTS = C.maxPartyCount * C.maxPartyCount;
-const STATS_BG_TARGET = 'RT_UI_Camp_StatsBg';
 
 const SIMPLE_COPY_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() {
   vUv = uv;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const STATS_BG_COPY_FRAG = /* glsl */ `
-uniform sampler2D uTex;
-varying vec2 vUv;
-void main() {
-  vec4 c = texture2D(uTex, vUv);
-  vec3 lin = pow(max(c.rgb, vec3(0.0)), vec3(2.2));
-  gl_FragColor = vec4(lin, 1.0);
 }
 `;
 
@@ -618,37 +610,6 @@ export function createStatsScreen(): StatsScreenModule {
   const heroHandFgBlitMesh = createMesh2D(heroQuadGeom, heroHandFgBlitMat, C.charaOffsetX, C.charaOffsetY, 0);
   heroHandFgScene.add(heroHandFgBlitMesh);
 
-  const statsBgCopyScene = create2DScene('stats-bg-copy-scene');
-  const statsBgCopyMat = new THREE.ShaderMaterial({
-    uniforms: {
-      uTex: { value: null },
-    },
-    vertexShader: SIMPLE_COPY_VERT,
-    fragmentShader: STATS_BG_COPY_FRAG,
-    blending: THREE.NoBlending,
-    transparent: false,
-    depthTest: false,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  statsBgCopyScene.add(createMesh2D(createFullscreenQuadGeometry(), statsBgCopyMat, 0, 0, 0));
-
-  const statsBgBlitScene = create2DScene('stats-bg-blit-scene');
-  const statsBgBlitMat = new THREE.ShaderMaterial({
-    uniforms: {
-      uTex: { value: null },
-      uAlpha: { value: 1 },
-    },
-    vertexShader: SIMPLE_COPY_VERT,
-    fragmentShader: SIMPLE_COPY_FRAG,
-    blending: THREE.NoBlending,
-    transparent: false,
-    depthTest: false,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  statsBgBlitScene.add(createMesh2D(createFullscreenQuadGeometry(), statsBgBlitMat, 0, 0, 0));
-
   const personaBlitMat = new THREE.ShaderMaterial({
     uniforms: {
       uTex: { value: null },
@@ -711,10 +672,6 @@ export function createStatsScreen(): StatsScreenModule {
   let layerBgShader: LayerDef | null = null;
   let layerStatsUnderPolyScreen: LayerDef | null = null;
   let layerStatsUnderPlgScreen: LayerDef | null = null;
-  let layerStatsBgCopy: LayerDef | null = null;
-  let layerStatsUnderPolyRt: LayerDef | null = null;
-  let layerStatsUnderPlgRt: LayerDef | null = null;
-  let layerStatsBgBlit: LayerDef | null = null;
   let layerHero: LayerDef | null = null;
   let layerGlassMask: LayerDef | null = null;
   let layerGlassSpr: LayerDef | null = null;
@@ -809,8 +766,7 @@ export function createStatsScreen(): StatsScreenModule {
     }
     if (!shape) return;
     const mat = createPlgMaterial(alpha);
-    const lin = srgbToLinearTuple([color[0], color[1], color[2], color[3] * alpha]);
-    setBasicColor(mat, lin);
+    setBasicColor(mat, [color[0], color[1], color[2], color[3] * alpha]);
     const mesh = createMesh2D(buildPlgMesh(shape), mat, x, y, 0);
     mesh.scale.set(scale, scale, 1);
     if (angleDeg !== 0) {
@@ -886,10 +842,14 @@ export function createStatsScreen(): StatsScreenModule {
     ]);
     const maskUrl = assets[HERO_MASK_KEY];
     if (maskUrl) urls.add(maskUrl);
+    const glassUrls = new Set<string>();
     for (const member of partyMembers) {
       for (const kind of ['Character', 'Glass', 'Shadow'] as const) {
         const u = assets[resolveStatusTextureKey(kind, member.characterId)];
-        if (u) urls.add(u);
+        if (u) {
+          urls.add(u);
+          if (kind === 'Glass') glassUrls.add(u);
+        }
       }
     }
     uiTexturesPromise = Promise.all([
@@ -897,7 +857,9 @@ export function createStatsScreen(): StatsScreenModule {
       ...[...urls].map(async (url) => {
         const img = await loadTextureImage(url);
         if (img) {
-          const tex = createImageTexture(img, false);
+          const tex = glassUrls.has(url)
+            ? createImageTexture(img, false, { colorSpace: THREE.SRGBColorSpace })
+            : createImageTexture(img, false);
           uiTextures.set(url, tex);
         }
       }),
@@ -925,6 +887,7 @@ export function createStatsScreen(): StatsScreenModule {
     currentHeroAnim = initial.animId;
     heroReadyPromise = stage
       .setCharacter('PC0051')
+      .then(() => stage.play(HERO_ANIM_START, initial.startFrame))
       .then(() => stage.play(HERO_ANIM_LOOP, initial.startFrame))
       .then(() => stage.play(initial.animId, initial.startFrame));
     return heroReadyPromise;
@@ -968,19 +931,6 @@ export function createStatsScreen(): StatsScreenModule {
       layerBgShader = { id: 'stats-bg-shader', target: null, blendMode: 'normal', scene: bgShaderScene, camera: cam };
       layerStatsUnderPolyScreen = { id: 'stats-under-poly', target: null, blendMode: 'normal', scene: underPolyScene, camera: cam };
       layerStatsUnderPlgScreen = { id: 'stats-under-plg', target: null, blendMode: 'normal', scene: underPlgScene, camera: cam };
-      layerStatsBgCopy = {
-        id: 'stats-bg-copy',
-        target: STATS_BG_TARGET,
-        clear: true,
-        blendMode: 'opaque',
-        render: (ctx) => {
-          statsBgCopyMat.uniforms.uTex.value = ctx.getTargetTexture(BACKDROP_FINAL_TARGET);
-        },
-        scene: statsBgCopyScene,
-        camera: cam,
-      };
-      layerStatsUnderPolyRt = { id: 'stats-under-poly-rt', target: STATS_BG_TARGET, blendMode: 'normal', scene: underPolyScene, camera: cam };
-      layerStatsUnderPlgRt = { id: 'stats-under-plg-rt', target: STATS_BG_TARGET, blendMode: 'normal', scene: underPlgScene, camera: cam };
       layerGlassMask = { id: 'stats-glass-mask', target: null, blendMode: 'mask', stencilRef: 1, scene: glassMaskScene, camera: cam };
       layerGlassSpr = { id: 'stats-glass-spr', target: null, blendMode: 'stencil', stencilRef: 1, scene: glassSprScene, camera: cam };
       layerHeroHandFg = {
@@ -997,23 +947,13 @@ export function createStatsScreen(): StatsScreenModule {
         scene: heroHandFgScene,
         camera: cam,
       };
-      layerStatsBgBlit = {
-        id: 'stats-bg-blit',
-        target: null,
-        blendMode: 'opaque',
-        render: (ctx) => {
-          statsBgBlitMat.uniforms.uTex.value = ctx.getTargetTexture(STATS_BG_TARGET);
-        },
-        scene: statsBgBlitScene,
-        camera: cam,
-      };
       layerHero = {
         id: 'stats-hero3d',
         target: null,
         blendMode: 'normal',
         render: (ctx) => {
           if (!heroStage || !activeShowHero) return;
-          heroStage.setBackdropTexture(ctx.getTargetTexture(STATS_BG_TARGET), true);
+          heroStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
           heroStage.setBackdropOffsetPx(heroBlitMesh.position.x, heroBlitMesh.position.y);
           heroBlitMat.uniforms.uTex.value = heroStage.render(ctx.frame);
         },
@@ -1026,12 +966,8 @@ export function createStatsScreen(): StatsScreenModule {
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
         layerBgShader,
-        layerStatsUnderPolyScreen,
         layerStatsUnderPlgScreen,
-        layerStatsBgCopy,
-        layerStatsUnderPolyRt,
-        layerStatsUnderPlgRt,
-        layerStatsBgBlit,
+        layerStatsUnderPolyScreen,
         layerHero,
         layerGlassMask,
         layerGlassSpr,
@@ -1235,9 +1171,30 @@ export function createStatsScreen(): StatsScreenModule {
     const rotDeg = ((elapsedEnter % Number(statusParams.StatListKoshoLogoRotFrame ?? C.fullAngleDeg)) /
       Math.max(1, Number(statusParams.StatListKoshoLogoRotFrame ?? C.fullAngleDeg))) *
       C.fullAngleDeg;
-    addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_SenterCircleBG', STATS_MEAS.colors.circleCenterWhite, cc.x, cc.y, cc.bgScale);
+    const senterShape = plg.PLG_UI_Camp.shapes.find((s) => s.name === 'Status_SenterCircle');
+    if (senterShape) {
+      underPlgScene.add(
+        createMesh2D(
+          createCircleGeometry(cc.x, cc.y, senterShape.maxX * cc.senterScale),
+          makeMat(STATS_MEAS.colors.circleCenterWhite),
+          0,
+          0,
+          0,
+        ),
+      );
+    }
+    addPlgMesh(
+      underPlgScene,
+      plg.PLG_UI_Camp.shapes,
+      'Status_SenterCircle',
+      STATS_MEAS.colors.circleCenterChecker,
+      cc.x,
+      cc.y,
+      cc.senterScale,
+      cc.senterAngleDeg ?? 0,
+    );
+    addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_OutsideCircle', STATS_MEAS.colors.circleCenterWhite, cc.x, cc.y, cc.outsideScale);
     addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_STATUS', STATS_MEAS.colors.plgWatermarkGrey, cc.x, cc.y, cc.statsScale, rotDeg);
-    addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_OutsideCircle', STATS_MEAS.colors.circleCenterBlue, cc.x, cc.y, cc.outsideScale);
 
     // Top L/R banner
     const tb = pl.topBanner;
@@ -1293,14 +1250,11 @@ export function createStatsScreen(): StatsScreenModule {
     const glassUrl = assets[resolveStatusTextureKey('Glass', activeCharId)];
     const glassTex = glassUrl ? resolveUiTexture(glassUrl) : null;
     const gc = pl.glassCutout;
-    glassMaskScene.add(createMesh2D(createPolygonGeometry(gc.polygon), whiteMat, 0, 0, 0));
-    if (glassTex) {
-      const gGeom = createTopDownQuad(gc.texW, gc.texH);
-      const tint = gc.tint ?? STATS_MEAS.colors.white;
-      const gMat = createBasicMaterial2D({ map: glassTex, opacity: tint[3] });
-      setBasicColor(gMat, tint);
-      glassSprScene.add(createMesh2D(gGeom, gMat, gc.texX, gc.texY, 0));
-    }
+    heroStage?.setStatusGlassTexture(glassTex, {
+      tint: gc.tint,
+      blackFloor: gc.blackFloor,
+      softEdge: gc.softEdge,
+    });
 
     // Party rows
     const tabAnimType = String(statusParams.StatListInTabAnimType ?? 'EOneAnimType::CurveUp2');
@@ -1432,8 +1386,7 @@ export function createStatsScreen(): StatsScreenModule {
       });
     }
 
-    // Bottom-right white wedge + Guide & KeyHelp
-    overlayPolyScene.add(createMesh2D(createPolygonGeometry(pl.rightBottomWedge), whiteMat, 0, 0, 0));
+    // Guide & KeyHelp
     const gd = pl.guide;
     const guideShadow = {
       color: STATS_MEAS.colors.helpShadow,
@@ -2140,7 +2093,8 @@ export function createStatsScreen(): StatsScreenModule {
 
   function syncHitRegions(frame: number): void {
     hitRegions.clear();
-    const sub = (appRef?.fsm.state().subStateId ?? 'stats.partyList') as StatsSubState;
+    const rawSub = appRef?.fsm.state().subStateId;
+    const sub = (rawSub?.startsWith('stats.') ? rawSub : 'stats.partyList') as StatsSubState;
     const pl = STATS_MEAS.partyList;
 
     if (sub === 'stats.partyList' || sub === 'stats.partyOrder') {
@@ -2170,9 +2124,11 @@ export function createStatsScreen(): StatsScreenModule {
                 selectedPartyIndex = i;
                 selectedTheurgyIndex = 0;
                 tabChangeFrame = frame;
+                notifyHoverSelectionChange(appRef, frame);
               }
-            } else {
+            } else if (partyOrderCursor !== i) {
               partyOrderCursor = i;
+              notifyHoverSelectionChange(appRef, frame);
             }
             return true;
           },
@@ -2355,7 +2311,8 @@ export function createStatsScreen(): StatsScreenModule {
   }
 
   function onAction(action: Action, frame: number): boolean | void {
-    const sub = (appRef?.fsm.state().subStateId ?? 'stats.partyList') as StatsSubState;
+    const rawSub = appRef?.fsm.state().subStateId;
+    const sub = (rawSub?.startsWith('stats.') ? rawSub : 'stats.partyList') as StatsSubState;
 
     if (sub === 'stats.partyList') {
       if (action === 'down') {
@@ -2567,11 +2524,12 @@ export function createStatsScreen(): StatsScreenModule {
     ensurePipeline();
     if (!compositor || !backdrop) return;
 
-    const sub = (appRef.fsm.state().subStateId ?? 'stats.partyList') as StatsSubState;
+    const rawSub = appRef.fsm.state().subStateId;
+    const sub = (rawSub?.startsWith('stats.') ? rawSub : 'stats.partyList') as StatsSubState;
     backdrop.update(frame, campOpenFrame);
 
     const showHero = sub === 'stats.partyList' || sub === 'stats.partyOrder';
-    const showGlass = showHero;
+    const showGlass = false;
     const showPortrait = sub === 'stats.characterDetail' || sub === 'stats.theurgy' || sub === 'stats.socialStats';
     const showBgShader = sub === 'stats.theurgy' || sub === 'stats.personaDetail';
     activeShowHero = showHero;
@@ -2630,16 +2588,12 @@ export function createStatsScreen(): StatsScreenModule {
     guideBatch.clear();
 
     if (layerBgShader) layerBgShader.visible = showBgShader;
-    if (layerStatsUnderPolyScreen) layerStatsUnderPolyScreen.visible = !showHero;
-    if (layerStatsUnderPlgScreen) layerStatsUnderPlgScreen.visible = !showHero;
-    if (layerStatsBgCopy) layerStatsBgCopy.visible = showHero;
-    if (layerStatsUnderPolyRt) layerStatsUnderPolyRt.visible = showHero;
-    if (layerStatsUnderPlgRt) layerStatsUnderPlgRt.visible = showHero;
-    if (layerStatsBgBlit) layerStatsBgBlit.visible = showHero;
+    if (layerStatsUnderPolyScreen) layerStatsUnderPolyScreen.visible = true;
+    if (layerStatsUnderPlgScreen) layerStatsUnderPlgScreen.visible = true;
     if (layerHero) layerHero.visible = showHero || sub === 'stats.personaDetail';
     if (layerGlassMask) layerGlassMask.visible = showGlass;
     if (layerGlassSpr) layerGlassSpr.visible = showGlass;
-    if (layerHeroHandFg) layerHeroHandFg.visible = showHero;
+    if (layerHeroHandFg) layerHeroHandFg.visible = false;
     if (layerPortraitMask) layerPortraitMask.visible = showPortrait;
     if (layerPortrait) layerPortrait.visible = showPortrait;
 

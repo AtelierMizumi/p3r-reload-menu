@@ -194,6 +194,108 @@
         "max": 0.047
       },
       "source": "footage f200 nose-bridge line share 0.039"
+    },
+    {
+      "id": "stats-glass-hair-dark",
+      "screen": "stats",
+      "frame": 2090,
+      "box": [
+        720,
+        155,
+        975,
+        235
+      ],
+      "metric": "darkShare",
+      "maxGray": 45,
+      "target": {
+        "min": 0.10,
+        "max": 0.30
+      },
+      "source": "footage f2090 black hair inside Status glass cutout (gt_dark=0.171; guards double-gamma #697686 washout)"
+    },
+    {
+      "id": "stats-upper-hand-bright",
+      "screen": "stats",
+      "frame": 2090,
+      "box": [
+        810,
+        128,
+        995,
+        195
+      ],
+      "metric": "brightShare",
+      "minGray": 220,
+      "target": {
+        "min": 0.16,
+        "max": 0.40
+      },
+      "source": "footage f2090 four upper right fingers (Jnt_R_*) gripping top of glass (gt_white=0.271)"
+    },
+    {
+      "id": "stats-upper-hand-lab",
+      "screen": "stats",
+      "frame": 2090,
+      "box": [
+        810,
+        128,
+        995,
+        195
+      ],
+      "metric": "meanLabDelta",
+      "target": {
+        "max": 12
+      },
+      "source": "footage f2090 upper right fingers gripping glass"
+    },
+    {
+      "id": "stats-lower-hand-lab",
+      "screen": "stats",
+      "frame": 2090,
+      "box": [
+        695,
+        250,
+        965,
+        355
+      ],
+      "metric": "meanLabDelta",
+      "target": {
+        "max": 14
+      },
+      "source": "footage f2090 lower left palm & ink outline below glass cutout (guards grey slab & missing outline)"
+    },
+    {
+      "id": "stats-bg-white-right",
+      "screen": "stats",
+      "frame": 2090,
+      "box": [
+        1060,
+        120,
+        1160,
+        220
+      ],
+      "metric": "brightShare",
+      "minGray": 235,
+      "target": {
+        "min": 0.70,
+        "max": 1.0
+      },
+      "source": "footage f2090 pure white right Status circle behind Makoto (guards #6599ec washout)"
+    },
+    {
+      "id": "stats-jacket-cobalt",
+      "screen": "stats",
+      "frame": 2090,
+      "box": [
+        810,
+        520,
+        960,
+        585
+      ],
+      "metric": "meanLabDelta",
+      "target": {
+        "max": 18
+      },
+      "source": "footage f2090 deep royal cobalt jacket cutout (guards desaturated STATS_BG_TARGET bleed)"
     }
   ]
 }

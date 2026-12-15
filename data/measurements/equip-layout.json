@@ -84,8 +84,8 @@
     "entryAnimFrames": 30,
     "dropShadow": {
       "enabled": true,
-      "offsetX": 28,
-      "offsetY": 4,
+      "offsetX": 46,
+      "offsetY": -6,
       "color": [0.42, 0.46, 0.56, 1.0],
       "opacity": 0.65
     },

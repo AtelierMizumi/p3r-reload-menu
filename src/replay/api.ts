@@ -5,6 +5,7 @@ import type { ClockMode } from '../engine/clock';
 import type { ScreenId, SubStateId } from '../engine/fsm';
 import type { Action } from '../engine/input';
 import { fixture, meta } from '../generated';
+import { campWipeTracker } from '../screens/shared/campWipe';
 
 export interface TimelineSegment {
   start: number;
@@ -34,12 +35,20 @@ export interface AppSnapshot {
   fixtureFootageId: string;
 }
 
+export interface WipeSnapshot {
+  readonly active: boolean;
+  readonly from: ScreenId | null;
+  readonly elapsed: number;
+}
+
 export interface P3RReplayApi {
   readonly ready: Promise<void>;
   step(n: number): void;
   seek(footageId: string, frame: number): Promise<void>;
   input(action: Action): void;
   state(): AppSnapshot;
+  wipeState(): WipeSnapshot;
+  prefetchDone(): boolean;
 }
 
 const TIMELINES: Record<string, TimelineDoc> = {
@@ -147,11 +156,23 @@ export function createReplayApi(app: P3RApp, initialReady: Promise<void>): P3RRe
     };
   }
 
+  function wipeState(): WipeSnapshot {
+    const fsmState = app.fsm.state();
+    const w = campWipeTracker.active(fsmState.screenId, app.clock.frame);
+    return w ? { active: true, from: w.from, elapsed: w.elapsed } : { active: false, from: null, elapsed: 0 };
+  }
+
+  function prefetchDone(): boolean {
+    return app.prefetchDone?.() ?? true;
+  }
+
   return {
     ready: initialReady,
     step,
     seek,
     input: injectInput,
     state,
+    wipeState,
+    prefetchDone,
   };
 }

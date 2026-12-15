@@ -28,7 +28,7 @@ import numpy as np
 from p3r import footage
 from p3r.verify.visual import default_renders_dir, resize_to_match
 
-METRICS = ("hueShare", "maskIoU", "meanLabDelta")
+METRICS = ("hueShare", "maskIoU", "meanLabDelta", "darkShare", "brightShare")
 DEFAULT_REF_SIZE = (1280, 720)
 
 Box = tuple[int, int, int, int]
@@ -139,6 +139,18 @@ def mean_lab_delta(a_bgr: np.ndarray, b_bgr: np.ndarray, box: Box) -> float:
     return float(np.linalg.norm(_mean_lab(a_bgr, box) - _mean_lab(b_bgr, box)))
 
 
+def dark_share(img_bgr: np.ndarray, box: Box, max_gray: float) -> float:
+    """Fraction of pixels in ``box`` whose luminance is <= ``max_gray`` (0..255)."""
+    gray = cv2.cvtColor(_crop(img_bgr, box), cv2.COLOR_BGR2GRAY)
+    return float((gray <= max_gray).mean())
+
+
+def bright_share(img_bgr: np.ndarray, box: Box, min_gray: float) -> float:
+    """Fraction of pixels in ``box`` whose luminance is >= ``min_gray`` (0..255)."""
+    gray = cv2.cvtColor(_crop(img_bgr, box), cv2.COLOR_BGR2GRAY)
+    return float((gray >= min_gray).mean())
+
+
 def _within(value: float, target: dict[str, float]) -> bool:
     if "min" in target and value < float(target["min"]):
         return False
@@ -202,6 +214,14 @@ def evaluate_regions(
                 float(reg["satMin"]),
                 float(reg["valueMin"]),
             )
+        elif metric == "darkShare":
+            max_g = float(reg["maxGray"])
+            fval = dark_share(gt, box, max_g)
+            rval = dark_share(rd, box, max_g)
+        elif metric == "brightShare":
+            min_g = float(reg["minGray"])
+            fval = bright_share(gt, box, min_g)
+            rval = bright_share(rd, box, min_g)
         else:
             fval = None
             rval = mean_lab_delta(gt, rd, box)
