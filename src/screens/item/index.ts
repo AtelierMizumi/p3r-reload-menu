@@ -1643,8 +1643,14 @@ export function createItemScreen(): ItemScreenModule {
         renderConfirmDialog(selectedItem);
       }
 
-      partyBarScene.add(partyBarBatch.buildMeshes(resolveUiTexture));
-      partyPortraitScene.add(partyPortraitBatch.buildMeshes(resolveUiTexture, createPortraitMaterial));
+      // Batch groups are pooled across rebuilds, so their ids can sort before this frame's
+      // bars at the same z and get painted under them. renderOrder keeps them on top.
+      const partyBarGroup = partyBarBatch.buildMeshes(resolveUiTexture);
+      partyBarGroup.renderOrder = 1;
+      partyBarScene.add(partyBarGroup);
+      const partyPortraitGroup = partyPortraitBatch.buildMeshes(resolveUiTexture, createPortraitMaterial);
+      partyPortraitGroup.renderOrder = 1;
+      partyPortraitScene.add(partyPortraitGroup);
       partyTextScene.add(partyRoleBatch.buildMeshes(resolveUiTexture));
       listSpriteScene.add(listSpriteBatch.buildMeshes(resolveUiTexture));
       overlayScene.add(overlayBatch.buildMeshes(resolveUiTexture));
