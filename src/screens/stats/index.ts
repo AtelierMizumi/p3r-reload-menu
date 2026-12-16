@@ -77,6 +77,7 @@ export type {
 };
 
 export interface StatsScreenModule extends ScreenModule {
+  getExitFrames(): { readonly confirm: number | null; readonly cancel: number | null };
   getSelectedPartyIndex(): number;
   getSelectedCharacterId(): string;
   getPartyMembers(): readonly StatsPartyMember[];
@@ -2057,6 +2058,10 @@ export function createStatsScreen(): StatsScreenModule {
     unsubFsmTransition = app.fsm.onTransition((ev) => {
       if (ev.from.screenId === 'stats' && ev.to.screenId === 'stats') {
         subTabEnterFrame = ev.to.frame;
+        // An exit only applies to the sub-state it left. Clear the stale one on re-entry,
+        // otherwise a finished cancel exit keeps drawing the full-screen grey wipe.
+        if (ev.to.subStateId === 'stats.characterDetail') cancelExitFrame = null;
+        if (ev.to.subStateId === 'stats.partyList') confirmExitFrame = null;
         if (ev.to.subStateId === 'stats.personaDetail') {
           void ensurePersonaStageForActive();
         }
@@ -2705,6 +2710,7 @@ export function createStatsScreen(): StatsScreenModule {
     enter,
     exit,
     render,
+    getExitFrames: () => ({ confirm: confirmExitFrame, cancel: cancelExitFrame }),
     getSelectedPartyIndex: () => selectedPartyIndex,
     getSelectedCharacterId: () => partyMembers[selectedPartyIndex]?.characterId ?? 'PC0001',
     getPartyMembers: () => partyMembers,
