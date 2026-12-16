@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMBED_SCENE_SPECS,
+  buildHeroLayerStack,
+  embedSuitekiFrameIndex,
   getStartAnimFrames,
   isAllowedEmbedOrigin,
   isHeroEmbedMode,
@@ -140,5 +142,26 @@ describe('embed hero mode v2', () => {
     expect(isSoftwareGlRenderer('Mesa Intel(R) UHD Graphics 620 (KBL GT2)')).toBe(false);
     expect(isSoftwareGlRenderer('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060, OpenGL 4.5)')).toBe(false);
     expect(isSoftwareGlRenderer('')).toBe(false);
+  });
+
+  it('computes Suiteki splash sprite indices across the 34-frame window', () => {
+    expect(embedSuitekiFrameIndex(-1)).toBeNull();
+    expect(embedSuitekiFrameIndex(0)).toBe(140);
+    expect(embedSuitekiFrameIndex(33)).toBe(149);
+    expect(embedSuitekiFrameIndex(34)).toBeNull();
+  });
+
+  it('places over-character layers (Suiteki) above character in the hero stack', () => {
+    const fake = (id: string) => ({ id }) as any;
+    const fakeBackdrop = { buildHologramLayers: () => [fake('holo')] } as any;
+    const stack = buildHeroLayerStack(
+      [fake('base')],
+      [fake('under')],
+      [fake('chara')],
+      fakeBackdrop,
+      {} as any,
+      [fake('embed-hero-suiteki')],
+    );
+    expect(stack.map((l) => l.id)).toEqual(['base', 'under', 'holo', 'chara', 'embed-hero-suiteki']);
   });
 });

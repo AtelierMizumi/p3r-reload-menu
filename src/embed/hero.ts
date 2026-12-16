@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { loadTextureImage } from '../engine/assets';
 import { createClock } from '../engine/clock';
 import type { ScreenId } from '../engine/fsm';
-import { characters, measurements, meta, params } from '../generated';
+import { characters, measurements, meta, sprites } from '../generated';
 import {
   createCharaStage,
   type CampCharaKey,
@@ -18,11 +19,12 @@ import {
   createBasicMaterial2D,
   createCompositor,
   createFullscreenQuadGeometry,
+  createImageTexture,
   createMesh2D,
   type Compositor,
   type LayerDef,
 } from '../render/compositor';
-import { evaluateAnimFrames } from '../screens/shared/easing';
+import { createSpriteBatch, drawSprite } from '../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../screens/shared/backdrop';
 import { getSystemLayout } from '../screens/system/helpers';
 import { mountTarotCard, type TarotCardHandle, type TarotPose } from './tarotCard';
@@ -252,10 +254,6 @@ export const EMBED_SCENE_SPECS: Readonly<Record<string, EmbedSceneSpec>> = {
 };
 
 interface RootEmbedMeasurement {
-  readonly backdrop: {
-    readonly siroItaFrames: number;
-    readonly siroItaStartOffsetX: number;
-  };
   readonly leftWhiteStrip: {
     readonly x: number;
     readonly y: number;
@@ -264,6 +262,13 @@ interface RootEmbedMeasurement {
   };
   readonly leftWhiteWedge: {
     readonly vertices: readonly number[];
+  };
+  readonly suiteki: {
+    readonly startSpriteIndex: number;
+    readonly frameCount: number;
+    readonly durationFrames: number;
+    readonly scaleX: number;
+    readonly scaleY: number;
   };
 }
 
@@ -356,6 +361,12 @@ export function sanitizeObjectPosition(pos: string): string | null {
   return ALLOWED_OBJECT_POSITIONS.has(pos) ? pos : null;
 }
 
+export function embedSuitekiFrameIndex(elapsedFrames: number): number | null {
+  const { startSpriteIndex, frameCount, durationFrames } = (measurements['root-layout'] as unknown as RootEmbedMeasurement).suiteki;
+  if (elapsedFrames < 0 || elapsedFrames >= durationFrames) return null;
+  return startSpriteIndex + Math.min(frameCount - 1, Math.floor((elapsedFrames / durationFrames) * frameCount));
+}
+
 /**
  * Shards sit under Makoto, so they show only where the character is transparent and never over her white
  * skin or inner hair (footage root idle, frames 200 and 250). Same order as the root screen.
@@ -366,8 +377,9 @@ export function buildHeroLayerStack(
   character: readonly LayerDef[],
   backdrop: CampBackdrop,
   camera: THREE.OrthographicCamera,
+  overCharacter: readonly LayerDef[] = [],
 ): LayerDef[] {
-  return [...base, ...underCharacter, ...backdrop.buildHologramLayers(camera), ...character];
+  return [...base, ...underCharacter, ...backdrop.buildHologramLayers(camera), ...character, ...overCharacter];
 }
 
 export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => void> {
@@ -431,7 +443,21 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   const systemBoard = buildSystemBoardLayer(systemBoardScene);
   const systemBoardMaskScene = create2DScene('embed-hero-system-board-mask');
   const systemBoardMask = buildSystemBoardWhiteMaskLayer(systemBoardMaskScene);
-  const topParams = params.DT_CampParamTop.NewRow as Record<string, unknown>;
+  const suitekiScene = create2DScene('embed-hero-suiteki');
+  const suitekiBatch = createSpriteBatch();
+  const campFrames = sprites.SPR_UI_Camp.frames['0'];
+  const suitekiTextures = new Map<string, THREE.Texture>();
+  const clearGroup = (group: THREE.Object3D): void => {
+    while (group.children.length > 0) {
+      const child = group.children.pop();
+      if (child && 'geometry' in child) {
+        (child as THREE.Mesh).geometry?.dispose();
+        const mat = (child as THREE.Mesh).material;
+        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+        else mat?.dispose();
+      }
+    }
+  };
 
   const charaScene = create2DScene('embed-hero-chara3d');
   const charaQuadGeom = createFullscreenQuadGeometry();
@@ -457,6 +483,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   let controlPaused = false;
   let ecoQuality = false;
   let sceneEnterFrame = 0;
+  let suitekiStartFrame: number | null = null;
   let currentHeroAnim = '';
   // The tarot card mounts asynchronously so it never delays the first frame; until then the arcana is queued.
   let tarot: TarotCardHandle | null = null;
@@ -547,16 +574,56 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
         camera: cam,
       },
     ];
+    const overCharacter: LayerDef[] = [
+      {
+        id: 'embed-hero-suiteki',
+        target: null,
+        clear: false,
+        blendMode: 'normal',
+        render: (ctx) => {
+          suitekiBatch.clear();
+          clearGroup(suitekiScene);
+          if (activeSpec.sceneId === 'main' && suitekiStartFrame !== null) {
+            const idx = embedSuitekiFrameIndex(ctx.frame - suitekiStartFrame);
+            const spr = idx !== null ? campFrames[idx] : undefined;
+            if (spr) {
+              drawSprite(suitekiBatch, spr, {
+                x: 0,
+                y: 0,
+                scaleX: rootMeas.suiteki.scaleX,
+                scaleY: rootMeas.suiteki.scaleY,
+                color: [1, 1, 1, 1],
+              });
+              suitekiScene.add(suitekiBatch.buildMeshes((u) => suitekiTextures.get(u) ?? null));
+            }
+          }
+        },
+        scene: suitekiScene,
+        camera: cam,
+      },
+    ];
     return createCompositor(
       renderer,
-      buildHeroLayerStack(entry.layers, underCharacter, characterLayers, entry.backdrop, cam),
+      buildHeroLayerStack(entry.layers, underCharacter, characterLayers, entry.backdrop, cam, overCharacter),
     );
   };
 
   let activeBackdropEntry = getOrCreateBackdrop(activeSpec);
   let compositor = buildCompositorFor(activeBackdropEntry);
 
-  await Promise.all([activeBackdropEntry.ready, charaStage.setCharacter('PC0051')]);
+  const suitekiUrls = new Set<string>();
+  for (let i = 0; i < rootMeas.suiteki.frameCount; i += 1) {
+    const texUrl = campFrames[rootMeas.suiteki.startSpriteIndex + i]?.texture;
+    if (texUrl) suitekiUrls.add(texUrl);
+  }
+  const suitekiReady = Promise.all(
+    [...suitekiUrls].map(async (url) => {
+      const img = await loadTextureImage(url);
+      if (img) suitekiTextures.set(url, createImageTexture(img, false));
+    }),
+  );
+
+  await Promise.all([activeBackdropEntry.ready, suitekiReady, charaStage.setCharacter('PC0051')]);
   charaStage.setAccessoriesEnabled(true);
   void mountTarotCard(charaStage).then(
     (handle) => {
@@ -572,13 +639,15 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
       console.error('p3r embed: tarot card failed to mount', err);
     },
   );
+  // Start settled in the idle loop behind the loading veil so the white wedge and Makoto never expose a seam.
   if (activeSpec.loopAnim) {
+    currentHeroAnim = activeSpec.loopAnim;
     await charaStage.play(activeSpec.loopAnim, 0);
-  }
-  if (activeSpec.startAnim) {
+  } else if (activeSpec.startAnim) {
     currentHeroAnim = activeSpec.startAnim;
     await charaStage.play(activeSpec.startAnim, 0);
   }
+  sceneEnterFrame = -getStartAnimFrames(activeSpec.startAnim);
 
   const renderAtFrame = (frame: number): void => {
     if (disposed || vtPaused || controlPaused) return;
@@ -597,21 +666,12 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
       }
     }
 
-    // Same entry choreography as the game's root screen: the water wave replays and the white wedge sweeps in.
+    // Keep the white strip and wedge settled at 0 so no frame exposes a gap between the left shape and backdrop.
     const isMain = activeSpec.sceneId === 'main';
-    const elapsedEnter = Math.max(0, frame - sceneEnterFrame);
-    const entryEase = (frames: number): number =>
-      isMain
-        ? evaluateAnimFrames(
-            String(topParams.TopInTitleAnimType),
-            elapsedEnter,
-            Number(topParams.TopInTitleWait),
-            frames,
-          )
-        : 1;
-    stripMesh.position.set((1 - entryEase(Number(topParams.TopInTitleFrame))) * Number(topParams.TopInDist), 0, 0);
-    wedgeMesh.position.set((1 - entryEase(rootMeas.backdrop.siroItaFrames)) * rootMeas.backdrop.siroItaStartOffsetX, 0, 0);
-    activeBackdropEntry.backdrop.update(frame, isMain ? sceneEnterFrame : 0);
+    stripMesh.position.set(0, 0, 0);
+    wedgeMesh.position.set(0, 0, 0);
+    const waveStartFrame = suitekiStartFrame ?? 0;
+    activeBackdropEntry.backdrop.update(frame, isMain ? waveStartFrame : 0);
     compositor.render(frame);
     if (!notifiedReady) {
       notifiedReady = true;
@@ -735,10 +795,8 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
         const safePos = sanitizeObjectPosition(payload.objectPosition);
         if (safePos) canvas.style.objectPosition = safePos;
       }
-      if (payload.replayStart === true && activeSpec.showCharacter && activeSpec.startAnim) {
-        sceneEnterFrame = clock.frame;
-        currentHeroAnim = activeSpec.startAnim;
-        void charaStage.play(activeSpec.startAnim, sceneEnterFrame);
+      if (payload.replayStart === true && activeSpec.sceneId === 'main') {
+        suitekiStartFrame = clock.frame;
       }
       if (!controlPaused && !vtPaused) {
         renderAtFrame(clock.frame);
@@ -757,6 +815,10 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     tarot?.dispose();
     systemBoard.dispose();
     systemBoardMask.dispose();
+    clearGroup(suitekiScene);
+    suitekiBatch.dispose?.();
+    for (const tex of suitekiTextures.values()) tex.dispose();
+    suitekiTextures.clear();
     charaStage.dispose();
     for (const entry of backdropCache.values()) {
       entry.backdrop.dispose();
