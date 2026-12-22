@@ -8,6 +8,7 @@ import typer
 
 from p3r import audio, extract, fixture, footage, gen, inventory, measure, report, shaders, timeline
 from p3r.verify import audio_loudness as verify_audio_loudness_mod
+from p3r.verify import motion as verify_motion_mod
 from p3r.verify import region as verify_region_mod
 from p3r.verify import timing as verify_timing_mod
 from p3r.verify import visual as verify_visual_mod
@@ -439,6 +440,32 @@ def verify_timing_cmd(
         + (f", screen={summary['screenFilter']}" if summary["screenFilter"] else "")
         + f"): {summary['eventCount']} events -> {summary['reportPath']}"
     )
+    if not summary["passed"]:
+        raise typer.Exit(code=1)
+
+
+@verify_app.command("motion")
+def verify_motion_cmd(
+    window: Annotated[str | None, typer.Option("--window", help="Only this window id.")] = None,
+    renders_dir: Annotated[Path | None, typer.Option("--renders-dir")] = None,
+    video_dir: Annotated[
+        Path | None, typer.Option("--video-dir", help="Also write side-by-side videos here.")
+    ] = None,
+) -> None:
+    """Compare rendered transitions with the footage frame by frame (lag in frames)."""
+    try:
+        summary = verify_motion_mod.verify_motion(
+            window_id=window, renders_dir=renders_dir, video_dir=video_dir
+        )
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    for name, res in summary["windows"].items():
+        typer.echo(
+            f"{'PASS' if res['passed'] else 'FAIL'} {name}: moving={res['movingFrames']} "
+            f"held={len(res['heldFrames'])} unmatched={len(res['unmatchedFrames'])} medianLag={res['medianLag']} maxAbsLag={res['maxAbsLag']} "
+            f"within1f={res['shareWithinTolerance']:.0%}"
+        )
     if not summary["passed"]:
         raise typer.Exit(code=1)
 
