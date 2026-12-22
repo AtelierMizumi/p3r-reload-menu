@@ -70,6 +70,19 @@ describe('Camp Persona Screen Module (persona.list, persona.status, statusBackgr
     expect(screen.getEquippedPersonaId()).toBe('PS0102');
   });
 
+  it('counts its opening from the moment the menu switches to it, given the screen being left', () => {
+    const clock = createClock('deterministic', meta.fps);
+    const fsm = createMenuMachine(menuGraph, clock);
+    const screen = createPersonaScreen();
+    screen.setContext?.({ fsm } as unknown as P3RApp);
+    const left = fsm.state();
+    expect(left.screenId).toBe('root');
+    fsm.dispatch('open.persona');
+    screen.enter(left, 1377);
+    expect(screen.getOpenFrame()).toBe(1377);
+    clock.dispose();
+  });
+
   it('persona.status: views current Persona details, cycles with nextTab/prevTab, equips with confirm, and exits with cancel', () => {
     const clock = createClock('deterministic', meta.fps);
     const fsm = createMenuMachine(menuGraph, clock);
@@ -187,11 +200,13 @@ describe('Camp Persona Screen Module (persona.list, persona.status, statusBackgr
 
     const pMeas = measurements['persona-layout'] as {
       wedges: { listTopWhiteWedge: readonly number[] };
-      list: { pillWidth?: number; pillCornerRadius?: number; confettiShards?: readonly unknown[] };
+      list: { pillCornerRadius?: number; rowStartY: number; rowStepY: number; modelDelayFrames: number };
     };
-    expect(pMeas.wedges.listTopWhiteWedge[5]).toBeLessThan(280);
+    // Footage f1500: the white wedge reaches y 316 at the left edge, rows are 62 px apart, the persona follows the list.
+    expect(pMeas.wedges.listTopWhiteWedge[5]).toBe(316);
+    expect(pMeas.list.rowStepY).toBe(62);
+    expect(pMeas.list.modelDelayFrames).toBeGreaterThan(0);
     expect(pMeas.list.pillCornerRadius).toBeGreaterThan(0);
-    expect((pMeas.list.confettiShards ?? []).length).toBeGreaterThan(0);
     clock.dispose();
   });
 

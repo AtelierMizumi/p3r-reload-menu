@@ -176,31 +176,33 @@ describe('screen/equip (equip.partyList, equip.slotSelect, equip.itemList, equip
     expect(meas.colors.unselectedCyan[1]).toBeGreaterThan(0.9);
     expect(meas.chara.dropShadow.enabled).toBe(true);
     expect(meas.chara.shards.length).toBeGreaterThan(0);
-    expect(meas.polygons.slotSiroIta[4]).toBeLessThan(1100);
-    expect(meas.polygons.slotTopBanner[5]).toBeLessThan(165);
+    // Footage f965-1040: the white band runs from x - y = 850 to 1185, the banner from y 88 to 208.
+    const band = [];
+    for (let i = 0; i < meas.polygons.slotSiroIta.length; i += 2) {
+      band.push(meas.polygons.slotSiroIta[i] - meas.polygons.slotSiroIta[i + 1]);
+    }
+    expect(Math.min(...band)).toBeGreaterThanOrEqual(810);
+    expect(Math.max(...band)).toBe(1185);
+    expect(meas.polygons.slotTopBanner[5]).toBe(208);
   });
 
-  it('fixes BUG-UX-03: hides underlying itemList rows during detailCompare, removes + crosshairs, fixes badge clipping/E-offset, and backs Guide prompt', async () => {
+  it('fixes BUG-UX-03: hides underlying itemList rows during detailCompare, removes + crosshairs, fixes badge clipping/E-offset, and shades the Guide prompt', async () => {
     const fs = await import('node:fs');
     const THREE = await import('three');
     const meas = JSON.parse(fs.readFileSync('data/measurements/equip-layout.json', 'utf8'));
 
-    // 1. Role badge stays cleanly inside [0..1920] without left-edge clipping
-    const roleBadgeWidth = sprites.SPR_UI_Camp.frames['0'][1112].width;
-    expect(meas.partyList.roleBadgeX).toBeGreaterThanOrEqual(24);
-    expect(meas.partyList.roleBadgeX + roleBadgeWidth * meas.partyList.roleBadgeScale).toBeLessThan(220);
+    // 1. The role badge comes from the shared party row and stays inside the screen
+    const row = (measurements['camp-common'] as { partyRow: { roleCentreX: number } }).partyRow;
+    const badgeHalf = sprites.SPR_UI_Camp.frames['0'][240].width / 2;
+    expect(meas.partyList.rowX + row.roleCentreX - badgeHalf).toBeGreaterThanOrEqual(0);
 
     // 2. Equipped E badge sits cleanly between category icon and item name without overlapping Outenta Mitsuyo
     const iconWidth = sprites.SPR_UI_ItemIcon_00_XSX.frames['0'][22].width;
     const badgeEWidth = sprites.SPR_UI_Camp.frames['0'][1117].width;
-    expect(meas.itemList.iconX + iconWidth * meas.itemList.iconScale).toBeLessThanOrEqual(meas.itemList.badgeEX);
+    // Footage f1040: the badge sits on the icon's upper right corner, left of the name.
+    const badgeRight = meas.itemList.badgeEX + badgeEWidth * meas.itemList.badgeEScale;
+    expect(Math.abs(badgeRight - (meas.itemList.iconX + iconWidth * meas.itemList.iconScale))).toBeLessThan(20);
     expect(meas.itemList.badgeEX + badgeEWidth * meas.itemList.badgeEScale).toBeLessThan(meas.itemList.nameX);
-
-    // 3. Guide prompt dark translucent backing polygon & stronger shadow
-    expect(meas.colors.guideBacking[3]).toBeGreaterThanOrEqual(0.7);
-    expect(meas.colors.guideShadow[3]).toBeGreaterThanOrEqual(0.85);
-    expect(Array.isArray(meas.polygons.guideBacking)).toBe(true);
-    expect(meas.polygons.guideBacking.length).toBeGreaterThanOrEqual(8);
 
     // 4. Scene-level render checks across partyList, itemList, and detailCompare
     const renderedScenes = new Map<string, import('three').Scene>();
@@ -256,14 +258,17 @@ describe('screen/equip (equip.partyList, equip.slotSelect, equip.itemList, equip
     equip.enter({ screenId: 'root', subStateId: 'root.idle', enteredAt: 0, frame: 858 }, 858);
     equip.render(920);
     expect(sceneContainsUv(renderedScenes.get('equip-sprites'), crosshairSpr.u0, crosshairSpr.v0)).toBe(false);
-    // Overlay scene should contain dark guide backing polygon mesh
-    const overlayPartyMeshes: import('three').Mesh[] = [];
+    // The guide prompt darkens the picture behind its glyphs with a multiplied card, not with a drawn box (footage f930)
+    const multiplied: import('three').Mesh[] = [];
+    const boxes: import('three').Mesh[] = [];
     renderedScenes.get('equip-overlay')?.traverse((o) => {
-      if (o instanceof THREE.Mesh && !(o.material as import('three').MeshBasicMaterial).map) {
-        overlayPartyMeshes.push(o);
-      }
+      if (!(o instanceof THREE.Mesh)) return;
+      const mat = o.material as import('three').MeshBasicMaterial;
+      if (mat.blending === THREE.CustomBlending && mat.blendDst === THREE.SrcColorFactor) multiplied.push(o);
+      if (o.geometry.getAttribute('uv') === undefined) boxes.push(o);
     });
-    expect(overlayPartyMeshes.length).toBeGreaterThanOrEqual(1);
+    expect(multiplied.length).toBeGreaterThanOrEqual(1);
+    expect(boxes.length).toBe(0);
 
     // Move to slotSelect -> itemList
     fsm.dispatch('confirm');

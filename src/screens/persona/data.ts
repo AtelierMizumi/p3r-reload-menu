@@ -80,6 +80,8 @@ export interface PersonaMeasurements {
     readonly rowStepY: number;
     readonly selectedOffsetY: number;
     readonly belowSelectedOffsetY: number;
+    /** The persona shows up this many frames after the list. */
+    readonly modelDelayFrames: number;
     readonly selectedTextShiftX: number;
     readonly selectedBarX: number;
     readonly selectedBarWidth: number;
@@ -138,10 +140,6 @@ export interface PersonaMeasurements {
     readonly lineScaleY: number;
     readonly shadowOffsetX: number;
     readonly shadowOffsetY: number;
-    readonly confettiShards?: ReadonlyArray<{
-      readonly points: readonly number[];
-      readonly tint: 'pink' | 'orange';
-    }>;
   };
   readonly status: {
     readonly bannerAngleDeg: number;

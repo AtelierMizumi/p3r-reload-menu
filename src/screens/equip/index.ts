@@ -19,6 +19,7 @@ import {
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
 import {
   createCharaBlitMaterial,
+  setCharaBlitShadow,
   setCharaBlitShadowSurfaceMask,
   type CharaDropShadowConfig,
 } from '../../render/charaBlit';
@@ -36,9 +37,13 @@ import {
   type LayerDef,
 } from '../../render/compositor';
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
+import { buildTextRun, glyphRunCanvasHeight, renderGlyphRunToTexture } from '../../render/text';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { CAMP_COMMON } from '../shared/campCommon';
+import { charaShadowOffset, FRAMES_PER_NATIVE_FRAME } from '../shared/charaShadow';
 import { evaluateAnimFrames } from '../shared/easing';
+import { createGuidePrompt } from '../shared/guidePrompt';
 import {
   clearKeyHelpHitRegions,
   drawKeyHelpBar,
@@ -48,6 +53,7 @@ import {
   getPlatformButtonSprite,
   registerKeyHelpHitRegion,
 } from '../shared/keyhelp';
+import { drawPartyRow, partyRowDropFrames, partyRowDropY, partyRowPolygons } from '../shared/partyPanel';
 
 export type EquipSlotKey = 'weapon' | 'armor' | 'footwear' | 'accessory' | 'outfit';
 
@@ -111,8 +117,6 @@ interface EquipLayoutMeasurement {
     readonly slotStaggerInterval: number;
     readonly slotStaggerBaseDelay: number;
     readonly slotStaggerSlideDist: number;
-    readonly selectedPartyOffsetX: number;
-    readonly selectedPartyScaleX: number;
     readonly slotCancelFlashFrames: number;
   };
   readonly colors: Record<string, RgbaTuple>;
@@ -138,17 +142,15 @@ interface EquipLayoutMeasurement {
     readonly rowX: number;
     readonly rowY0: number;
     readonly rowPitch: number;
-    readonly rowHeight: number;
-    readonly rowScaleX: number;
-    readonly rowScaleY: number;
-    readonly selectedWhitePolygon: readonly number[];
-    readonly selectedRedBorderPolygon: readonly number[];
-    readonly roleBadgeX: number;
-    readonly roleBadgeYOffset: number;
-    readonly roleBadgeScale: number;
-    readonly nameCenterX: number;
-    readonly nameYOffset: number;
-    readonly nameFontSize: number;
+    readonly barRightTopX: number;
+    readonly barRightBotX: number;
+    readonly nameCentreX: number;
+    readonly dropLeadFrames: number;
+    readonly returnDelayFrames: number;
+    readonly redCursorLeftX: number;
+    readonly redCursorDx: number;
+    readonly redCursorDy: number;
+    readonly redCursorDelayFrames: number;
     readonly crosshairX: number;
     readonly crosshairY: number;
     readonly crosshairScale: number;
@@ -160,19 +162,22 @@ interface EquipLayoutMeasurement {
       readonly pillScaleY: number;
       readonly labelScaleX: number;
       readonly labelScaleY: number;
+      readonly iconX: number;
+      readonly iconYOffset: number;
+      readonly iconScale: number;
       readonly itemNameX: number;
       readonly itemNameYOffset: number;
-      readonly itemNameFontSize: number;
+      readonly slideLeadFrames: number;
     };
   };
+  readonly slotSweep: { readonly delayFrames: number; readonly returnLeadFrames: number; readonly from: number; readonly to: number };
   readonly slotSelect: {
-    readonly portraitX: number;
-    readonly portraitY: number;
-    readonly portraitScaleX: number;
-    readonly portraitScaleY: number;
-    readonly roleBadgeX: number;
-    readonly roleBadgeY: number;
-    readonly roleBadgeScale: number;
+    readonly roleBoxPolygon: readonly number[];
+    readonly bannerX: number;
+    readonly bannerY: number;
+    readonly bannerSize: number;
+    readonly redCursorDelayFrames: number;
+    readonly bumperStretchX: number;
     readonly chevronLeftX: number;
     readonly chevronRightX: number;
     readonly chevronY: number;
@@ -183,7 +188,6 @@ interface EquipLayoutMeasurement {
     readonly bumperFontSize: number;
     readonly charaNameCenterX: number;
     readonly charaNameY: number;
-    readonly charaNameFontSize: number;
     readonly crosshairX: number;
     readonly crosshairY: number;
     readonly crosshairScale: number;
@@ -253,7 +257,8 @@ interface EquipLayoutMeasurement {
     readonly equippedBarY: number;
     readonly equippedNameX: number;
     readonly equippedNameY: number;
-    readonly equippedNameFontSize: number;
+    readonly equippedIconX: number;
+    readonly equippedIconY: number;
     readonly equippedStatY: number;
     readonly equippedStat1X: number;
     readonly equippedStat2X: number;
@@ -273,6 +278,8 @@ interface EquipLayoutMeasurement {
     readonly nameYOffset: number;
     readonly nameFontSize: number;
     readonly arrowScale: number;
+    readonly arrowYOffset: number;
+    readonly statDigitScale: number;
     readonly dotScale: number;
     readonly arrow1X: number;
     readonly stat1X: number;
@@ -332,7 +339,8 @@ interface EquipLayoutMeasurement {
     readonly equipCategoryIcons: Record<string, number>;
     readonly statLabels: Record<string, number>;
     readonly crosshair: number;
-    readonly chevronRight: number;
+    readonly chevronFill: number;
+    readonly chevronOutline: number;
     readonly compareArrowDown: number;
     readonly statDot: number;
     readonly equippedE: number;
@@ -415,6 +423,28 @@ const SLOT_KEYS: readonly EquipSlotKey[] = ['weapon', 'armor', 'footwear', 'acce
 const EMPTY_ITEM_DISPLAY = '---';
 
 const srgbTmpColor = new THREE.Color();
+
+const FONT_ID_SKIP = 'Font_FOT-SkipPro-E';
+
+const SWEEP_VERT = /* glsl */ `
+varying vec2 vPos;
+void main() {
+  vPos = position.xy;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const SWEEP_FRAG = /* glsl */ `
+struct Edge { vec3 normal; float constant; };
+uniform vec3 uColor;
+uniform Edge uEdge;
+varying vec2 vPos;
+void main() {
+  float side = dot(uEdge.normal.xy, vPos) + uEdge.constant;
+  gl_FragColor = vec4(uColor, clamp(side + 0.5, 0.0, 1.0));
+  #include <colorspace_fragment>
+}
+`;
 
 function setBasicColor(mat: THREE.MeshBasicMaterial, rgba: RgbaTuple): void {
   mat.color.setRGB(rgba[0], rgba[1], rgba[2], THREE.SRGBColorSpace);
@@ -606,6 +636,20 @@ function wrapTextLines(str: string, maxChars: number): string[] {
   return lines;
 }
 
+/** Flat colour drawn only on the positive side of `edge`, given in logical pixels. */
+function createSweepMaterial(rgba: RgbaTuple, edge: THREE.Plane): THREE.ShaderMaterial {
+  const [r, g, b] = srgbToLinearTuple(rgba);
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Vector3(r, g, b) }, uEdge: { value: edge } },
+    vertexShader: SWEEP_VERT,
+    fragmentShader: SWEEP_FRAG,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
 /** Create the Camp Equip screen module (`equip.partyList`, `equip.slotSelect`, `equip.itemList`, `equip.detailCompare`). */
 export function createEquipScreen(): EquipScreenModule {
   const equipParams = params.DT_CampParamEquip.NewRow as Record<string, unknown>;
@@ -664,10 +708,13 @@ export function createEquipScreen(): EquipScreenModule {
   const watermarkScene = create2DScene('equip-watermark');
   const charaScene = create2DScene('equip-chara3d');
   const panelScene = create2DScene('equip-panels');
+  const rowScene = create2DScene('equip-rows');
+  const portraitScene = create2DScene('equip-portraits');
   const sprScene = create2DScene('equip-sprites');
   const textScene = create2DScene('equip-text');
   const overlayScene = create2DScene('equip-overlay');
 
+  const LINEAR_SUMMARY_LABEL = srgbToLinearTuple(EQUIP_MEAS.colors.summaryLabel);
   const LINEAR_WHITE = srgbToLinearTuple(EQUIP_MEAS.colors.white);
   const LINEAR_BLACK = srgbToLinearTuple(EQUIP_MEAS.colors.black);
   const LINEAR_PILL_NAVY = srgbToLinearTuple(EQUIP_MEAS.colors.pillNavy);
@@ -697,12 +744,16 @@ export function createEquipScreen(): EquipScreenModule {
   const confirmFlashMat = createBasicMaterial2D({ opacity: C.confirmFlashAlpha });
   setBasicColor(confirmFlashMat, EQUIP_MEAS.colors.white);
 
-  const partySiroItaMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.polygons.partyListSiroIta), whiteMat);
+  // The party list opens on a navy plate; the white one sweeps across it from the upper right.
+  const partyAoItaMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.polygons.partyListSiroIta), navyMat);
+  const sweepPlane = new THREE.Plane(new THREE.Vector3(1, -1, 0), 0);
+  const sweepMat = createSweepMaterial(EQUIP_MEAS.colors.white, sweepPlane);
+  const partySiroItaMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.polygons.partyListSiroIta), sweepMat);
   const slotAoItaMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.polygons.slotAoIta), navyMat);
   const slotSiroItaMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.polygons.slotSiroIta), whiteMat);
   const flapShadowMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.polygons.topRightFlapShadow), cornerShadowMat);
   const flapMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.polygons.topRightFlap), whiteMat);
-  bgPolyScene.add(slotAoItaMesh, slotSiroItaMesh, partySiroItaMesh, flapShadowMesh, flapMesh);
+  bgPolyScene.add(slotAoItaMesh, slotSiroItaMesh, partyAoItaMesh, partySiroItaMesh, flapShadowMesh, flapMesh);
   const partySiroShadowMaskMesh = createMesh2D(partySiroItaMesh.geometry, whiteMat);
   const slotSiroShadowMaskMesh = createMesh2D(slotSiroItaMesh.geometry, whiteMat);
   const flapShadowMaskMesh = createMesh2D(flapMesh.geometry, whiteMat);
@@ -735,7 +786,6 @@ export function createEquipScreen(): EquipScreenModule {
   const charaBlitMesh = createMesh2D(charaQuadGeom, charaBlitMat, EQUIP_MEAS.chara.offsetX, EQUIP_MEAS.chara.offsetY, 0);
   charaScene.add(charaBlitMesh);
 
-  const partyRowRedMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.partyList.selectedRedBorderPolygon), redMat);
   const slotTopBannerMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.polygons.slotTopBanner), whiteMat);
   const slotSelectedRedMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.polygons.slotSelectedRedBorder), redMat);
   const slotSelectedBarMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.polygons.slotSelectedBar), whiteMat);
@@ -757,7 +807,6 @@ export function createEquipScreen(): EquipScreenModule {
     compareBgMat,
   );
   panelScene.add(
-    partyRowRedMesh,
     slotTopBannerMesh,
     slotSelectedRedMesh,
     slotSelectedBarMesh,
@@ -768,17 +817,13 @@ export function createEquipScreen(): EquipScreenModule {
     comparePanelMesh,
   );
 
+  const portraitBatch = createSpriteBatch();
+  const guidePrompt = createGuidePrompt();
   const sprBatch = createSpriteBatch();
   const overlayBatch = createSpriteBatch();
   let lastSteadyUiKey = '';
   const releaseShardRedMat = guardPooledDispose(shardRedMat);
   const releaseShardBlueMat = guardPooledDispose(shardBlueMat);
-  const guideBackingMat = createBasicMaterial2D({ opacity: EQUIP_MEAS.colors.guideBacking[3] });
-  setBasicColor(guideBackingMat, EQUIP_MEAS.colors.guideBacking);
-  const guideBackingGeom = createPolygonGeometry(EQUIP_MEAS.polygons.guideBacking);
-  const releaseGuideBackingMat = guardPooledDispose(guideBackingMat);
-  const releaseGuideBackingGeom = guardPooledDispose(guideBackingGeom);
-  const guideBackingMesh = createMesh2D(guideBackingGeom, guideBackingMat);
   const equipShardEntries = (EQUIP_MEAS.chara.shards ?? []).map((shard) => {
     const geom = createPolygonGeometry(shard.points);
     const releaseGeom = guardPooledDispose(geom);
@@ -824,7 +869,7 @@ export function createEquipScreen(): EquipScreenModule {
       [...urls].map(async (url) => {
         const img = await loadTextureImage(url);
         if (img) {
-          const tex = createImageTexture(img, false);
+          const tex = createImageTexture(img, false, { colorSpace: THREE.SRGBColorSpace });
           uiTextures.set(url, tex);
           if (maskUrl && url === maskUrl) {
             charaBlitMat.uniforms.uHeroMaskTex.value = tex;
@@ -887,8 +932,7 @@ export function createEquipScreen(): EquipScreenModule {
           scene: whiteShadowMaskScene,
           camera: cam,
           render: () => {
-            partySiroShadowMaskMesh.visible = partySiroItaMesh.visible;
-            partySiroShadowMaskMesh.position.copy(partySiroItaMesh.position);
+            partySiroShadowMaskMesh.visible = partyAoItaMesh.visible;
             slotSiroShadowMaskMesh.visible = slotSiroItaMesh.visible;
             flapShadowMaskMesh.visible = flapMesh.visible;
           },
@@ -909,6 +953,8 @@ export function createEquipScreen(): EquipScreenModule {
           camera: cam,
         },
         { id: 'equip-panels', target: null, blendMode: 'normal', scene: panelScene, camera: cam },
+        { id: 'equip-rows', target: null, blendMode: 'normal', scene: rowScene, camera: cam },
+        { id: 'equip-portraits', target: null, blendMode: 'normal', scene: portraitScene, camera: cam },
         { id: 'equip-sprites', target: null, blendMode: 'normal', scene: sprScene, camera: cam },
         { id: 'equip-text', target: null, blendMode: 'normal', scene: textScene, camera: cam },
         { id: 'equip-overlay', target: null, blendMode: 'normal', scene: overlayScene, camera: cam },
@@ -1018,6 +1064,7 @@ export function createEquipScreen(): EquipScreenModule {
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.flipY = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.needsUpdate = true;
@@ -1034,12 +1081,12 @@ export function createEquipScreen(): EquipScreenModule {
     y: number,
     fontSize: number,
     color: RgbaTuple,
-    options: { family?: string; outline?: boolean; italic?: boolean; centerX?: boolean } = {},
+    options: { family?: string; outline?: boolean; italic?: boolean; centerX?: boolean; stretchX?: number } = {},
   ): void {
     const entry = getOrCreateTextTexture(str, fontSize, color, options);
     if (!entry) return;
     const drawX = options.centerX ? x - entry.w * HALF : x - C.textCanvasPad;
-    const geom = createRectGeometry(0, 0, entry.w, entry.h);
+    const geom = createRectGeometry(0, 0, entry.w * (options.stretchX ?? 1), entry.h);
     const uv = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
     geom.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     const mat = createBasicMaterial2D({ map: entry.tex, opacity: color[3] });
@@ -1117,19 +1164,7 @@ export function createEquipScreen(): EquipScreenModule {
       offsetX: g.shadowOffsetX,
       offsetY: g.shadowOffsetY,
     };
-    const promptSpr = campFrames[promptIndex];
-    if (promptSpr) {
-      drawSpriteWithShadow(batch, promptSpr, { x: promptX, y: g.y, scaleX: g.scale, scaleY: g.scale, color: LINEAR_WHITE }, guideShadow);
-    }
-    const guideDx = promptX - g.promptX;
-    const labelSpr = campFrames[EQUIP_MEAS.sprites.guideLabel];
-    if (labelSpr) {
-      drawSpriteWithShadow(batch, labelSpr, { x: g.labelX + guideDx, y: g.labelY, scaleX: g.labelScale, scaleY: g.labelScale, color: LINEAR_WHITE }, guideShadow);
-    }
-    const lineSpr = campFrames[EQUIP_MEAS.sprites.guideLine];
-    if (lineSpr) {
-      drawSpriteWithShadow(batch, lineSpr, { x: g.lineX + guideDx, y: g.lineY, scaleX: g.lineScaleX, scaleY: g.lineScaleY, color: LINEAR_WHITE }, guideShadow);
-    }
+    overlayScene.add(guidePrompt.build(promptIndex, promptX, g.y, resolveUiTexture));
 
     clearKeyHelpHitRegions();
     const baseEntries = [
@@ -1227,18 +1262,17 @@ export function createEquipScreen(): EquipScreenModule {
     }
 
     if (item?.effectText) {
-      addTextMesh(textScene, item.effectText, ef.textX, ef.textY, ef.textFontSize, EQUIP_MEAS.colors.white);
+      addRunMesh(item.effectText, CAMP_COMMON.textStyles.body, EQUIP_MEAS.colors.unselectedCyan, ef.textX, ef.textY);
     }
     if (item?.helpText) {
       const lines = wrapTextLines(item.helpText, C.effectLineMaxChars);
       for (let i = 0; i < lines.length; i += 1) {
-        addTextMesh(
-          textScene,
+        addRunMesh(
           lines[i],
+          CAMP_COMMON.textStyles.body,
+          EQUIP_MEAS.colors.unselectedCyan,
           ef.descX,
           ef.descY + i * ef.descLineHeight,
-          ef.descFontSize,
-          EQUIP_MEAS.colors.white,
         );
       }
     }
@@ -1246,73 +1280,88 @@ export function createEquipScreen(): EquipScreenModule {
 
   function drawTopCharacterBanner(member: PartyFixtureMember): void {
     const sl = EQUIP_MEAS.slotSelect;
-    const rowSprCfg = EQUIP_MEAS.sprites.partyRows[member.characterId];
-    const portraitSpr = rowSprCfg ? campFrames[rowSprCfg.selected] : undefined;
-    if (portraitSpr) {
-      drawSprite(sprBatch, portraitSpr, {
-        x: sl.portraitX,
-        y: sl.portraitY,
-        scaleX: sl.portraitScaleX,
-        scaleY: sl.portraitScaleY,
-        color: LINEAR_WHITE,
+    if (member.roleId in CAMP_COMMON.partyRow.roleSprites) addRowPolygon(sl.roleBoxPolygon, blackMat);
+    drawPartyRow(portraitBatch, sprBatch, member, { x: sl.bannerX, y: sl.bannerY, selected: true }, false, sl.bannerSize);
+    const fill = campFrames[EQUIP_MEAS.sprites.chevronFill];
+    const outline = campFrames[EQUIP_MEAS.sprites.chevronOutline];
+    for (const [x, angleDeg] of [[sl.chevronLeftX, 0], [sl.chevronRightX, C.flipAngleDeg]] as const) {
+      const at = { x, y: sl.chevronY, scaleX: sl.chevronScale, scaleY: sl.chevronScale, originX: HALF, originY: HALF, angleDeg };
+      if (fill) drawSprite(sprBatch, fill, { ...at, color: LINEAR_RED });
+      if (outline) drawSprite(sprBatch, outline, { ...at, color: LINEAR_WHITE });
+    }
+    for (const [label, x] of [['L', sl.bumperLeftX], ['R', sl.bumperRightX]] as const) {
+      addTextMesh(textScene, label, x, sl.bumperY, sl.bumperFontSize, EQUIP_MEAS.colors.white, {
+        family: bumperFontFamily,
+        outline: true,
+        italic: true,
+        stretchX: sl.bumperStretchX,
       });
     }
-    const badgeIdx = EQUIP_MEAS.sprites.roleBadges[member.roleId];
-    const badgeSpr = badgeIdx !== undefined ? campFrames[badgeIdx] : undefined;
-    if (badgeSpr) {
-      drawSprite(sprBatch, badgeSpr, {
-        x: sl.roleBadgeX,
-        y: sl.roleBadgeY,
-        scaleX: sl.roleBadgeScale,
-        scaleY: sl.roleBadgeScale,
-        color: LINEAR_WHITE,
-      });
-    }
-    const chevronSpr = campFrames[EQUIP_MEAS.sprites.chevronRight];
-    if (chevronSpr) {
-      drawSprite(sprBatch, chevronSpr, {
-        x: sl.chevronLeftX + chevronSpr.width * sl.chevronScale,
-        y: sl.chevronY + chevronSpr.height * sl.chevronScale,
-        scaleX: sl.chevronScale,
-        scaleY: sl.chevronScale,
-        angleDeg: C.flipAngleDeg,
-        color: LINEAR_RED,
-      });
-      drawSprite(sprBatch, chevronSpr, {
-        x: sl.chevronRightX,
-        y: sl.chevronY,
-        scaleX: sl.chevronScale,
-        scaleY: sl.chevronScale,
-        color: LINEAR_RED,
-      });
-    }
-    addTextMesh(textScene, 'L', sl.bumperLeftX, sl.bumperY, sl.bumperFontSize, EQUIP_MEAS.colors.white, {
-      family: bumperFontFamily,
-      outline: true,
-      italic: true,
-    });
-    addTextMesh(textScene, 'R', sl.bumperRightX, sl.bumperY, sl.bumperFontSize, EQUIP_MEAS.colors.white, {
-      family: bumperFontFamily,
-      outline: true,
-      italic: true,
-    });
-    addTextMesh(
-      textScene,
+    addRunMesh(
       resolveCharacterName(member.characterId),
+      CAMP_COMMON.textStyles.list,
+      EQUIP_MEAS.colors.black,
       sl.charaNameCenterX,
       sl.charaNameY,
-      sl.charaNameFontSize,
-      EQUIP_MEAS.colors.black,
-      { centerX: true },
+      true,
     );
   }
 
-  function renderPartyList(slideX: number): void {
+  function addRowPolygon(points: readonly number[], mat: THREE.Material): void {
+    rowScene.add(createMesh2D(createPolygonGeometry(points), mat));
+  }
+
+  /** Text in the game's own font metrics, unlike addTextMesh which leaves spacing to the browser. */
+  function addRunMesh(
+    str: string,
+    style: (typeof CAMP_COMMON.textStyles)['body'],
+    color: RgbaTuple,
+    x: number,
+    y: number,
+    centred = false,
+  ): void {
+    if (typeof document === 'undefined') return;
+    const key = `run|${str}|${style.fontSize}|${color.join(',')}`;
+    let entry = textTextureCache.get(key);
+    if (!entry) {
+      const run = buildTextRun(str, FONT_ID_SKIP, style);
+      const tex = renderGlyphRunToTexture(run, { color, flipY: false });
+      tex.colorSpace = THREE.SRGBColorSpace;
+      entry = { tex, w: Math.ceil(run.width), h: glyphRunCanvasHeight(run) };
+      textTextureCache.set(key, entry);
+    }
+    const geom = createRectGeometry(0, 0, entry.w, entry.h);
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+    const mat = createBasicMaterial2D({ map: entry.tex, opacity: 1 });
+    textScene.add(createMesh2D(geom, mat, centred ? x - entry.w * HALF : x, y, 0));
+  }
+
+  function clearRows(): void {
+    for (const child of [...rowScene.children]) {
+      rowScene.remove(child);
+      if (child instanceof THREE.Mesh) child.geometry.dispose();
+    }
+    portraitBatch.clear();
+  }
+
+  /** White plate of the party list, cut to where its diagonal edge has got to on the way in. */
+  function sweepWhitePlate(elapsed: number): void {
+    const t = evaluateAnimFrames(
+      String(equipParams.EquipInSiroItaAnimType),
+      elapsed - EQUIP_MEAS.slotSweep.delayFrames,
+      Number(equipParams.EquipInSiroItaWait) * FRAMES_PER_NATIVE_FRAME,
+      Number(equipParams.EquipInSiroItaFrame) * FRAMES_PER_NATIVE_FRAME,
+    );
+    const { from, to } = EQUIP_MEAS.slotSweep;
+    sweepPlane.constant = -(from + (to - from) * t);
+    partySiroItaMesh.visible = t > 0;
+  }
+
+  function renderPartyList(elapsed: number): void {
     const pl = EQUIP_MEAS.partyList;
     const selectedMember = getSelectedMember();
 
-    partySiroItaMesh.visible = true;
-    partySiroItaMesh.position.set(slideX, 0, 0);
+    partyAoItaMesh.visible = true;
     slotAoItaMesh.visible = false;
     slotSiroItaMesh.visible = false;
     slotTopBannerMesh.visible = false;
@@ -1324,81 +1373,77 @@ export function createEquipScreen(): EquipScreenModule {
     equipConfirmFlashMesh.visible = false;
     comparePanelMesh.visible = false;
 
-    partyRowRedMesh.visible = true;
-    partyRowRedMesh.position.set(0, partyIndex * pl.rowPitch, 0);
-
+    const inDist = Number(equipParams.EquipInPartyPanelDist);
+    const dropElapsed = elapsed - Number(equipParams.EquipInPartyPanelWait) * FRAMES_PER_NATIVE_FRAME + pl.dropLeadFrames;
+    const row = CAMP_COMMON.partyRow;
+    const barRight = [pl.barRightTopX - pl.rowX, pl.barRightBotX - pl.rowX] as const;
     for (let i = 0; i < partyMembers.length; i += 1) {
       const m = partyMembers[i];
       const selected = i === partyIndex;
-      const rowY = pl.rowY0 + i * pl.rowPitch;
-      const sprCfg = EQUIP_MEAS.sprites.partyRows[m.characterId];
-      const rowSpr = sprCfg ? campFrames[selected ? sprCfg.selected : sprCfg.unselected] : undefined;
-      if (rowSpr) {
-        drawSprite(sprBatch, rowSpr, {
-          x: selected ? pl.rowX + C.selectedPartyOffsetX : pl.rowX,
-          y: rowY,
-          scaleX: selected ? C.selectedPartyScaleX : pl.rowScaleX,
-          scaleY: pl.rowScaleY,
-          color: LINEAR_WHITE,
-        });
+      const dropY = partyRowDropY(dropElapsed, i, partyMembers.length, inDist);
+      if (dropY === null) continue;
+      const placement = { x: pl.rowX, y: pl.rowY0 + i * pl.rowPitch + dropY, selected, barRight };
+      const polys = partyRowPolygons(m.roleId, placement);
+      if (selected && elapsed >= pl.redCursorDelayFrames) {
+        const top = placement.y + pl.redCursorDy;
+        addRowPolygon(
+          [
+            pl.redCursorLeftX, top,
+            pl.barRightTopX + pl.redCursorDx, top,
+            pl.barRightBotX + pl.redCursorDx, top + row.height,
+            pl.redCursorLeftX, top + row.height,
+          ],
+          redMat,
+        );
       }
-      const badgeIdx = EQUIP_MEAS.sprites.roleBadges[m.roleId];
-      const badgeSpr = badgeIdx !== undefined ? campFrames[badgeIdx] : undefined;
-      if (badgeSpr) {
-        drawSprite(sprBatch, badgeSpr, {
-          x: pl.roleBadgeX,
-          y: rowY + pl.roleBadgeYOffset,
-          scaleX: pl.roleBadgeScale,
-          scaleY: pl.roleBadgeScale,
-          color: LINEAR_WHITE,
-        });
-      }
-      addTextMesh(
-        textScene,
+      if (polys.roleBox) addRowPolygon(polys.roleBox, blackMat);
+      addRowPolygon(polys.bar, selected ? whiteMat : blackMat);
+      drawPartyRow(portraitBatch, sprBatch, m, placement, false);
+      addRunMesh(
         resolveCharacterName(m.characterId),
-        pl.nameCenterX,
-        rowY + pl.nameYOffset,
-        pl.nameFontSize,
+        CAMP_COMMON.textStyles.list,
         selected ? EQUIP_MEAS.colors.black : EQUIP_MEAS.colors.white,
-        { centerX: true },
+        pl.nameCentreX,
+        placement.y + row.nameY,
+        true,
       );
     }
 
     const ss = pl.slotSummary;
+    const slide = evaluateAnimFrames(
+      String(equipParams.EquipInCharaEquipSlideAnimType),
+      elapsed + ss.slideLeadFrames,
+      Number(equipParams.EquipInCharaEquipSlideWait) * FRAMES_PER_NATIVE_FRAME,
+      Number(equipParams.EquipInCharaEquipSlideFrame) * FRAMES_PER_NATIVE_FRAME,
+    );
+    if (slide <= 0) return;
+    const slideY = (1 - slide) * Number(equipParams.EquipInCharaEquipDist);
     const pillSpr = campFrames[EQUIP_MEAS.sprites.slotSummaryPills.pill];
     for (let s = 0; s < SLOT_KEYS.length; s += 1) {
       const slotKey = SLOT_KEYS[s];
-      const py = ss.pillY0 + s * ss.pillPitch;
+      const py = ss.pillY0 + s * ss.pillPitch + slideY;
       if (pillSpr) {
         drawSprite(sprBatch, pillSpr, {
-          x: ss.pillX + slideX,
-          y: py,
-          scaleX: ss.pillScaleX,
-          scaleY: ss.pillScaleY,
-          color: LINEAR_PILL_NAVY,
+          x: ss.pillX, y: py, scaleX: ss.pillScaleX, scaleY: ss.pillScaleY, color: LINEAR_PILL_NAVY,
         });
       }
       const lblIdx = EQUIP_MEAS.sprites.slotSummaryPills[slotKey];
       const lblSpr = lblIdx !== undefined ? campFrames[lblIdx] : undefined;
       if (lblSpr) {
         drawSprite(sprBatch, lblSpr, {
-          x: ss.pillX + slideX,
-          y: py,
-          scaleX: ss.labelScaleX,
-          scaleY: ss.labelScaleY,
-          color: LINEAR_WHITE,
+          x: ss.pillX, y: py, scaleX: ss.labelScaleX, scaleY: ss.labelScaleY, color: LINEAR_SUMMARY_LABEL,
+        });
+      }
+      const iconIdx = EQUIP_MEAS.sprites.equipCategoryIcons[slotKey];
+      const iconSpr = iconIdx !== undefined ? itemIconFrames[iconIdx] : undefined;
+      if (iconSpr) {
+        drawSprite(sprBatch, iconSpr, {
+          x: ss.iconX, y: py + ss.iconYOffset, scaleX: ss.iconScale, scaleY: ss.iconScale, color: LINEAR_WHITE,
         });
       }
       const eqId = getEquippedId(selectedMember.characterId, slotKey);
       const itemName = eqId ? (itemLookup.get(eqId)?.name ?? eqId) : EMPTY_ITEM_DISPLAY;
-      addTextMesh(
-        textScene,
-        itemName,
-        ss.itemNameX + slideX,
-        py + ss.itemNameYOffset,
-        ss.itemNameFontSize,
-        EQUIP_MEAS.colors.black,
-      );
+      addRunMesh(itemName, CAMP_COMMON.textStyles.body, EQUIP_MEAS.colors.black, ss.itemNameX, py + ss.itemNameYOffset);
     }
   }
 
@@ -1416,12 +1461,12 @@ export function createEquipScreen(): EquipScreenModule {
     const showSelectedBar = elapsedSub >= selectedRowDelay && !inCancelFlash;
 
     partySiroItaMesh.visible = false;
-    partyRowRedMesh.visible = false;
+    partyAoItaMesh.visible = false;
     slotAoItaMesh.visible = true;
     slotSiroItaMesh.visible = true;
     slotTopBannerMesh.visible = true;
     slotSelectedBarMesh.visible = showSelectedBar;
-    slotSelectedRedMesh.visible = showSelectedBar;
+    slotSelectedRedMesh.visible = showSelectedBar && elapsedSub >= sl.redCursorDelayFrames;
     itemEquippedBarMesh.visible = false;
     itemSelectedBarMesh.visible = false;
     itemSelectedRedMesh.visible = false;
@@ -1472,14 +1517,14 @@ export function createEquipScreen(): EquipScreenModule {
           y: ry + sl.labelOffsetY,
           scaleX: sl.labelScaleX,
           scaleY: sl.labelScaleY,
-          color: isSelected ? LINEAR_WHITE : LINEAR_CYAN,
+          color: isSelected ? LINEAR_WHITE : LINEAR_SUMMARY_LABEL,
         });
       }
 
       const catIconIdx = EQUIP_MEAS.sprites.equipCategoryIcons[slotKey];
       const catIconSpr = catIconIdx !== undefined ? itemIconFrames[catIconIdx] : undefined;
       if (catIconSpr) {
-        drawSprite(sprBatch, catIconSpr, {
+        drawSprite(portraitBatch, catIconSpr, {
           x: sl.iconX,
           y: ry + sl.iconYOffset,
           scaleX: sl.iconScale,
@@ -1490,13 +1535,12 @@ export function createEquipScreen(): EquipScreenModule {
 
       const eqId = getEquippedId(member.characterId, slotKey);
       const itemName = eqId ? (itemLookup.get(eqId)?.name ?? eqId) : EMPTY_ITEM_DISPLAY;
-      addTextMesh(
-        textScene,
+      addRunMesh(
         itemName,
+        CAMP_COMMON.textStyles.list,
+        isSelected ? EQUIP_MEAS.colors.black : EQUIP_MEAS.colors.unselectedCyan,
         sl.itemNameX,
         ry + sl.itemNameYOffset,
-        sl.itemNameFontSize,
-        isSelected ? EQUIP_MEAS.colors.black : EQUIP_MEAS.colors.unselectedCyan,
       );
 
       const statTint = isSelected ? LINEAR_BLACK : LINEAR_CYAN;
@@ -1543,7 +1587,6 @@ export function createEquipScreen(): EquipScreenModule {
 
   function renderItemList(showCompare: boolean, frame: number): void {
     const il = EQUIP_MEAS.itemList;
-    const sl = EQUIP_MEAS.slotSelect;
     const member = getSelectedMember();
     const slot = getActiveSlot();
     const candidates = getCandidateItemsInternal();
@@ -1551,7 +1594,7 @@ export function createEquipScreen(): EquipScreenModule {
     const activeEqData = activeEqId ? itemLookup.get(activeEqId) : undefined;
 
     partySiroItaMesh.visible = false;
-    partyRowRedMesh.visible = false;
+    partyAoItaMesh.visible = false;
     slotAoItaMesh.visible = true;
     slotSiroItaMesh.visible = true;
     slotTopBannerMesh.visible = true;
@@ -1595,27 +1638,31 @@ export function createEquipScreen(): EquipScreenModule {
         if (h1) drawSprite(sprBatch, h1, { x: il.equippedCol1HeaderX, y: il.equippedHeaderY, scaleX: il.equippedHeaderScale, scaleY: il.equippedHeaderScale, color: LINEAR_WHITE });
       }
 
-      addTextMesh(
-        textScene,
+      addRunMesh(
         activeEqData?.name ?? EMPTY_ITEM_DISPLAY,
+        CAMP_COMMON.textStyles.list,
+        EQUIP_MEAS.colors.white,
         il.equippedNameX,
         il.equippedNameY,
-        il.equippedNameFontSize,
-        EQUIP_MEAS.colors.white,
       );
 
       if (activeEqData && slot === 'weapon') {
-        drawItalicStatNumber(sprBatch, activeEqData.attack, il.equippedStat1X, il.equippedStatY, sl.statDigitScale, C.equipItemRowDigitAdvance, false, LINEAR_WHITE, LINEAR_DIM_ZERO);
-        drawItalicStatNumber(sprBatch, activeEqData.accuracy, il.equippedStat2X, il.equippedStatY, sl.statDigitScale, C.equipItemRowDigitAdvance, true, LINEAR_WHITE, LINEAR_DIM_ZERO);
+        drawItalicStatNumber(sprBatch, activeEqData.attack, il.equippedStat1X, il.equippedStatY, il.statDigitScale, C.equipItemRowDigitAdvance, false, LINEAR_WHITE, LINEAR_DIM_ZERO);
+        drawItalicStatNumber(sprBatch, activeEqData.accuracy, il.equippedStat2X, il.equippedStatY, il.statDigitScale, C.equipItemRowDigitAdvance, true, LINEAR_WHITE, LINEAR_DIM_ZERO);
       } else if (activeEqData && slot === 'armor') {
-        drawItalicStatNumber(sprBatch, activeEqData.defense, il.equippedStat1X, il.equippedStatY, sl.statDigitScale, C.equipItemRowDigitAdvance, false, LINEAR_WHITE, LINEAR_DIM_ZERO);
+        drawItalicStatNumber(sprBatch, activeEqData.defense, il.equippedStat1X, il.equippedStatY, il.statDigitScale, C.equipItemRowDigitAdvance, false, LINEAR_WHITE, LINEAR_DIM_ZERO);
       } else if (activeEqData && slot === 'footwear') {
-        drawItalicStatNumber(sprBatch, activeEqData.evasion, il.equippedStat1X, il.equippedStatY, sl.statDigitScale, C.equipItemRowDigitAdvance, true, LINEAR_WHITE, LINEAR_DIM_ZERO);
+        drawItalicStatNumber(sprBatch, activeEqData.evasion, il.equippedStat1X, il.equippedStatY, il.statDigitScale, C.equipItemRowDigitAdvance, true, LINEAR_WHITE, LINEAR_DIM_ZERO);
       }
 
       const eSpr = campFrames[EQUIP_MEAS.sprites.equippedE];
       const catIconIdx = EQUIP_MEAS.sprites.equipCategoryIcons[slot];
       const catIconSpr = catIconIdx !== undefined ? itemIconFrames[catIconIdx] : undefined;
+      if (catIconSpr && activeEqId) {
+        drawSprite(portraitBatch, catIconSpr, {
+          x: il.equippedIconX, y: il.equippedIconY, scaleX: il.iconScale, scaleY: il.iconScale, color: LINEAR_WHITE,
+        });
+      }
       const arrowSpr = campFrames[EQUIP_MEAS.sprites.compareArrowDown];
       const dotSpr = campFrames[EQUIP_MEAS.sprites.statDot];
       const qtyPillSpr = campFrames[EQUIP_MEAS.sprites.qtyPill];
@@ -1629,7 +1676,7 @@ export function createEquipScreen(): EquipScreenModule {
         const zeroTint = isSelected ? LINEAR_DIM_ZERO_BLACK : LINEAR_DIM_ZERO;
 
         if (catIconSpr) {
-          drawSprite(sprBatch, catIconSpr, {
+          drawSprite(portraitBatch, catIconSpr, {
             x: il.iconX,
             y: ry + il.iconYOffset,
             scaleX: il.iconScale,
@@ -1648,13 +1695,12 @@ export function createEquipScreen(): EquipScreenModule {
           });
         }
 
-        addTextMesh(
-          textScene,
+        addRunMesh(
           cand.name,
+          CAMP_COMMON.textStyles.list,
+          isSelected ? EQUIP_MEAS.colors.black : EQUIP_MEAS.colors.unselectedCyan,
           il.nameX,
           ry + il.nameYOffset,
-          il.nameFontSize,
-          isSelected ? EQUIP_MEAS.colors.black : EQUIP_MEAS.colors.unselectedCyan,
         );
 
         if (slot === 'weapon') {
@@ -1663,15 +1709,15 @@ export function createEquipScreen(): EquipScreenModule {
           const val2 = cand.accuracy ?? 0;
           const eq2 = activeEqData?.accuracy ?? 0;
 
-          drawCompareIndicator(arrowSpr, dotSpr, il.arrow1X, ry + il.statYOffset + sl.statDotYOffset, val1 - eq1, il.arrowScale, il.dotScale, rowTint);
-          drawItalicStatNumber(sprBatch, val1, il.stat1X, ry + il.statYOffset, sl.statDigitScale, C.equipItemRowDigitAdvance, false, rowTint, zeroTint);
+          drawCompareIndicator(arrowSpr, dotSpr, il.arrow1X, ry + il.arrowYOffset, val1 - eq1, il.arrowScale, il.dotScale, LINEAR_DIM_ZERO_BLACK);
+          drawItalicStatNumber(sprBatch, val1, il.stat1X, ry + il.statYOffset, il.statDigitScale, C.equipItemRowDigitAdvance, false, rowTint, zeroTint);
 
-          drawCompareIndicator(arrowSpr, dotSpr, il.arrow2X, ry + il.statYOffset + sl.statDotYOffset, val2 - eq2, il.arrowScale, il.dotScale, rowTint);
-          drawItalicStatNumber(sprBatch, val2, il.stat2X, ry + il.statYOffset, sl.statDigitScale, C.equipItemRowDigitAdvance, true, rowTint, zeroTint);
+          drawCompareIndicator(arrowSpr, dotSpr, il.arrow2X, ry + il.arrowYOffset, val2 - eq2, il.arrowScale, il.dotScale, LINEAR_DIM_ZERO_BLACK);
+          drawItalicStatNumber(sprBatch, val2, il.stat2X, ry + il.statYOffset, il.statDigitScale, C.equipItemRowDigitAdvance, true, rowTint, zeroTint);
         }
 
         if (qtyPillSpr) {
-          drawSprite(sprBatch, qtyPillSpr, {
+          drawSprite(portraitBatch, qtyPillSpr, {
             x: il.qtyPillX,
             y: ry + il.qtyPillYOffset,
             scaleX: il.qtyPillScaleX,
@@ -1726,31 +1772,19 @@ export function createEquipScreen(): EquipScreenModule {
     dotScale: number,
     neutralTint: RgbaTuple,
   ): void {
-    if (delta === 0) {
-      if (dotSpr) {
-        drawSprite(sprBatch, dotSpr, { x, y, scaleX: dotScale, scaleY: dotScale, color: neutralTint });
-      }
-      return;
-    }
-    if (!arrowSpr) return;
-    if (delta > 0) {
-      drawSprite(sprBatch, arrowSpr, {
-        x: x + arrowSpr.width * arrowScale,
-        y: y + arrowSpr.height * arrowScale * HALF,
-        scaleX: arrowScale,
-        scaleY: arrowScale,
-        angleDeg: C.flipAngleDeg,
-        color: LINEAR_GREEN,
-      });
-    } else {
-      drawSprite(sprBatch, arrowSpr, {
-        x,
-        y: y - arrowSpr.height * arrowScale * HALF,
-        scaleX: arrowScale,
-        scaleY: arrowScale,
-        color: LINEAR_RED,
-      });
-    }
+    const spr = delta === 0 ? dotSpr : arrowSpr;
+    if (!spr) return;
+    const scale = delta === 0 ? dotScale : arrowScale;
+    drawSprite(sprBatch, spr, {
+      x,
+      y,
+      scaleX: scale,
+      scaleY: scale,
+      originX: HALF,
+      originY: HALF,
+      angleDeg: delta > 0 ? C.flipAngleDeg : 0,
+      color: delta === 0 ? neutralTint : delta > 0 ? LINEAR_GREEN : LINEAR_RED,
+    });
   }
 
   function setContext(app: P3RApp): void {
@@ -1794,10 +1828,9 @@ export function createEquipScreen(): EquipScreenModule {
     const il = EQUIP_MEAS.itemList;
 
     if (sub === 'equip.partyList') {
-      const partyW = (pl.selectedWhitePolygon[2] ?? pl.rowPitch) - pl.rowX;
       for (let i = 0; i < partyMembers.length; i += 1) {
         const ry = pl.rowY0 + i * pl.rowPitch;
-        hitRegions.addRect(`equip-party-${i}`, pl.rowX, ry, partyW, pl.rowHeight, {
+        hitRegions.addRect(`equip-party-${i}`, 0, ry, pl.barRightTopX, CAMP_COMMON.partyRow.height, {
           onHover: () => {
             if (partyIndex !== i) {
               partyIndex = i;
@@ -2010,20 +2043,24 @@ export function createEquipScreen(): EquipScreenModule {
       }
     }
 
-    const siroT =
-      sub === 'equip.partyList'
-        ? evaluateAnimFrames(
-            String(equipParams.EquipInSiroItaAnimType),
-            elapsedSub,
-            Number(equipParams.EquipInSiroItaWait),
-            Number(equipParams.EquipInSiroItaFrame),
-          )
-        : 1;
-    const slideDist = Number(equipParams.EquipInCharaEquipDist);
-    const slideX = (1 - siroT) * slideDist;
-
-    const settleFrames = Number(equipParams.EquipInSiroItaFrame ?? 1) * 3;
-    const isSettled = siroT >= 1 && elapsedSub > settleFrames;
+    // Coming back from the slots plays the same entry, only the rows start later and the white plate at once.
+    const isReturn = subStateEnterFrame !== equipEnterFrame;
+    const elapsedList = isReturn ? elapsedSub - EQUIP_MEAS.partyList.returnDelayFrames : elapsedSub;
+    if (sub === 'equip.partyList') {
+      sweepWhitePlate(isReturn ? elapsedSub + EQUIP_MEAS.slotSweep.returnLeadFrames : elapsedSub);
+    }
+    const shadow = charaShadowOffset(equipParams, 'EquipIn', frame - equipEnterFrame);
+    setCharaBlitShadow(
+      charaBlitMat,
+      shadow && EQUIP_MEAS.chara.dropShadow
+        ? { ...EQUIP_MEAS.chara.dropShadow, offsetX: shadow.x, offsetY: shadow.y }
+        : null,
+    );
+    const settleFrames = Math.max(
+      EQUIP_MEAS.partyList.redCursorDelayFrames,
+      Number(equipParams.EquipInPartyPanelWait) * FRAMES_PER_NATIVE_FRAME + partyRowDropFrames(partyMembers.length),
+    );
+    const isSettled = sub === 'equip.partyList' ? elapsedList > settleFrames : elapsedSub > settleFrames;
     const eqSnapshot = Array.from(equippedByChar.entries())
       .map(([cid, rec]) => `${cid}:${rec.weapon},${rec.armor},${rec.footwear},${rec.accessory},${rec.outfit}`)
       .join(';');
@@ -2033,9 +2070,10 @@ export function createEquipScreen(): EquipScreenModule {
       sprBatch.clear();
       overlayBatch.clear();
       clearSceneChildren(textScene, true);
+      clearRows();
 
       if (sub === 'equip.partyList') {
-        renderPartyList(slideX);
+        renderPartyList(elapsedList);
       } else if (sub === 'equip.slotSelect') {
         renderSlotSelect(elapsedSub, frame);
       } else if (sub === 'equip.itemList') {
@@ -2044,8 +2082,8 @@ export function createEquipScreen(): EquipScreenModule {
         renderItemList(true, frame);
       }
 
-      drawGuideAndKeyHelp(overlayBatch, sub);
-
+      clearSceneChildren(portraitScene, true);
+      portraitScene.add(portraitBatch.buildMeshes(resolveUiTexture));
       clearSceneChildren(sprScene, true);
       sprScene.add(sprBatch.buildMeshes(resolveUiTexture));
       clearSceneChildren(overlayScene, true);
@@ -2054,7 +2092,7 @@ export function createEquipScreen(): EquipScreenModule {
           overlayScene.add(entry.mesh);
         }
       }
-      overlayScene.add(guideBackingMesh);
+      drawGuideAndKeyHelp(overlayBatch, sub);
       overlayScene.add(overlayBatch.buildMeshes(resolveUiTexture));
     }
 
@@ -2094,10 +2132,6 @@ export function createEquipScreen(): EquipScreenModule {
     }
     releaseShardRedMat();
     releaseShardBlueMat();
-    releaseGuideBackingGeom();
-    releaseGuideBackingMat();
-    guideBackingGeom.dispose();
-    guideBackingMat.dispose();
     for (const entry of textTextureCache.values()) {
       entry.tex.dispose();
     }
@@ -2108,6 +2142,11 @@ export function createEquipScreen(): EquipScreenModule {
     uiTextures.clear();
     charaQuadGeom.dispose();
     charaBlitMat.dispose();
+    sweepMat.dispose();
+    guidePrompt.dispose();
+    clearRows();
+    portraitBatch.dispose?.();
+    clearSceneChildren(portraitScene, true);
     whiteMat.dispose();
     navyMat.dispose();
     blackMat.dispose();

@@ -6,15 +6,18 @@ import { CAMP_COMMON, toLinearTuple } from './campCommon';
 export interface PartyRowMember {
   readonly characterId: string;
   readonly roleId: string;
-  readonly level: number;
-  readonly hp: number;
-  readonly sp: number;
+  /** Level, HP and SP are only read when the row shows them. */
+  readonly level?: number;
+  readonly hp?: number;
+  readonly sp?: number;
 }
 
 export interface PartyRowPlacement {
   readonly x: number;
   readonly y: number;
   readonly selected: boolean;
+  /** Right edge of the bar, top and bottom, where a screen uses a shorter row than the one with HP and SP. */
+  readonly barRight?: readonly [number, number];
 }
 
 const HALF = 1 / 2;
@@ -52,9 +55,10 @@ export interface PartyRowPolygons {
 
 export function partyRowPolygons(
   roleId: string,
-  { x, y, selected }: PartyRowPlacement,
+  { x, y, selected, barRight }: PartyRowPlacement,
 ): PartyRowPolygons {
   const p = CAMP_COMMON.partyRow;
+  const [rightTop, rightBot] = barRight ?? [p.barRightTopX, p.barRightBotX];
   const quad = (left: number, rightTop: number, rightBot: number, dx = 0, dy = 0): number[] => [
     x + left + dx, y + dy,
     x + rightTop + dx, y + dy,
@@ -63,10 +67,10 @@ export function partyRowPolygons(
   ];
   return {
     shadow: selected
-      ? quad(p.barLeftX, p.barRightTopX, p.barRightBotX, p.selectedShadowDx, p.selectedShadowDy)
+      ? quad(p.barLeftX, rightTop, rightBot, p.selectedShadowDx, p.selectedShadowDy)
       : null,
-    bar: quad(p.barLeftX, p.barRightTopX, p.barRightBotX),
-    roleBox: roleId in p.roleSprites ? quad(0, p.roleBoxTopX, p.roleBoxBotX) : null,
+    bar: quad(p.barLeftX, rightTop, rightBot),
+    roleBox: roleId in p.roleSprites ? quad(-x, p.roleBoxTopX, p.roleBoxBotX) : null,
   };
 }
 
@@ -76,6 +80,9 @@ export function drawPartyRow(
   batch: SpriteBatch,
   member: PartyRowMember,
   { x, y, selected }: PartyRowPlacement,
+  withStats = true,
+  /** Size of the badge and portrait, for the enlarged row at the top of a sub-screen. */
+  size = 1,
 ): void {
   const p = CAMP_COMMON.partyRow;
   const frames = sprites.SPR_UI_Camp.frames['0'];
@@ -102,8 +109,10 @@ export function drawPartyRow(
   const roleSprite = roleIndex === undefined ? undefined : frames[roleIndex];
   if (roleSprite) {
     drawSprite(portraitBatch, roleSprite, {
-      x: x + p.roleCentreX,
-      y: y + p.roleCentreY,
+      x: x + p.roleCentreX * size,
+      y: y + p.roleCentreY * size,
+      scaleX: size,
+      scaleY: size,
       originX: HALF,
       originY: HALF,
       angleDeg: p.roleAngleDeg,
@@ -117,19 +126,20 @@ export function drawPartyRow(
     const spr = frames[portrait + (selected ? p.selectedPortraitOffset : 0)];
     if (spr) {
       drawSprite(portraitBatch, spr, {
-        x: x + p.portraitX,
-        y: y + p.portraitY,
-        scaleX: p.portraitScale,
-        scaleY: p.portraitScale,
+        x: x + p.portraitX * size,
+        y: y + p.portraitY * size,
+        scaleX: p.portraitScale * size,
+        scaleY: p.portraitScale * size,
         color: WHITE,
       });
     }
   }
 
+  if (!withStats) return;
   const theme = CAMP_COMMON.themeColors[member.characterId];
   put(p.slashSpriteIndex, p.slashX, p.slashY, theme ? toLinearTuple(theme) : WHITE, p.slashScale);
   put(p.lvSpriteIndex, p.lvX, p.lvY, ink);
-  digits(member.level, p.lvDigitStart, p.lvDigitX, p.lvDigitY, p.lvDigitAdvance, ink);
+  digits(member.level ?? 0, p.lvDigitStart, p.lvDigitX, p.lvDigitY, p.lvDigitAdvance, ink);
 
   const stat = (
     label: number,
@@ -145,6 +155,6 @@ export function drawPartyRow(
     put(label, labelX, labelY, selected ? BLACK : color);
     digits(value, p.statDigitStart, digitX, p.statDigitY, p.statDigitAdvance, selected ? BLACK : color);
   };
-  stat(p.hpSpriteIndex, p.hpX, p.hpY, p.hpLineX, p.hpDigitX, member.hp, HP_CYAN);
-  stat(p.spSpriteIndex, p.spX, p.spY, p.spLineX, p.spDigitX, member.sp, SP_YELLOW);
+  stat(p.hpSpriteIndex, p.hpX, p.hpY, p.hpLineX, p.hpDigitX, member.hp ?? 0, HP_CYAN);
+  stat(p.spSpriteIndex, p.spX, p.spY, p.spLineX, p.spDigitX, member.sp ?? 0, SP_YELLOW);
 }

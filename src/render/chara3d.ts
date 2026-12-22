@@ -898,9 +898,9 @@ uniform float uSphereRadius;
 uniform float uSphereHardness;
 uniform float uRtShadowBlend;
 uniform float uFgMaskOnly;
-uniform float uStatusCutoutGrade;
+uniform float uStatusPureCutout;
 uniform float uSystemPureCutout;
-uniform float uEquipCutoutGrade;
+uniform float uEquipPureCutout;
 
 varying vec2 vTexUv;
 varying vec3 vWorldNormal;
@@ -917,7 +917,7 @@ vec3 linearToSrgbSafe(vec3 c) {
 }
 
 vec3 evalBackdropCutout(vec3 bgLin, vec2 screenUv) {
-  if (uSystemPureCutout > 0.5) {
+  if (uSystemPureCutout > 0.5 || uEquipPureCutout > 0.5 || uStatusPureCutout > 0.5) {
     return clamp(bgLin, 0.0, 1.0);
   }
   vec2 topDownUv = vec2(screenUv.x, 1.0 - screenUv.y);
@@ -930,14 +930,6 @@ vec3 evalBackdropCutout(vec3 bgLin, vec2 screenUv) {
 
   vec3 flatCutout = mix(bgLin, bgLin * mix(vec3(1.0), gradTint * 1.2, 0.85), gradStrength);
   flatCutout += uSphereColor.rgb * sphereWeight * 0.06;
-  if (uStatusCutoutGrade > 0.5) {
-    float sy = smoothstep(0.16, 0.82, topDownUv.y);
-    vec3 topCyan = bgLin * vec3(1.55, 1.78, 1.36) + vec3(0.022, 0.052, 0.075);
-    vec3 botCobalt = bgLin * vec3(0.44, 0.36, 0.90);
-    flatCutout = mix(topCyan, botCobalt, sy);
-  } else if (uEquipCutoutGrade > 0.5) {
-    flatCutout *= vec3(0.82, 0.56, 0.90);
-  }
   return clamp(flatCutout, 0.0, 1.0);
 }
 
@@ -988,19 +980,17 @@ void shadeCamp(out bool isCutout) {
 
   // Persona 3D stage keeps its dedicated multi-band shading & subtle astral rim
   if (uIsPersona > 0.5) {
-    float pLit = smoothstep(uToonThreshold - uToonSoftness, uToonThreshold + uToonSoftness, ndotl);
-    float pMid = smoothstep(uToonThreshold - uToonSoftness - uToon2Softness, uToonThreshold - uToonSoftness, ndotl);
-    vec3 litSample = texSample.rgb * uLightColor;
-    vec3 shadowSample = uHasShadowMap > 0.5
-      ? texture2D(uShadowMap, vTexUv).rgb * uShadowColor
-      : texSample.rgb * mix(uShadow2Color, uShadowColor, pMid);
-    vec3 baseP = mix(shadowSample, litSample, pLit);
-    vec3 tintedP = mix(baseP, baseP * uEnvFillColor, uPaintIntensity * 0.18);
-    float fresnel = pow(clamp(1.0 - abs(normalize(vViewNormal).z), 0.0, 1.0), 3.0);
-    vec3 emissiveWarm = max(texSample.rgb - vec3(0.28, 0.08, 0.08), vec3(0.0));
-    vec3 boosted = tintedP * 1.18 + vec3(0.045, 0.04, 0.07) * texSample.rgb + emissiveWarm * 0.42;
-    vec3 personaRim = mix(uRimColor, vec3(0.84, 0.88, 1.0), 0.65);
-    gl_FragColor = vec4(clamp(boosted + personaRim * fresnel * 0.36, 0.0, 1.0), 1.0);
+    // Fitted to the footage: a bright cool key from the upper left with a crisp edge, readable shade, and a pale rim on
+    // the lit side.
+    vec3 vn = normalize(vViewNormal);
+    float key = smoothstep(0.56, 0.68, dot(vn, normalize(vec3(-0.80, 0.58, 0.12))));
+    float rimMask = pow(clamp(1.0 - abs(vn.z), 0.0, 1.0), 2.0) * smoothstep(-0.1, 0.5, dot(vn, normalize(vec3(-0.6, 0.75, 0.0))));
+    vec3 shaded = texSample.rgb * vec3(1.7, 1.3, 1.7) + vec3(0.055, 0.045, 0.055);
+    vec3 lit = texSample.rgb * 1.5 + vec3(0.5, 0.58, 0.66);
+    vec3 boosted = mix(shaded, lit, key);
+    vec3 personaRim = vec3(0.62, 0.72, 0.95);
+    float fresnel = rimMask;
+    gl_FragColor = vec4(clamp(boosted + personaRim * fresnel * 0.8, 0.0, 1.0), 1.0);
     return;
   }
 
@@ -1825,9 +1815,9 @@ export function createCharaStage(
           ),
         },
         uGradOff: { value: campChara.GradationOFF },
-        uStatusCutoutGrade: { value: currentScreenId === 'stats' ? 1 : 0 },
+        uStatusPureCutout: { value: currentScreenId === 'stats' ? 1 : 0 },
         uSystemPureCutout: { value: isPureCutoutScreen(currentScreenId) ? 1 : 0 },
-        uEquipCutoutGrade: { value: currentScreenId === 'equip' ? 1 : 0 },
+        uEquipPureCutout: { value: currentScreenId === 'equip' ? 1 : 0 },
         uRimColor: {
           value: new THREE.Color(
             campChara.RimLightColor.R,
@@ -2022,14 +2012,14 @@ export function createCharaStage(
           mat.uniforms.uSphereRadius.value = campChara.SphereRadius;
           mat.uniforms.uSphereHardness.value = campChara.ShpereHardness;
           mat.uniforms.uRtShadowBlend.value = campChara.RTShadowColor_Blend;
-          if (mat.uniforms.uStatusCutoutGrade) {
-            mat.uniforms.uStatusCutoutGrade.value = currentScreenId === 'stats' ? 1 : 0;
+          if (mat.uniforms.uStatusPureCutout) {
+            mat.uniforms.uStatusPureCutout.value = currentScreenId === 'stats' ? 1 : 0;
           }
           if (mat.uniforms.uSystemPureCutout) {
             mat.uniforms.uSystemPureCutout.value = isPureCutoutScreen(currentScreenId) ? 1 : 0;
           }
-          if (mat.uniforms.uEquipCutoutGrade) {
-            mat.uniforms.uEquipCutoutGrade.value = currentScreenId === 'equip' ? 1 : 0;
+          if (mat.uniforms.uEquipPureCutout) {
+            mat.uniforms.uEquipPureCutout.value = currentScreenId === 'equip' ? 1 : 0;
           }
         }
       }

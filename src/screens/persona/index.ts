@@ -21,9 +21,13 @@ import {
   type LayerDef,
 } from '../../render/compositor';
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
+import { buildTextRun, glyphRunCanvasHeight, renderGlyphRunToTexture } from '../../render/text';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { CAMP_COMMON } from '../shared/campCommon';
+import { FRAMES_PER_NATIVE_FRAME } from '../shared/charaShadow';
 import { evaluateAnimFrames } from '../shared/easing';
+import { createGuidePrompt } from '../shared/guidePrompt';
 import {
   clearKeyHelpHitRegions,
   drawSpriteWithShadow,
@@ -75,6 +79,8 @@ void main() {
 export interface PersonaScreenApi extends ScreenModule {
   onAction(action: Action, frame: number): boolean;
   dispose(): void;
+  /** Frame at which the list was opened from another screen. */
+  getOpenFrame(): number;
   getSelectedIndex(): number;
   getStockCount(): number;
   getEquippedPersonaId(): string;
@@ -94,6 +100,8 @@ const PERSONA_SUB_STATES: readonly SubStateId[] = [
 ];
 
 /** Create the Camp Persona screen module (`persona.list`, `persona.status`, `statusBackgroundOff`, `releaseConfirm`). */
+const FONT_ID_SKIP = 'Font_FOT-SkipPro-E';
+
 export function createPersonaScreen(): PersonaScreenApi {
   const personaParams = params.DT_CampParamPersona.NewRow;
   const campFrames = sprites.SPR_UI_Camp.frames['0'] as unknown as SpriteDef[];
@@ -250,24 +258,11 @@ export function createPersonaScreen(): PersonaScreenApi {
   const charaBlitMesh = createMesh2D(charaQuadGeom, charaBlitMat, 0, 0, 0);
   charaScene.add(charaBlitMesh);
 
+  let arcanaWordMat: THREE.MeshBasicMaterial | null = null;
+  const guidePrompt = createGuidePrompt();
   const sprBatch = createSpriteBatch();
   const overlayBatch = createSpriteBatch();
   let lastSteadyUiKey = '';
-  const confettiShardEntries = (M.list.confettiShards ?? []).map((shard) => {
-    const sColor =
-      shard.tint === 'pink'
-        ? (C.shardPink ?? C.selectedRed)
-        : (C.shardOrange ?? C.selectedRed);
-    const sMat = createBasicMaterial2D({ opacity: sColor[3] });
-    setBasicColor(sMat, sColor);
-    const sGeom = createPolygonGeometry(shard.points);
-    return {
-      mesh: createMesh2D(sGeom, sMat, 0, 0, 0),
-      releaseGeom: guardPooledDispose(sGeom),
-      releaseMat: guardPooledDispose(sMat),
-    };
-  });
-
   function clearSceneChildren(scene: THREE.Scene, disposeGeoAndMat: boolean): void {
     while (scene.children.length > 0) {
       const child = scene.children[0];
@@ -494,6 +489,21 @@ export function createPersonaScreen(): PersonaScreenApi {
     targetScene.add(mesh);
   }
 
+  /** List names in the game's own font metrics. */
+  function getNameTexture(str: string, color: RgbaTuple): { tex: THREE.CanvasTexture; w: number; h: number } | null {
+    if (typeof document === 'undefined') return null;
+    const key = `run|${str}|${color.join(',')}`;
+    let entry = textTextureCache.get(key);
+    if (!entry) {
+      const run = buildTextRun(str, FONT_ID_SKIP, CAMP_COMMON.textStyles.list);
+      const tex = renderGlyphRunToTexture(run, { color, flipY: false });
+      tex.colorSpace = THREE.SRGBColorSpace;
+      entry = { tex, w: Math.ceil(run.width), h: glyphRunCanvasHeight(run) };
+      textTextureCache.set(key, entry);
+    }
+    return entry;
+  }
+
   function drawDigitSequence(
     batch: SpriteBatch,
     str: string,
@@ -660,7 +670,8 @@ export function createPersonaScreen(): PersonaScreenApi {
       const awTex = resolveUiTexture(current.arcanaWordUrl);
       if (awTex) {
         const awMat = createBasicMaterial2D({ map: awTex, opacity: C.arcanaWordCyan[3] });
-        setBasicColor(awMat, C.arcanaWordCyan);
+        setBasicColor(awMat, [C.arcanaWordCyan[0], C.arcanaWordCyan[1], C.arcanaWordCyan[2], 0]);
+        arcanaWordMat = awMat;
         const geom = createRectGeometry(
           -L.arcanaWordWidth * T.half,
           -L.arcanaWordHeight * T.half,
@@ -669,11 +680,6 @@ export function createPersonaScreen(): PersonaScreenApi {
         );
         arcanaWordScene.add(createMesh2D(geom, awMat, L.arcanaWordCenterX, L.arcanaWordCenterY, 0));
       }
-    }
-
-    for (const entry of confettiShardEntries) {
-      entry.mesh.position.set(slideX, 0, 0);
-      overlayScene.add(entry.mesh);
     }
 
     const eqCardSpr = campFrames[L.equipCardSpriteIndex];
@@ -815,72 +821,17 @@ export function createPersonaScreen(): PersonaScreenApi {
         });
       }
 
-      addTextMesh(
-        textScene,
-        item.name,
-        L.nameX + selShiftX + slideX,
-        ry + L.nameOffsetY,
-        isSelected ? L.selectedNameFontSize : L.nameFontSize,
-        isSelected ? C.black : C.listTextCyan,
-      );
+      const nameTex = getNameTexture(item.name, isSelected ? C.black : C.listTextCyan);
+      if (nameTex) {
+        const geom = createRectGeometry(0, 0, nameTex.w, nameTex.h);
+        geom.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+        textScene.add(
+          createMesh2D(geom, createBasicMaterial2D({ map: nameTex.tex, opacity: 1 }), L.nameX + selShiftX + slideX, ry + L.nameOffsetY, 0),
+        );
+      }
     }
 
-    const guideShadow = {
-      color: C.guideShadow,
-      offsetX: L.shadowOffsetX,
-      offsetY: L.shadowOffsetY,
-    };
-    const promptSpr = campFrames[L.promptSpriteIndex];
-    if (promptSpr) {
-      drawSpriteWithShadow(
-        overlayBatch,
-        promptSpr,
-        {
-          x: L.promptX,
-          y: L.promptY,
-          scaleX: L.promptScale,
-          scaleY: L.promptScale,
-          originX: T.half,
-          originY: T.half,
-          color: LINEAR_WHITE,
-        },
-        guideShadow,
-      );
-    }
-    const guideSpr = campFrames[L.guideSpriteIndex];
-    if (guideSpr) {
-      drawSpriteWithShadow(
-        overlayBatch,
-        guideSpr,
-        {
-          x: L.guideX,
-          y: L.guideY,
-          scaleX: L.guideScale,
-          scaleY: L.guideScale,
-          originX: T.half,
-          originY: T.half,
-          color: LINEAR_WHITE,
-        },
-        guideShadow,
-      );
-    }
-    const lineSpr = campFrames[L.lineSpriteIndex];
-    if (lineSpr) {
-      drawSpriteWithShadow(
-        overlayBatch,
-        lineSpr,
-        {
-          x: L.lineX,
-          y: L.lineY,
-          scaleX: L.lineScaleX,
-          scaleY: L.lineScaleY,
-          originX: T.half,
-          originY: T.half,
-          color: LINEAR_WHITE,
-        },
-        guideShadow,
-      );
-    }
+    overlayScene.add(guidePrompt.build(L.promptSpriteIndex, L.promptX, L.promptY, resolveUiTexture));
 
     const kh = M.keyHelp;
     drawKeyHelp([
@@ -1440,12 +1391,15 @@ export function createPersonaScreen(): PersonaScreenApi {
   }
 
   function enter(state: SubStateId | MenuState, frame: number): void {
-    const subId: SubStateId = typeof state === 'string' ? state : state.subStateId;
+    // The app passes the state being left; coming from another screen, the state to show is the menu's current one.
+    const cameFromOutside = typeof state !== 'string' && state.screenId !== 'persona';
+    const subId: SubStateId =
+      typeof state === 'string' ? state : cameFromOutside && appRef ? appRef.fsm.state().subStateId : state.subStateId;
     const prevSub = localSubState;
     localSubState = subId;
     subStateEnterFrame = frame;
 
-    if (subId === 'persona.list' && prevSub !== 'persona.status' && prevSub !== 'persona.releaseConfirm') {
+    if (cameFromOutside || (subId === 'persona.list' && prevSub !== 'persona.status' && prevSub !== 'persona.releaseConfirm')) {
       screenEnterFrame = frame;
     }
     if (subId === 'persona.releaseConfirm') {
@@ -1666,7 +1620,17 @@ export function createPersonaScreen(): PersonaScreenApi {
       charaBlitMat.uniforms.uCharaTex.value = stage.render(frame);
       const xOff = isStatusLike ? M.backdrop.statusHeroOffsetX : M.backdrop.listHeroOffsetX;
       const yOff = isStatusLike ? M.backdrop.statusHeroOffsetY : M.backdrop.listHeroOffsetY;
-      charaBlitMesh.position.set(xOff, yOff, 0);
+      // On opening, the list comes first; the persona then slides in from the right.
+      const arrive = isStatusLike
+        ? 1
+        : evaluateAnimFrames(
+            String(personaParams.PersonaInPersonaAnimType),
+            frame - screenEnterFrame,
+            M.list.modelDelayFrames,
+            Number(personaParams.PersonaInPersonaFrame) * FRAMES_PER_NATIVE_FRAME,
+          );
+      charaBlitMesh.visible = isStatusLike || frame - screenEnterFrame >= M.list.modelDelayFrames;
+      charaBlitMesh.position.set(xOff + (1 - arrive) * Number(personaParams.PersonaInPersonaDist), yOff, 0);
     }
 
     if (
@@ -1686,6 +1650,7 @@ export function createPersonaScreen(): PersonaScreenApi {
       lastSteadyUiKey = isSettled ? uiKey : '';
       clearSceneChildren(bgPolyScene, false);
       clearSceneChildren(arcanaWordScene, true);
+      arcanaWordMat = null;
       clearSceneChildren(panelScene, true);
       clearSceneChildren(textScene, true);
       clearSceneChildren(overlayScene, true);
@@ -1707,6 +1672,18 @@ export function createPersonaScreen(): PersonaScreenApi {
       overlayScene.add(overlaySprites);
     }
 
+    if (arcanaWordMat) {
+      // Only the opacity moves here, so nothing has to be rebuilt while the word fades in.
+      arcanaWordMat.opacity =
+        C.arcanaWordCyan[3] *
+        evaluateAnimFrames(
+          String(personaParams.PersonaInArcanaAnimType),
+          elapsedSub,
+          Number(personaParams.PersonaInArcanaWait) * FRAMES_PER_NATIVE_FRAME,
+          Number(personaParams.PersonaInArcanaFrame) * FRAMES_PER_NATIVE_FRAME,
+        );
+    }
+
     compositor.render(frame);
   }
 
@@ -1722,10 +1699,6 @@ export function createPersonaScreen(): PersonaScreenApi {
     clearSceneChildren(arcanaWordScene, true);
     sprBatch.dispose?.();
     overlayBatch.dispose?.();
-    for (const entry of confettiShardEntries) {
-      entry.releaseGeom();
-      entry.releaseMat();
-    }
     bgScrimMat.dispose();
     for (const entry of textTextureCache.values()) entry.tex.dispose();
     textTextureCache.clear();
@@ -1797,6 +1770,7 @@ export function createPersonaScreen(): PersonaScreenApi {
     preload,
     dispose,
     reset,
+    getOpenFrame: () => screenEnterFrame,
     getSelectedIndex: () => selectedIndex,
     getStockCount: () => stock.length,
     getEquippedPersonaId: () => stock[equippedIndex]?.personaId ?? '',
