@@ -111,6 +111,21 @@ describe('audio engine', () => {
         },
       } as unknown as typeof generatedAudio;
 
+      // While the menu loads, the device may open and cues may load, but nothing plays or resumes.
+      const early = createAudio(sampleAudio);
+      early.startBgm('bgm_test');
+      early.prepare();
+      expect(contextCount).toBe(1);
+      expect(resumeMock).not.toHaveBeenCalled();
+      expect(startedSources).toHaveLength(0);
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      early.unlock();
+      expect(contextCount).toBe(1);
+      early.dispose();
+      contextCount = 0;
+      startedSources.length = 0;
+      for (const mock of [resumeMock, closeMock, fetchMock]) mock.mockClear();
+
       const engine = createAudio(sampleAudio);
 
       // Before user gesture: scheduledEvents records cues, but NO AudioContext or playback starts

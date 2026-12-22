@@ -4,6 +4,8 @@ export interface Clock {
   readonly mode: ClockMode;
   readonly fps: number;
   readonly frame: number;
+  /** Live time already spent inside the current frame, 0 to 1; always 0 in deterministic mode. */
+  readonly subframe: number;
   step(n: number): void;
   reset(frame?: number): void;
   onFrame(cb: (frame: number) => void): () => void;
@@ -14,6 +16,20 @@ export interface Clock {
 const TEN = 4 + 4 + 2;
 const MS_PER_SECOND = TEN * TEN * TEN;
 const MAX_CATCHUP_STEPS = 4;
+/** Refresh intervals this close to a multiple of half a frame count as exactly that multiple. */
+const SNAP_TOLERANCE = 1 / (4 * 4);
+/** Guards the step count against float rounding when whole intervals add up to a frame. */
+const STEP_EPSILON = 1 / MS_PER_SECOND;
+
+/**
+ * Display timestamps jitter by a fraction of a millisecond. Taken literally, a 60 or 120 Hz display would get no step
+ * on one refresh and two on the next, which reads as a stutter, so near-multiples of half a frame are made exact.
+ */
+export function snapInterval(deltaMs: number, frameDurationMs: number): number {
+  const half = frameDurationMs / 2;
+  const snapped = Math.round(deltaMs / half) * half;
+  return snapped > 0 && Math.abs(deltaMs - snapped) <= frameDurationMs * SNAP_TOLERANCE ? snapped : deltaMs;
+}
 
 export function createClock(mode: ClockMode, fps: number): Clock {
   if (!Number.isFinite(fps) || fps <= 0) {
@@ -76,12 +92,12 @@ export function createClock(mode: ClockMode, fps: number): Clock {
         lastTimestampMs = timestampMs;
         if (rawDelta > 0) {
           const clampedDelta = Math.min(rawDelta, MS_PER_SECOND);
-          accumulatorMs += clampedDelta;
-          const rawSteps = Math.floor(accumulatorMs / frameDurationMs);
+          accumulatorMs += snapInterval(clampedDelta, frameDurationMs);
+          const rawSteps = Math.floor(accumulatorMs / frameDurationMs + STEP_EPSILON);
           if (rawSteps > 0) {
             const steps = Math.min(rawSteps, MAX_CATCHUP_STEPS);
             accumulatorMs =
-              steps === MAX_CATCHUP_STEPS ? 0 : accumulatorMs - steps * frameDurationMs;
+              steps === MAX_CATCHUP_STEPS ? 0 : Math.max(0, accumulatorMs - steps * frameDurationMs);
             step(steps);
           }
         }
@@ -108,6 +124,9 @@ export function createClock(mode: ClockMode, fps: number): Clock {
     fps,
     get frame(): number {
       return currentFrame;
+    },
+    get subframe(): number {
+      return Math.min(1, accumulatorMs / frameDurationMs);
     },
     step,
     reset,

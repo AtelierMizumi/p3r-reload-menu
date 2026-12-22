@@ -244,6 +244,7 @@ export interface SystemLayoutMeasurement {
       readonly animBgmIn: string;
       readonly animBgmLoop: string;
       readonly animInFrames: number;
+      readonly animBgmInFrames: number;
       readonly offsetX: number;
       readonly offsetY: number;
       readonly clipTopX: number;

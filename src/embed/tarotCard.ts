@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { liveFrame } from '../render/liveTime';
 import { meta } from '../generated';
 import {
   characterAssetPool,
@@ -244,7 +245,10 @@ export async function mountTarotCard(stage: CharaStage): Promise<TarotCardHandle
         currentAction.play();
       }
       const animStart = key === keys.start ? sceneEnterFrame : sceneEnterFrame + startFrames;
-      mixer.setTime(resolveTarotClipTime(frame, animStart, meta.fps));
+      const clipSec = resolveTarotClipTime(liveFrame(frame), animStart, meta.fps);
+      // The entry clip ends with Makoto's; it must not wrap to its first pose within that last frame.
+      const lastSec = clip.duration - 1 / (meta.fps * meta.fps);
+      mixer.setTime(key === keys.start ? Math.min(clipSec, lastSec) : clipSec);
       root.updateMatrixWorld(true);
     },
     dispose(): void {

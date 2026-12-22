@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { liveFrame } from '../../render/liveTime';
 import { SkeletonUtils } from 'three/examples/jsm/Addons.js';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
@@ -448,8 +449,10 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
     }
     const fps = SL_MEAS.screen.fps;
     const dur = clip.duration;
-    const elapsedSec = Math.max(ZERO, frame - startFrame) / fps;
-    const animTime = dur > ZERO ? elapsedSec % dur : ZERO;
+    const elapsedSec = Math.max(ZERO, liveFrame(frame) - startFrame) / fps;
+    const repeats = animKey === SL_MEAS.tarot3d.animListLoop || animKey === SL_MEAS.tarot3d.animCommuLoop;
+    const lastSec = Math.max(ZERO, dur - 1 / (fps * fps));
+    const animTime = repeats && dur > ZERO ? elapsedSec % dur : Math.min(elapsedSec, lastSec);
     pp2001Mixer.setTime(animTime);
     pp2001Root.updateMatrixWorld(true);
   }

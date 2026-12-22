@@ -4,6 +4,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { queueTextureUpload } from './compositor';
 import { loadTextureImage } from '../engine/assets';
 import { applyUnrealBoneScale } from './boneScale';
+import { liveFrame } from './liveTime';
 import type { ScreenId } from '../engine/fsm';
 import { assets, camera, characters, lookAdjust, materials, measurements, meta } from '../generated';
 import { getPlaygroundState, subscribePlaygroundState } from '../playground/state';
@@ -91,7 +92,6 @@ export interface CharaStageOptions {
   readonly heroBlurStrength?: number;
   readonly renderMode?: CharaRenderMode;
   readonly lookAdjustKey?: CampCharaKey | null;
-  readonly clockMode?: 'realtime' | 'deterministic';
 }
 
 export interface CharaStage {
@@ -121,6 +121,8 @@ export interface CharaStage {
     },
   ): void;
   play(animId: AnimId, startFrame: number): Promise<void>;
+  /** Load and bind a clip ahead of time so a later play() starts it without a pause. */
+  prepare(animId: AnimId): Promise<void>;
   render(frame: number): THREE.Texture;
   renderForegroundBones(frame: number, bonePrefixes: readonly string[]): THREE.Texture;
   projectBoneToCanvas(boneNames: readonly string[], frame?: number): { readonly x: number; readonly y: number } | null;
@@ -295,6 +297,27 @@ export function menuFrameToAnimTimeSec(
     return elapsedSec % timing.durationSec;
   }
   return Math.min(elapsedSec, timing.durationSec);
+}
+
+/** Entry, exit and accent clips of the player play once; only their idle clips repeat. Persona clips are all idles. */
+function isOneShotClip(animId: string): boolean {
+  return animId.startsWith('A_PC') && !/loop/i.test(animId);
+}
+
+/**
+ * Seconds into a clip at a menu time, whole or fractional. The pose depends on nothing else, so it cannot drift from
+ * the menu or run backwards. A clip that plays once holds its last pose until the screen starts the next one.
+ */
+export function resolveClipTimeSec(
+  animId: string,
+  menuFrame: number,
+  startFrame: number,
+  animDef: Pick<AnimDef, 'numFrames' | 'framesPerSecond' | 'durationSec'>,
+): number {
+  if (!isOneShotClip(animId)) return menuFrameToAnimTimeSec(menuFrame, startFrame, animDef, true);
+  // The mixer wraps a clip to 0 at exactly its duration, so stop just short of it.
+  const lastSec = getAnimTiming(animDef).durationSec - 1 / (meta.fps * meta.fps);
+  return Math.max(0, Math.min(lastSec, menuFrameToAnimTimeSec(menuFrame, startFrame, animDef, false)));
 }
 
 export interface CharacterDescriptor {
@@ -548,9 +571,6 @@ interface CampShaderConfig {
   readonly sphereBoost: number;
   readonly sphereExpMax: number;
   readonly paintBlend: number;
-  readonly crossFadeSec: number;
-  readonly maxRealtimeDeltaSec: number;
-  readonly msPerSec: number;
   readonly fCamp: {
     readonly darkLumaMax: number;
     readonly brightLumaMin: number;
@@ -1526,27 +1546,20 @@ export function createCharaStage(
   let currentDescriptor: CharacterDescriptor | null = null;
   let currentAnimId: AnimId | null = null;
   let currentAnimDef: AnimDef | null = null;
+  /** Clip on screen; differs from currentAnimId while the next clip is still loading. */
+  let activeAnimId: AnimId | null = null;
   const campShaderCfg = getCampShaderConfig();
   const itemSilCfg = getItemSilhouetteShaderConfig();
-  const stageClockMode: 'realtime' | 'deterministic' =
-    options.clockMode ??
-    (typeof window !== 'undefined' &&
-    typeof window.location?.search === 'string' &&
-    !new URLSearchParams(window.location.search).has('replay')
-      ? 'realtime'
-      : 'deterministic');
-
   let currentStartFrame = 0;
   let activeRoot: THREE.Group | null = null;
   let activeMixer: THREE.AnimationMixer | null = null;
   let activeAction: THREE.AnimationAction | null = null;
-  let activeActionCharacterId: CharacterId | null = null;
   let validNodeNames = new Set<string>();
   let activeRestPositions = new Map<string, THREE.Vector3>();
   let pc0051RestPositions: Map<string, THREE.Vector3> | null = null;
   const clipCache = new Map<string, THREE.AnimationClip>();
-  let lastPerfNowMs: number | null = null;
-  let lastSteppedMenuFrame = -1;
+  /** Raw clips already loaded, so a clip change can take effect in the frame that asks for it. */
+  const loadedClips = new Map<string, THREE.AnimationClip>();
   let loadGeneration = 0;
   let animGeneration = 0;
   let disposed = false;
@@ -2370,7 +2383,6 @@ export function createCharaStage(
     validNodeNames = nextValidNodes;
     activeRestPositions = nextRestPositions;
     activeAction = null;
-    activeActionCharacterId = null;
     activeMixer = new THREE.AnimationMixer(masterScene);
     scene.add(rootGroup);
     await syncAccessoriesOnActiveRoot();
@@ -2503,29 +2515,15 @@ export function createCharaStage(
     return null;
   }
 
-  function readPerfNowMs(): number {
-    return typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now()
-      : Date.now();
+  async function loadRawClip(animId: AnimId, animDef: AnimDef): Promise<THREE.AnimationClip | null> {
+    const animGltf = await loadGltfCached(animDef.url);
+    const rawClip = animGltf.animations.find((c) => c.name === animId) ?? animGltf.animations[0];
+    if (rawClip) loadedClips.set(animDef.url, rawClip);
+    return rawClip ?? null;
   }
 
-  async function play(animId: AnimId, startFrame: number): Promise<void> {
-    currentAnimId = animId;
-    const animDef = resolveAnimDef(animId);
-    if (!animDef || !activeMixer) {
-      currentStartFrame = startFrame;
-      currentAnimDef = animDef;
-      return;
-    }
-
-    const gen = ++animGeneration;
-    const animGltf = await loadGltfCached(animDef.url);
-    if (disposed || gen !== animGeneration || !activeMixer) return;
-
-    const rawClip =
-      animGltf.animations.find((c) => c.name === animId) ?? animGltf.animations[0];
-    if (!rawClip) return;
-
+  /** Action for a clip on the current character; binding a clip is slow, so each is bound once and kept. */
+  function bindAction(mixer: THREE.AnimationMixer, rawClip: THREE.AnimationClip): THREE.AnimationAction {
     const cacheKey = `${currentCharacterId ?? 'none'}:${rawClip.uuid}`;
     let preparedClip = clipCache.get(cacheKey);
     if (!preparedClip) {
@@ -2541,62 +2539,59 @@ export function createCharaStage(
       );
       clipCache.set(cacheKey, preparedClip);
     }
+    return mixer.clipAction(preparedClip);
+  }
 
-    // ADR 0007: Commit startFrame AFTER async load resolves so there is zero rubber-banding.
+  function startClip(
+    mixer: THREE.AnimationMixer,
+    animId: AnimId,
+    animDef: AnimDef,
+    rawClip: THREE.AnimationClip,
+    startFrame: number,
+  ): void {
+    const nextAction = bindAction(mixer, rawClip);
     currentStartFrame = startFrame;
     currentAnimDef = animDef;
-
-    const prevAction = activeAction;
-    const prevCharId = activeActionCharacterId;
-    const nextAction = activeMixer.clipAction(preparedClip);
-
-    if (
-      stageClockMode === 'realtime' &&
-      prevAction &&
-      prevAction !== nextAction &&
-      prevCharId === currentCharacterId
-    ) {
+    activeAnimId = animId;
+    if (activeAction !== nextAction) {
+      activeAction?.stop();
       nextAction.reset();
       nextAction.play();
-      prevAction.crossFadeTo(nextAction, campShaderCfg.crossFadeSec, false);
-    } else {
-      if (prevAction && prevAction !== nextAction) {
-        prevAction.stop();
-      }
-      nextAction.reset();
-      nextAction.play();
-      if (stageClockMode === 'realtime') {
-        lastPerfNowMs = readPerfNowMs();
-      }
+      activeAction = nextAction;
+    }
+  }
+
+  async function play(animId: AnimId, startFrame: number): Promise<void> {
+    currentAnimId = animId;
+    const animDef = resolveAnimDef(animId);
+    if (!animDef || !activeMixer) {
+      currentStartFrame = startFrame;
+      currentAnimDef = animDef;
+      return;
     }
 
-    activeAction = nextAction;
-    activeActionCharacterId = currentCharacterId;
+    const gen = ++animGeneration;
+    // A loaded clip starts in this very frame; waiting even one tick would draw the old clip once more.
+    const loaded = loadedClips.get(animDef.url);
+    if (loaded) {
+      startClip(activeMixer, animId, animDef, loaded, startFrame);
+      return;
+    }
+    const rawClip = await loadRawClip(animId, animDef);
+    if (disposed || gen !== animGeneration || !activeMixer || !rawClip) return;
+    startClip(activeMixer, animId, animDef, rawClip, startFrame);
+  }
+
+  async function prepare(animId: AnimId): Promise<void> {
+    const animDef = resolveAnimDef(animId);
+    if (!animDef) return;
+    const rawClip = loadedClips.get(animDef.url) ?? (await loadRawClip(animId, animDef));
+    if (!disposed && activeMixer && rawClip) bindAction(activeMixer, rawClip);
   }
 
   function stepStageAnimation(frame: number): void {
-    if (!activeMixer || !activeAction || !currentAnimDef) return;
-    if (stageClockMode === 'realtime') {
-      if (lastSteppedMenuFrame === frame) return;
-      lastSteppedMenuFrame = frame;
-      const nowMs = readPerfNowMs();
-      const rawDtSec =
-        lastPerfNowMs !== null ? (nowMs - lastPerfNowMs) / campShaderCfg.msPerSec : 0;
-      lastPerfNowMs = nowMs;
-      const clampedDtSec = Math.min(
-        campShaderCfg.maxRealtimeDeltaSec,
-        Math.max(0, rawDtSec),
-      );
-      activeMixer.update(clampedDtSec);
-    } else {
-      const animTimeSec = menuFrameToAnimTimeSec(
-        frame,
-        currentStartFrame,
-        currentAnimDef,
-        true,
-      );
-      activeMixer.setTime(animTimeSec);
-    }
+    if (!activeMixer || !activeAction || !currentAnimDef || !activeAnimId) return;
+    activeMixer.setTime(resolveClipTimeSec(activeAnimId, liveFrame(frame), currentStartFrame, currentAnimDef));
     if (activeRootBone) applyUnrealBoneScale(activeRootBone);
   }
 
@@ -2764,6 +2759,7 @@ export function createCharaStage(
     setRenderMode,
     setStatusGlassTexture,
     play,
+    prepare,
     render,
     renderForegroundBones,
     projectBoneToCanvas,

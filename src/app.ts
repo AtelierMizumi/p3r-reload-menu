@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { createAudio, type AudioEngine } from './audio/engine';
-import { preloadState } from './engine/assets';
+import { loadBootFonts, preloadState } from './engine/assets';
 import { createClock, type Clock, type ClockMode } from './engine/clock';
 import {
   hasPendingTextureUploads,
   setScreenOutputTarget,
   takePendingTextureUploads,
 } from './render/compositor';
+import { setLiveSubframe } from './render/liveTime';
+import { compileInsteadOfDraw, programsLinked } from './render/precompile';
 import { predecodeTexture, uploadTextureSliced } from './render/textureUpload';
 import { createScreenSurfaces } from './render/screenSurface';
 import { campWipeTracker, createCampWipeRenderer } from './screens/shared/campWipe';
@@ -220,6 +222,7 @@ export function createApp(config: AppConfig): P3RApp {
 
   if (mode === 'realtime') {
     audio.startBgm(audio.getSettings().bgmTrackId || runtimeMeas.campBgmTrackId);
+    audio.prepare();
   }
 
   const renderer = createWebGL2Renderer(canvas, mode);
@@ -258,17 +261,30 @@ export function createApp(config: AppConfig): P3RApp {
   /** Upload textures created by preloads now, while the previous frame is held, not on the next screen's first frame. */
   const warmedScreens = new Set<ScreenId>(['root']);
 
-  function warmScreenRender(screenId: ScreenId): void {
+  async function warmScreenRender(screenId: ScreenId): Promise<void> {
     const mod = screens.get(screenId);
     if (!mod || warmedScreens.has(screenId)) return;
     warmedScreens.add(screenId);
     const warmSurface = surfaces.surface('wipe-new');
-    setScreenOutputTarget(warmSurface);
-    try {
-      mod.render(clock.frame);
-    } finally {
-      setScreenOutputTarget(null);
-    }
+    const drawOffScreen = (): void => {
+      setScreenOutputTarget(warmSurface);
+      try {
+        mod.render(clock.frame);
+      } finally {
+        setScreenOutputTarget(null);
+      }
+    };
+    compileInsteadOfDraw(renderer, drawOffScreen);
+    await programsLinked(renderer, nextFrame);
+    await nextIdle();
+    // The visitor may have opened this very screen meanwhile; drawing it again would only cost a frame.
+    if (!disposed && fsm.state().screenId !== screenId) drawOffScreen();
+  }
+
+  function nextFrame(): Promise<void> {
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
   }
 
   let isPrefetchDone = mode !== 'realtime';
@@ -409,6 +425,7 @@ export function createApp(config: AppConfig): P3RApp {
   function renderFrame(frame = clock.frame): void {
     // Realtime only: keep the previous frame on canvas while the target sub-state's textures load (no blank/flat boxes).
     if (awaitingPreloadFor !== null) return;
+    setLiveSubframe(clock.subframe);
     const current = fsm.state().screenId;
     const active = screens.get(current);
     const wipe = campWipe.active(current, frame);
@@ -603,7 +620,7 @@ export function createApp(config: AppConfig): P3RApp {
       idle(() => {
         if (disposed) return;
         const curScreen = fsm.state().screenId;
-        if (awaitingPreloadFor !== null || campWipe.active(curScreen, clock.frame) !== null || curScreen !== 'root') {
+        if (awaitingPreloadFor !== null || campWipe.active(curScreen, clock.frame) !== null) {
           idlePrefetchTimer = setTimeout(runNext, warmStepDelayMs);
           return;
         }
@@ -616,8 +633,9 @@ export function createApp(config: AppConfig): P3RApp {
         if (pendingWarmScreen !== null) {
           const targetId = pendingWarmScreen;
           pendingWarmScreen = null;
-          warmScreenRender(targetId);
-          idlePrefetchTimer = setTimeout(runNext, 1);
+          void warmScreenRender(targetId).then(() => {
+            if (!disposed) idlePrefetchTimer = setTimeout(runNext, 1);
+          });
           return;
         }
         const next = queue.shift();
@@ -646,9 +664,12 @@ export function createApp(config: AppConfig): P3RApp {
     }, runtimeMeas.prefetchInitialDelayMs);
   }
 
+  if (loadingBadgeEl) loadingBadgeEl.style.display = 'block';
   const rootScreen = screens.get('root');
   const ready = Promise.all([
     preloadState('root.idle'),
+    // A replay may jump to any screen as soon as it is ready, so it waits for the fonts the root does not need.
+    mode === 'deterministic' ? loadBootFonts() : Promise.resolve(),
     rootScreen?.preload?.('root.idle') ?? Promise.resolve(),
   ]).then(async () => {
     if (mode === 'realtime') {
@@ -669,6 +690,11 @@ export function createApp(config: AppConfig): P3RApp {
       campWipeRenderer ??= createCampWipeRenderer(renderer);
       campWipeRenderer.render(warmOld.texture, warmNew.texture, 1);
       campWipeRenderer.renderClose(warmOld.texture, warmNew.texture, 1);
+    }
+    if (mode === 'realtime') {
+      if (loadingBadgeEl) loadingBadgeEl.style.display = 'none';
+      // The clock ran while files loaded; without this the opening would start somewhere in its middle.
+      if (fsm.state().screenId === 'root' && fsm.state().enteredAt === 0) clock.reset(0);
     }
     isReady = true;
     renderFrame(clock.frame);

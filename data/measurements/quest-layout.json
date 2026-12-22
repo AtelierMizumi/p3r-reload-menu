@@ -238,7 +238,7 @@
   "hero": {
     "animIn": "A_PC0051_UIA0011_BASE_CampQUEST",
     "animLoop": "A_PC0051_UIA0012_BASE_CampQUESTLoop",
-    "animInFrames": 21,
+    "animInFrames": 40,
     "silScale": 1.55,
     "silOffsetX": -380,
     "silOffsetY": 220

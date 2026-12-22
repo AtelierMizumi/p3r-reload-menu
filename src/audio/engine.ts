@@ -29,6 +29,8 @@ export interface AudioSettings {
 export interface AudioEngine {
   play(cueId: string | number, frame: number): void;
   startBgm(trackId: string): void;
+  /** Open the audio device silently while the menu loads; opening it on the first key press froze that press. */
+  prepare(): void;
   unlock(): void;
   scheduledEvents(): readonly ScheduledAudioEvent[];
   getSettings(): AudioSettings;
@@ -241,6 +243,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
   let bgmFilter: BiquadFilterNode | null = null;
   let windowFocused = true;
   let unlocked = false;
+  let prepared = false;
   let disposed = false;
   let pendingBgmTrackId: string | null = null;
   let activeBgmTrackId: string | null = null;
@@ -347,7 +350,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
   }
 
   function ensureContext(): AudioContext | null {
-    if (disposed || !unlocked) return null;
+    if (disposed || !(unlocked || prepared)) return null;
     if (ctx) return ctx;
     const Ctor = getAudioContextCtor();
     if (!Ctor) return null;
@@ -593,6 +596,12 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
     }
   }
 
+  function prepare(): void {
+    prepared = true;
+    const audioCtx = ensureContext();
+    if (audioCtx) prewarmUiCues(audioCtx);
+  }
+
   function unlock(): void {
     if (disposed) return;
     if (unlocked && ctx?.state === 'running') return;
@@ -729,6 +738,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
   return {
     play,
     startBgm,
+    prepare,
     unlock,
     scheduledEvents,
     getSettings,

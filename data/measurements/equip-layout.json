@@ -23,7 +23,7 @@
     "textCanvasPad": 8,
     "textLineHeightRatio": 1.35,
     "charaUniStartFrame": 600,
-    "charaUniDurationFrames": 200,
+    "charaUniDurationFrames": 400,
     "confirmFlashAlpha": 0.44,
     "slotStaggerInterval": 1,
     "slotStaggerBaseDelay": 9,
