@@ -13,8 +13,8 @@
     "verify": "node scripts/verify.mjs",
     "verify:audio-loudness": "uv run --project pipeline p3r verify audio-loudness",
     "verify:wipes": "playwright test --workers=1 e2e/wipe-topology.spec.ts e2e/perf.spec.ts e2e/audio-interaction.spec.ts",
-    "deploy": "pnpm build && node scripts/upload-r2-assets.mjs && pnpm exec wrangler deploy",
-    "deploy:dry-run": "pnpm build && node scripts/upload-r2-assets.mjs --dry-run && pnpm exec wrangler deploy --dry-run"
+    "deploy": "pnpm build && node scripts/keep-recent-assets.mjs && node scripts/upload-r2-assets.mjs && pnpm exec wrangler deploy",
+    "deploy:dry-run": "pnpm build && node scripts/keep-recent-assets.mjs && node scripts/upload-r2-assets.mjs --dry-run && pnpm exec wrangler deploy --dry-run"
   },
   "dependencies": {
     "three": "^0.170.0"

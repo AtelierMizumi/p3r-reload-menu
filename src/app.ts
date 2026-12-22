@@ -600,6 +600,13 @@ export function createApp(config: AppConfig): P3RApp {
       { screenId: 'socialLink', subStateId: 'socialLink.list' },
       { screenId: 'persona', subStateId: 'persona.list' },
     ];
+    /** Image files come down in their own chain, so the network never waits for the GPU uploads below. */
+    const downloadScreenImages = async (ids: readonly SubStateId[]): Promise<void> => {
+      for (const id of ids) {
+        if (disposed) return;
+        await preloadState(id).catch(() => undefined);
+      }
+    };
     let pendingWarmScreen: ScreenId | null = null;
     const warmStepDelayMs = runtimeMeas.loadingIndicatorDelayMs;
     const drainStepDelayMs = runtimeMeas.prefetchStepDelayMs / runtimeMeas.loadingIndicatorDelayMs > 0
@@ -660,6 +667,7 @@ export function createApp(config: AppConfig): P3RApp {
     idlePrefetchTimer = setTimeout(() => {
       const targetCharId = getPlaygroundState().characterId;
       void characterAssetPool.prefetchCharacter(targetCharId).catch(() => undefined);
+      void downloadScreenImages(queue.map((entry) => entry.subStateId));
       runNext();
     }, runtimeMeas.prefetchInitialDelayMs);
   }
