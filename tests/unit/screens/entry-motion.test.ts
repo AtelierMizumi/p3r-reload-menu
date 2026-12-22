@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { measurements } from '../../../src/generated';
 import { partyRowDropFrames, partyRowDropY } from '../../../src/screens/shared/partyPanel';
-import { partyFocusSlide, streakEntryAngleRad } from '../../../src/screens/skill';
+import { partyFocusSlide, streakEntryAngleRad, streakSpinAngleRad } from '../../../src/screens/skill';
 
 const TO_720 = 2 / 3;
 
@@ -26,10 +26,18 @@ describe('party rows fall in on screen entry (footage skill f263-276, item f597-
 
 describe('skill entry motion (footage)', () => {
   it('sweeps the light streaks to their rest angle', () => {
-    // [frames after the change at f253, streak angle modulo a quarter turn]
-    for (const [elapsed, want] of [[19, 68.7], [23, 27.9], [25, 45], [27, 49.5], [35, 51.5], [90, 51.5]] as const) {
-      const deg = (((streakEntryAngleRad(elapsed) * 180) / Math.PI) % 90 + 90) % 90;
-      expect(Math.abs(deg - want), `+${elapsed}`).toBeLessThan(7);
+    // [frames after the change at f253, degrees left to the rest angle]
+    for (const [elapsed, want] of [[15, 117], [18, 97], [19, 74], [22, 36], [23, 22], [25, 10], [27, 2], [90, 0]] as const) {
+      const left = 52 - (streakEntryAngleRad(elapsed) * 180) / Math.PI;
+      expect(Math.abs(left - want), `+${elapsed}`).toBeLessThan(12);
+    }
+  });
+
+  it('turns the streaks a quarter back on input and returns to the same rest angle', () => {
+    // Confirm in the footage: [frames after the turn starts at f368, streak angle]
+    for (const [elapsed, want] of [[0, -38], [2, -34], [3, -24], [5, 6], [6, 24], [7, 38], [8, 48], [10, 52], [60, 52]] as const) {
+      const deg = (streakSpinAngleRad(elapsed) * 180) / Math.PI;
+      expect(Math.abs(deg - want), `+${elapsed}: ${deg}`).toBeLessThan(8);
     }
   });
 

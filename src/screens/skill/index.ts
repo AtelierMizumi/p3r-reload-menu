@@ -280,29 +280,22 @@ interface SkillLayoutMeasurement {
     readonly offsetX: number;
     readonly offsetY: number;
     readonly restAngleDeg: number;
-    readonly entrySweepDeg: number;
+    readonly entryOffsetDeg: number;
     readonly entryWaitFrames: number;
     readonly entryFrames: number;
-    readonly longStreak: StreakShape;
-    readonly shortStreak: StreakShape;
-    readonly spinStepDeg: number;
+    readonly spinOffsetDeg: number;
     readonly spinDurationFrames: number;
-    readonly opacity: number;
-    readonly color: RgbaTuple;
+    readonly streaks: readonly StreakSprite[];
   };
 }
 
-/** One light streak along +x: a thin blade, widest at `peakRadius`. */
-export interface StreakShape {
-  readonly startRadius: number;
-  readonly peakRadius: number;
-  readonly endRadius: number;
-  readonly peakWidth: number;
-}
-
-function createStreakGeometry({ startRadius, peakRadius, endRadius, peakWidth }: StreakShape): THREE.BufferGeometry {
-  const half = peakWidth * HALF;
-  return createPolygonGeometry([startRadius, 0, peakRadius, -half, endRadius, 0, peakRadius, half]);
+/** One light streak sprite; the pivot (sprite pixels) sits on the shared centre at the gun. */
+interface StreakSprite {
+  readonly spriteIndex: number;
+  readonly pivotX: number;
+  readonly pivotY: number;
+  /** Turn against the upper-left to lower-right streak. */
+  readonly angleDeg: number;
 }
 
 /** Progress of the skill list slide `elapsed` frames after the focus left (or came back to) the party panel. */
@@ -311,51 +304,28 @@ export function partyFocusSlide(elapsed: number, frames: number): number {
   return 1 - Math.pow(remaining, SKILL_MEAS.timing.listFocusSlideExponent);
 }
 
+/** Symmetric ease in and out: the measured streak angles follow it, unlike the shared EaseInOut fit. */
+function easeInOutQuad(progress: number): number {
+  const t = THREE.MathUtils.clamp(progress, 0, 1);
+  return t < HALF ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
+}
+
+/** Streaks jump `offsetDeg` back, then ease to the rest angle (GunRefRotAnimType EaseInOut). */
+function streakAngleRad(offsetDeg: number, progress: number): number {
+  const rest = SKILL_MEAS.evokerCrosshair.restAngleDeg;
+  return THREE.MathUtils.degToRad(rest - offsetDeg * (1 - easeInOutQuad(progress)));
+}
+
 /** Streak angle `elapsed` frames after the screen opened. */
 export function streakEntryAngleRad(elapsed: number): number {
   const ec = SKILL_MEAS.evokerCrosshair;
-  const t = THREE.MathUtils.smoothstep(elapsed, ec.entryWaitFrames, ec.entryWaitFrames + ec.entryFrames);
-  return THREE.MathUtils.degToRad(ec.restAngleDeg - ec.entrySweepDeg * (1 - t));
+  return streakAngleRad(ec.entryOffsetDeg, (elapsed - ec.entryWaitFrames) / ec.entryFrames);
 }
 
-export interface CrosshairSpinState {
-  readonly fromRad: number;
-  readonly targetRad: number;
-  readonly startFrame: number;
-}
-
-export function createCrosshairSpinState(): CrosshairSpinState {
-  return { fromRad: 0, targetRad: 0, startFrame: 0 };
-}
-
-export function evalCrosshairAngleRad(
-  spin: CrosshairSpinState,
-  frame: number,
-  durationFrames: number,
-  _stepDeg: number,
-  reducedMotion: boolean,
-): number {
-  if (reducedMotion || durationFrames <= 0) return spin.targetRad;
-  const t = Math.min(1, Math.max(0, (frame - spin.startFrame) / durationFrames));
-  if (t >= 1) return spin.targetRad;
-  const eased = evaluateEasing('EaseInOut', t);
-  return spin.fromRad + (spin.targetRad - spin.fromRad) * eased;
-}
-
-export function advanceCrosshairSpin(
-  spin: CrosshairSpinState,
-  frame: number,
-  durationFrames: number,
-  stepDeg: number,
-  reducedMotion: boolean,
-): CrosshairSpinState {
-  const currentRad = evalCrosshairAngleRad(spin, frame, durationFrames, stepDeg, reducedMotion);
-  const nextTarget = spin.targetRad + THREE.MathUtils.degToRad(stepDeg);
-  return {
-    fromRad: reducedMotion ? nextTarget : currentRad,
-    targetRad: nextTarget,
-    startFrame: frame,
-  };
+/** Streak angle `elapsed` frames after a selection input; always ends with the long arm at the lower left. */
+export function streakSpinAngleRad(elapsed: number): number {
+  const ec = SKILL_MEAS.evokerCrosshair;
+  return streakAngleRad(ec.spinOffsetDeg, elapsed / ec.spinDurationFrames);
 }
 
 const SKILL_MEAS = measurements['skill-layout'] as SkillLayoutMeasurement;
@@ -623,7 +593,8 @@ export function createSkillScreen(): SkillScreenModule {
   let focusChangeFrame = 0;
   let listAtParty = true;
   let listShiftStart = Number.NEGATIVE_INFINITY;
-  let crosshairSpin = createCrosshairSpinState();
+  /** Frame of the last selection input that turned the streaks, if any since the screen opened. */
+  let streakSpinFrame: number | null = null;
 
   let compositor: Compositor | null = null;
   let backdrop: CampBackdrop | null = null;
@@ -739,31 +710,23 @@ export function createSkillScreen(): SkillScreenModule {
   charaScene.add(charaBlitMesh);
 
   const ec = SKILL_MEAS.evokerCrosshair;
-  const crosshairMat = createBasicMaterial2D({ opacity: ec.opacity });
-  setBasicColor(crosshairMat, ec.color);
   const crosshairGroup = new THREE.Group();
-  const streakGeoms = [ec.longStreak, ec.shortStreak].map(createStreakGeometry);
-  const QUARTER_TURN_COUNT = 4;
-  for (let k = 0; k < QUARTER_TURN_COUNT; k += 1) {
-    for (const geom of streakGeoms) {
-      const streak = createMesh2D(geom, crosshairMat, 0, 0, 0);
-      streak.rotation.z = k * (Math.PI / 2);
-      streak.frustumCulled = false;
-      crosshairGroup.add(streak);
-    }
+  const streakBatch = createSpriteBatch();
+  for (const streak of ec.streaks) {
+    const frame = campFrames[streak.spriteIndex];
+    drawSprite(streakBatch, frame, {
+      x: 0,
+      y: 0,
+      originX: streak.pivotX / frame.width,
+      originY: streak.pivotY / frame.height,
+      angleDeg: streak.angleDeg,
+    });
   }
   crosshairGroup.position.set(ec.fallbackAnchorX, ec.fallbackAnchorY, 0);
   crosshairScene.add(crosshairGroup);
 
   function triggerCrosshairSpin(frame: number): void {
-    const reduced = appRef ? isReducedMotion(appRef.clock.mode) : false;
-    crosshairSpin = advanceCrosshairSpin(
-      crosshairSpin,
-      frame,
-      ec.spinDurationFrames,
-      ec.spinStepDeg,
-      reduced,
-    );
+    streakSpinFrame = frame;
   }
 
   const LINEAR_WHITE = srgbToLinearTuple(SKILL_MEAS.colors.white);
@@ -860,7 +823,9 @@ export function createSkillScreen(): SkillScreenModule {
           }
         }
       }),
-    ]).then(() => undefined);
+    ]).then(() => {
+      crosshairGroup.add(streakBatch.buildMeshes(resolveUiTexture));
+    });
     return uiTexturesPromise;
   }
 
@@ -1165,7 +1130,7 @@ export function createSkillScreen(): SkillScreenModule {
     campOpenFrame = SKILL_MEAS.backdrop.campInStartFrame;
     screenEnterFrame = 0;
     focusChangeFrame = 0;
-    crosshairSpin = createCrosshairSpinState();
+    streakSpinFrame = null;
   }
 
   function onAction(action: Action, frame: number): boolean | void {
@@ -1368,19 +1333,18 @@ export function createSkillScreen(): SkillScreenModule {
       charaBlitMesh.position.set(SKILL_MEAS.backdrop.heroOffsetX, SKILL_MEAS.backdrop.heroOffsetY, 0);
     }
 
-    // Four long and four short light streaks around the Evoker; they sweep in, then hold (footage-fit).
-    const evokerAnchor = charaStage?.projectBoneToCanvas(ec.bones) ?? {
+    // Three native light streaks around the Evoker: they sweep in, and turn again on every selection.
+    const evokerAnchor = charaStage?.projectBoneToCanvas(ec.bones, frame) ?? {
       x: ec.fallbackAnchorX,
       y: ec.fallbackAnchorY,
     };
     crosshairGroup.position.set(evokerAnchor.x + ec.offsetX, evokerAnchor.y + ec.offsetY, 0);
-    crosshairGroup.rotation.z = streakEntryAngleRad(reducedMotion ? Infinity : elapsedEnter) + evalCrosshairAngleRad(
-      crosshairSpin,
-      frame,
-      ec.spinDurationFrames,
-      ec.spinStepDeg,
-      reducedMotion,
-    );
+    if (reducedMotion) {
+      crosshairGroup.rotation.z = THREE.MathUtils.degToRad(ec.restAngleDeg);
+    } else {
+      crosshairGroup.rotation.z =
+        streakSpinFrame === null ? streakEntryAngleRad(elapsedEnter) : streakSpinAngleRad(frame - streakSpinFrame);
+    }
 
     const settleFrames =
       Math.max(partyRowDropFrames(partyMembers.length), SKILL_MEAS.partyPanel.redCursorDelayFrames) + 4;
@@ -1693,8 +1657,7 @@ export function createSkillScreen(): SkillScreenModule {
     bottomWedgeGeom.dispose();
     rightWedgeGeom.dispose();
     charaQuadGeom.dispose();
-    for (const geom of streakGeoms) geom.dispose();
-    crosshairMat.dispose();
+    streakBatch.dispose?.();
     whiteMat.dispose();
     blackMat.dispose();
     redMat.dispose();

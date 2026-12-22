@@ -2,7 +2,7 @@
   "id": "skill-layout",
   "footageId": "4d6x1CIgLSc",
   "frames": [253, 500],
-  "notes": "Footage-measured Camp Skill screen (skill.partySelect & UNVERIFIED-VISUAL skill.targetSelect) anchors, sprite indices, colors, and scales in 1920x1080 logical space. ENTRY MOTION (skill opening f253, frame by frame): head shadow starts at f299 = native SkillSilhouetteWait 23 in 30 fps units; red row cursor appears at f286 (33 frames). While the party is chosen the list and COST rest 50 px further right and slide in after confirm (footage f370/372/374: 17/4/0 px left at 1280x720). STREAKS: UIM_UI_Camp_Skill_Gun_L_In and _S_In are empty in the extraction, so the blade shapes are footage-fit: rest angle 51.5 deg (f282-f360), entry sweep 120 deg over f267-f279 (angle mod 90: f270 37, f272 68.7, f276 27.9, f278 45, f280 49.5), long blade radius 145-645 px, short blade 57-130 px, centre offset from the hand bone measured at f288.",
+  "notes": "Footage-measured Camp Skill screen (skill.partySelect & UNVERIFIED-VISUAL skill.targetSelect) anchors, sprite indices, colors, and scales in 1920x1080 logical space. ENTRY MOTION (skill opening f253, frame by frame): head shadow starts at f299 = native SkillSilhouetteWait 23 in 30 fps units; red row cursor appears at f286 (33 frames). While the party is chosen the list and COST rest 50 px further right and slide in after confirm (footage f370/372/374: 17/4/0 px left at 1280x720). STREAKS: native sprites SPR_UI_Camp 171 (upper-left to lower-right), 172 (upper right) and 173 (lower left, by far the longest), turned about one centre that follows the gun hand; UIM_UI_Camp_Skill_Gun_L_In and _S_In are empty in the game's own files. Fitted at f300-340 and f360: 171 at 52 deg, 172 and 173 at 142 deg on one line (3 px), scale 1. ENTRY: starts GunRefOffset 150 deg back and eases to rest (angle left: f266 129, f268 117, f271 97, f272 74, f275 36, f276 22, f278 10, f280 2). INPUT: jumps 90 deg back and eases to the same rest angle in GunRefNextFrame 5 = 10 frames (f368 -38, f370 -34, f371 -24, f373 6, f374 24, f375 38, f376 48, f378 52), so the long arm always ends lower left.",
   "constants": {
     "healAttr": 16,
     "spCostType": 2,
@@ -246,17 +246,18 @@
     "bones": ["Jnt_L_AttachHand01_00", "Jnt_L_Hand_00"],
     "fallbackAnchorX": 740,
     "fallbackAnchorY": 388,
-    "offsetX": 54,
-    "offsetY": 73,
-    "restAngleDeg": 51.5,
-    "entrySweepDeg": 120,
-    "entryWaitFrames": 14,
-    "entryFrames": 12,
-    "longStreak": { "startRadius": 145, "peakRadius": 260, "endRadius": 645, "peakWidth": 9 },
-    "shortStreak": { "startRadius": 57, "peakRadius": 90, "endRadius": 130, "peakWidth": 3 },
-    "spinStepDeg": 90,
-    "spinDurationFrames": 5,
-    "opacity": 0.65,
-    "color": [1.0, 1.0, 1.0, 0.92]
+    "offsetX": 76,
+    "offsetY": 21,
+    "restAngleDeg": 52,
+    "entryOffsetDeg": 150,
+    "entryWaitFrames": 10,
+    "entryFrames": 18,
+    "spinOffsetDeg": 90,
+    "spinDurationFrames": 10,
+    "streaks": [
+      {"spriteIndex": 171, "pivotX": 880, "pivotY": 29, "angleDeg": 0},
+      {"spriteIndex": 172, "pivotX": 1717, "pivotY": 29, "angleDeg": 90},
+      {"spriteIndex": 173, "pivotX": -13, "pivotY": 29, "angleDeg": 90}
+    ]
   }
 }

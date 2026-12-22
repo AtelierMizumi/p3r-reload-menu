@@ -3,6 +3,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { queueTextureUpload } from './compositor';
 import { loadTextureImage } from '../engine/assets';
+import { applyUnrealBoneScale } from './boneScale';
 import type { ScreenId } from '../engine/fsm';
 import { assets, camera, characters, lookAdjust, materials, measurements, meta } from '../generated';
 import { getPlaygroundState, subscribePlaygroundState } from '../playground/state';
@@ -122,7 +123,7 @@ export interface CharaStage {
   play(animId: AnimId, startFrame: number): Promise<void>;
   render(frame: number): THREE.Texture;
   renderForegroundBones(frame: number, bonePrefixes: readonly string[]): THREE.Texture;
-  projectBoneToCanvas(boneNames: readonly string[]): { readonly x: number; readonly y: number } | null;
+  projectBoneToCanvas(boneNames: readonly string[], frame?: number): { readonly x: number; readonly y: number } | null;
   dispose(): void;
 }
 
@@ -2459,8 +2460,11 @@ export function createCharaStage(
 
   function projectBoneToCanvas(
     boneNames: readonly string[],
+    frame?: number,
   ): { readonly x: number; readonly y: number } | null {
     if (!activeRoot || boneNames.length === 0) return null;
+    // Pose first: otherwise the point belongs to the frame drawn before this one.
+    if (frame !== undefined) stepStageAnimation(frame);
     activeRoot.updateMatrixWorld(true);
     stageCamera.updateMatrixWorld();
     for (const boneName of boneNames) {
@@ -2593,6 +2597,7 @@ export function createCharaStage(
       );
       activeMixer.setTime(animTimeSec);
     }
+    if (activeRootBone) applyUnrealBoneScale(activeRootBone);
   }
 
   function render(frame: number): THREE.Texture {
