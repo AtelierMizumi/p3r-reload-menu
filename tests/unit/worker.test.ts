@@ -158,6 +158,17 @@ describe('cloudflare worker /@p3r/ handler & edge cache', () => {
     }
   });
 
+  it('answers 404 for a missing build file instead of the page that stands in for it', async () => {
+    const { env } = createMockEnv();
+    env.ASSETS.fetch = async () => new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } });
+    const missing = await worker.fetch(new Request('https://p3r-menu.minhthuan.dev/assets/app-old.js'), env);
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('Cache-Control')).toBe('no-store');
+    env.ASSETS.fetch = async () => new Response('1', { headers: { 'Content-Type': 'text/javascript' } });
+    const found = await worker.fetch(new Request('https://p3r-menu.minhthuan.dev/assets/app-new.js'), env);
+    expect(found.status).toBe(200);
+  });
+
   it('forwards non-/@p3r/ routes to static ASSETS binding', async () => {
     const { env, assetsFetch } = createMockEnv();
     const res = await worker.fetch(new Request('https://p3r-menu.minhthuan.dev/'), env);

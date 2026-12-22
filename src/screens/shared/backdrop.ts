@@ -226,7 +226,13 @@ export function collectWaterLightDefs(uimMap: Record<string, UimDef>, prefix: st
 
 /** Ripple shapes of one screen. The root's ship with the menu; every other set is a separate download. */
 export function loadRippleDefs(prefix: string): Promise<Record<string, UimDef>> {
-  return uimRipples[prefix]?.() ?? Promise.resolve(uim);
+  const load = uimRipples[prefix];
+  if (!load) return Promise.resolve(uim);
+  // A screen without ripples still works; one that waits for them forever does not.
+  return load().catch((err: unknown) => {
+    console.warn('water ripples not loaded', prefix, err);
+    return uim;
+  });
 }
 
 /** Create the shared Camp backdrop pipeline: Monochrome field -> GradB -> GradA -> Wave -> WaterLight_a/b -> Hologram. */

@@ -329,9 +329,7 @@ export function resolveViewWindow(framing: EmbedFraming): ViewWindow {
   };
 }
 
-export function isHeroEmbedMode(search: string): boolean {
-  return new URLSearchParams(search).get('embed') === 'hero';
-}
+export { isHeroEmbedMode } from './mode';
 
 export function resolveEmbedSceneSpec(sceneId: string): EmbedSceneSpec {
   return EMBED_SCENE_SPECS[sceneId] ?? EMBED_SCENE_SPECS.main;

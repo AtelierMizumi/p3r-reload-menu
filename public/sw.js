@@ -1,6 +1,7 @@
 const ASSET_CACHE = 'p3r-immutable-assets-v1';
 const APP_SHELL_PREFIX = 'p3r-app-shell-';
-const APP_SHELL_CACHE = `${APP_SHELL_PREFIX}v1`;
+// v2: v1 could hold index.html under the name of a script.
+const APP_SHELL_CACHE = `${APP_SHELL_PREFIX}v2`;
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -73,7 +74,8 @@ self.addEventListener('fetch', (event) => {
           return hit;
         }
         const response = await fetch(request);
-        if (response.ok && response.status === 200) {
+        const isPage = (response.headers.get('content-type') ?? '').startsWith('text/html');
+        if (response.status === 200 && !isPage) {
           event.waitUntil(cache.put(request, response.clone()));
         }
         return response;

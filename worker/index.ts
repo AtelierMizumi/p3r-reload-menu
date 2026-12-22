@@ -158,6 +158,12 @@ export default {
       return compressForClient(response, key, request);
     }
 
-    return env.ASSETS.fetch(request);
+    const response = await env.ASSETS.fetch(request);
+    // A build file that is not there falls back to index.html with status 200. While a deploy spreads, a browser would
+    // take that page for the script and keep it, so say plainly that the file is missing.
+    if (url.pathname.startsWith('/assets/') && response.headers.get('Content-Type')?.startsWith('text/html')) {
+      return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
+    return response;
   },
 };
