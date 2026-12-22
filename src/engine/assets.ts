@@ -3,6 +3,8 @@ import type { SubStateId } from './fsm';
 
 const fontPromiseCache = new Map<string, Promise<void>>();
 const imagePromiseCache = new Map<string, Promise<HTMLImageElement | null>>();
+/** File bytes behind each loaded image, so the off-thread decoder never asks the network for them again. */
+const imageSources = new WeakMap<HTMLImageElement, Blob>();
 const jsonPromiseCache = new Map<string, Promise<unknown>>();
 
 function uePathToTextureKey(ueAssetPath: string): string {
@@ -32,6 +34,37 @@ export function loadBootFonts(): Promise<void> {
   return Promise.all(jobs).then(() => document.fonts.ready.then(() => undefined));
 }
 
+export function textureImageSource(image: HTMLImageElement): Blob | undefined {
+  return imageSources.get(image);
+}
+
+function loadImageElement(src: string, url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.decoding = 'async';
+    // No img.decode(): that copy is not the one WebGL uploads, so it would only decode every atlas twice.
+    img.onload = () => resolve(img);
+    img.onerror = () => {
+      reject(new Error(`Failed to load texture image: ${url}`));
+    };
+    img.src = src;
+  });
+}
+
+async function loadImageFromBytes(url: string): Promise<HTMLImageElement> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Failed to load texture image: ${url}`);
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const img = await loadImageElement(objectUrl, url);
+    imageSources.set(img, blob);
+    return img;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export function loadTextureImage(assetKeyOrUrl: string): Promise<HTMLImageElement | null> {
   const url = assets[assetKeyOrUrl] ?? assetKeyOrUrl;
   const cached = imagePromiseCache.get(url);
@@ -43,25 +76,7 @@ export function loadTextureImage(assetKeyOrUrl: string): Promise<HTMLImageElemen
     return empty;
   }
 
-  const job = new Promise<HTMLImageElement | null>((resolve, reject) => {
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = async () => {
-      try {
-        if (typeof img.decode === 'function') {
-          await img.decode();
-        }
-        resolve(img);
-      } catch (err) {
-        reject(err);
-      }
-    };
-    img.onerror = () => {
-      reject(new Error(`Failed to load texture image: ${url}`));
-    };
-    img.src = url;
-  });
-
+  const job = loadImageFromBytes(url);
   imagePromiseCache.set(url, job);
   return job;
 }

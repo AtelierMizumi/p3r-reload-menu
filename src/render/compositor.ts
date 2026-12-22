@@ -48,6 +48,8 @@ export interface LayerDef {
   scene?: THREE.Scene;
   camera?: THREE.Camera;
   render?: (ctx: LayerRenderContext) => void;
+  /** Layer whose pixels stay in its target: drawn again only when this key changes. Needs a `target` of its own. */
+  contentKey?: () => string;
 }
 
 export interface Compositor {
@@ -467,17 +469,15 @@ export function resolveBlendState(mode: BlendMode, stencilRef = 1): BlendStateSp
 
 /** Apply a resolved blend and stencil state to a Three.js Material, triggering program update ONLY on shader-relevant changes. */
 export function applyBlendState(material: THREE.Material, spec: BlendStateSpec): void {
+  // Flat 2D layers: without this three.js draws every transparent double-sided mesh twice (back, then front faces) and
+  // looks its program up again both times.
+  material.forceSinglePass = true;
   if (material.userData.ownBlend) return;
-  const nextTransparent = spec.blending !== THREE.NoBlending;
-  let programChanged = false;
-  if (material.blending !== spec.blending) {
-    material.blending = spec.blending;
-    programChanged = true;
-  }
-  if (material.transparent !== nextTransparent) {
-    material.transparent = nextTransparent;
-    programChanged = true;
-  }
+  // three.js bakes only "opaque" (not transparent, normal blending) into the program; other blend changes are GL state.
+  const wasOpaque = !material.transparent && material.blending === THREE.NormalBlending;
+  material.blending = spec.blending;
+  material.transparent = spec.blending !== THREE.NoBlending;
+  const programChanged = wasOpaque !== (!material.transparent && material.blending === THREE.NormalBlending);
   material.stencilWrite = spec.stencilWrite;
   material.stencilFunc = spec.stencilFunc;
   material.stencilRef = spec.stencilRef;
@@ -553,6 +553,7 @@ export function createCompositor(
   const orderedLayers = [...layers];
   const targets = new Map<string, THREE.WebGLRenderTarget>();
   const sizeVec = new THREE.Vector2();
+  const drawnKeys = new Map<string, string>();
 
   function ensureTarget(name: string): THREE.WebGLRenderTarget {
     let rt = targets.get(name);
@@ -583,6 +584,11 @@ export function createCompositor(
   function render(frame: number): void {
     for (const layer of orderedLayers) {
       if (layer.visible === false) continue;
+      if (layer.contentKey) {
+        const key = layer.contentKey();
+        if (drawnKeys.get(layer.id) === key) continue;
+        drawnKeys.set(layer.id, key);
+      }
 
       const rt = layer.target ? ensureTarget(layer.target) : screenOutputTarget;
       renderer.setRenderTarget(rt);
@@ -685,6 +691,11 @@ export function takePendingTextureUploads(maxCount?: number): THREE.Texture[] {
     pendingTextureUploads.delete(tex);
   }
   return out;
+}
+
+/** Queue a texture created outside createImageTexture for the same early upload. */
+export function queueTextureUpload(tex: THREE.Texture): void {
+  pendingTextureUploads.add(tex);
 }
 
 export function hasPendingTextureUploads(): boolean {
