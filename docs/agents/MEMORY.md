@@ -52,3 +52,12 @@ pnpm run deploy           # Build + incremental R2 sync + wrangler deploy
 - **Phase 2:** Playground (`?mode=playground`) — `PC0005` Kirijo Mitsuru + extracted MP3/Headphone prop from `PC0051` + `CharacterThemeToken` (1:1 Makoto locked as default).
 - **Phase 3:** P3R 3D Linux Rice (**Rust + `wgpu` Vulkan + Wayland Layer-Shell**; 3 layers `Background`/`Top` HUD/`Overlay` `Super` launcher; 150-250ms interruptible transitions; GLSL→WGSL `CaRtOp`/`OlOpCamp` + PipeWire backdrop).
 - **Phase 4:** Personal technical blog on apex `minhthuan.dev` linking/embedding `p3r-menu.minhthuan.dev`.
+
+## 8. Latest Handoff (2026-12-22) — read before touching motion or performance
+`~/.local/state/agent-artifacts/p3r-reload-menu/2026-12/handoff-2026-12-22-motion-perf.md`
+- **DT_CampParam frame counts are 30 fps units** (x2 on our clock). Applied to the opening wipe, party rows and Skill shadow only; verify others against footage first.
+- **Opening wipe:** frozen root capture, zoom 1/0.7, multiplied by blue in `Wipe_In_Mask_A`; new screen in `Wipe_In_Mask_B`; both rotate 42.1 deg per unit of scale (`camp-wipe.json`).
+- **Character shadow:** a separate flat grey copy that slides out (`shared/charaShadow.ts`, `<Screen>Silhouette*`); it never moves or tints the character. Applied to Skill and Item; Equip and Social Link still show it at once, Persona and Stats not checked. Item hero sits at the native (0, 0).
+- **Motion check:** `p3r verify motion` + `data/motion-windows.json`. Item PASS, Skill FAIL (arm swing 2-4 frames late), close wipe not analysed.
+- **Performance rules:** images go through `render/textureUpload.ts` (three.js r170 internals); flat 2D materials need `forceSinglePass`; layers that rarely change use `LayerDef.contentKey`; never toggle `needsUpdate` per frame.
+- **Never benchmark on the NVIDIA card while a game runs** (driver deadlock, forced reboot).
