@@ -45,6 +45,7 @@ interface BackdropMeasurements {
     readonly waveColorScale: number;
     readonly waveOpacity: number;
     readonly gradAOpacityScale: number;
+    readonly gradBOpacityScale: number;
   };
 }
 
@@ -140,26 +141,34 @@ function createTopDownQuadGeometry(
 }
 
 /**
- * DT colour bytes / 255 written as-is (no sRGB-to-linear): RT_UI_Camp_Temp1 holds sRGB-encoded values
- * (the monochrome pass writes CA_UI_CampColorCurve bytes unchanged), so GradA/GradB/WaterLight must add
- * and blend in that same space. Passing SRGBColorSpace here linearised them (12,201,255 became 1,149,255).
+ * DT colour bytes / 255 written as-is (no sRGB-to-linear). Used by GradB (AddBlend) and WaterLight: RT_UI_Camp_Temp1
+ * is a non-sRGB RGBA8 target whose values reach the screen unchanged, and the raw bytes fit the footage for both.
  */
 function toDirectRgb(c: ParamColor, byteMax: number): THREE.Color {
   return new THREE.Color().setRGB(c.R / byteMax, c.G / byteMax, c.B / byteMax);
+}
+
+/**
+ * DT colour converted sRGB-to-linear, as FColor -> FLinearColor does. GradA lands in the target this way: with 0067F0 as
+ * (0,35,222) the root backdrop below y 420 fits the footage to rms 9 RGB, with the raw bytes (0,103,240) only to rms 27.
+ */
+function toLinearRgb(c: ParamColor, byteMax: number): THREE.Color {
+  return new THREE.Color().setRGB(c.R / byteMax, c.G / byteMax, c.B / byteMax, THREE.SRGBColorSpace);
 }
 
 function createVerticalGradientGeometry(
   topColor: ParamColor,
   bottomColor: ParamColor,
   byteMax: number,
+  toRgb: (c: ParamColor, byteMax: number) => THREE.Color,
 ): THREE.BufferGeometry {
   const geom = createTopDownQuadGeometry();
   const ta = topColor.A / byteMax;
   const ba = bottomColor.A / byteMax;
   const topSrc = ta <= 0 && ba > 0 ? bottomColor : topColor;
   const botSrc = ba <= 0 && ta > 0 ? topColor : bottomColor;
-  const topCol = toDirectRgb(topSrc, byteMax);
-  const botCol = toDirectRgb(botSrc, byteMax);
+  const topCol = toRgb(topSrc, byteMax);
+  const botCol = toRgb(botSrc, byteMax);
   const colors = new Float32Array([
     topCol.r, topCol.g, topCol.b, ta,
     topCol.r, topCol.g, topCol.b, ta,
@@ -223,11 +232,18 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     common.GradAUpColorHigh as ParamColor,
     gradADownScaled,
     byteMax,
+    toLinearRgb,
   );
+  const gradBColorUp = common.GradBUpColorHigh as ParamColor;
+  const gradBUpScaled: ParamColor = {
+    ...gradBColorUp,
+    A: gradBColorUp.A * rootMeas.backdrop.gradBOpacityScale,
+  };
   const gradBGeom = createVerticalGradientGeometry(
-    common.GradBUpColorHigh as ParamColor,
+    gradBUpScaled,
     common.GradBDownColorHigh as ParamColor,
     byteMax,
+    toDirectRgb,
   );
   const gradMat = new THREE.MeshBasicMaterial({
     vertexColors: true,

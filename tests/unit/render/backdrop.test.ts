@@ -88,40 +88,47 @@ describe('CampBackdrop WaterLight blur and Wave attenuation (BUG-SHADE-01)', () 
   });
 });
 
-describe('CampBackdrop gradient colour space (RT_UI_Camp_Temp1 holds sRGB values)', () => {
-  it('writes GradA/GradB DT colours as raw sRGB bytes / 255, not linearised', () => {
+describe('CampBackdrop gradient colour space', () => {
+  function gradColours() {
     const cam = create2DCamera(meta.logicalWidth, meta.logicalHeight);
     const backdrop = createCampBackdrop({
       screenKey: 'Top',
       waterLightPrefix: 'UIM_UI_Camp_Top_WaterLight',
       hologramRowKey: 'Top',
     });
-    const common = params.DT_CampParamCommon.NewRow as Record<
-      string,
-      { R: number; G: number; B: number; A: number }
-    >;
-    const byteMax = 255;
     const layers = backdrop.buildLayers(cam);
-    const topColour = (id: string) => {
+    const colourOf = (id: string, vertex: number) => {
       const mesh = layers.find((l) => l.id === id)!.scene!.children[0] as THREE.Mesh;
       const c = mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
-      return [c.getX(0), c.getY(0), c.getZ(0), c.getW(0)];
+      return [c.getX(vertex), c.getY(vertex), c.getZ(vertex), c.getW(vertex)];
     };
-
-    const b = common.GradBUpColorHigh;
-    const [br, bg, bb, ba] = topColour('backdrop-grad-b');
-    expect(br).toBeCloseTo(b.R / byteMax, 4);
-    expect(bg).toBeCloseTo(b.G / byteMax, 4);
-    expect(bb).toBeCloseTo(b.B / byteMax, 4);
-    expect(ba).toBeCloseTo(b.A / byteMax, 4);
-
-    const a = common.GradADownColorHigh;
-    const mesh = layers.find((l) => l.id === 'backdrop-grad-a')!.scene!.children[0] as THREE.Mesh;
-    const c = mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
-    expect(c.getY(2)).toBeCloseTo(a.G / byteMax, 4);
-    expect(c.getZ(2)).toBeCloseTo(a.B / byteMax, 4);
-
+    const result = { gradATop: colourOf('backdrop-grad-a', 0), gradADown: colourOf('backdrop-grad-a', 2), gradBUp: colourOf('backdrop-grad-b', 0) };
     backdrop.dispose();
+    return result;
+  }
+  const byteMax = 255;
+  const common = params.DT_CampParamCommon.NewRow as Record<string, { R: number; G: number; B: number; A: number }>;
+  const scales = (measurements['root-layout'] as { backdrop: { gradAOpacityScale: number; gradBOpacityScale: number } }).backdrop;
+
+  it('writes the GradA colour linearised: the footage bottom band is (2,25,173), not the raw 0067F0 bytes', () => {
+    const a = common.GradADownColorHigh;
+    const want = new THREE.Color().setRGB(a.R / byteMax, a.G / byteMax, a.B / byteMax, THREE.SRGBColorSpace);
+    const { gradATop, gradADown } = gradColours();
+    [want.r, want.g, want.b].forEach((v, ch) => {
+      expect(gradADown[ch]).toBeCloseTo(v, 4);
+      expect(gradATop[ch]).toBeCloseTo(v, 4);
+    });
+    expect(gradADown[3]).toBeCloseTo((a.A / byteMax) * scales.gradAOpacityScale, 4);
+    expect(gradATop[3]).toBe(0);
+  });
+
+  it('writes the GradB colour as raw bytes / 255 at the footage-fitted strength', () => {
+    const b = common.GradBUpColorHigh;
+    const { gradBUp } = gradColours();
+    expect(gradBUp[0]).toBeCloseTo(b.R / byteMax, 4);
+    expect(gradBUp[1]).toBeCloseTo(b.G / byteMax, 4);
+    expect(gradBUp[2]).toBeCloseTo(b.B / byteMax, 4);
+    expect(gradBUp[3]).toBeCloseTo((b.A / byteMax) * scales.gradBOpacityScale, 4);
   });
 });
 
