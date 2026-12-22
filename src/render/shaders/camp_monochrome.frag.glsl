@@ -13,6 +13,8 @@ uniform float u_LineWidth;
 uniform float u_Alpha;
 uniform float u_Param;
 uniform float u_InputScale;
+uniform float u_InputMin;
+uniform float u_InputMax;
 uniform float u_TexSize_X;
 uniform float u_TexSize_Y;
 
@@ -29,7 +31,8 @@ void main() {
   );
 
   float inputScale = u_InputScale > 0.0 ? u_InputScale : 1.0;
-  float rawLum = dot(vec3(0.2126, 0.7152, 0.0722), raw) * inputScale;
+  float inputMax = u_InputMax > 0.0 ? u_InputMax : 1.0;
+  float rawLum = clamp(raw.r * inputScale, u_InputMin, inputMax);
   float lum = clamp(((1.0 + u_Contrast) - (-u_Contrast)) * rawLum + (-u_Contrast), 0.0, 1.0);
   float tA = lum < u_A_Threshold ? 0.0 : 1.0;
   float tB = (lum < u_B_Threshold ? 0.0 : 1.0) * u_B_Threshold;

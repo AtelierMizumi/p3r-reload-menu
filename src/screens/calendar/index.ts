@@ -33,7 +33,7 @@ import { createMaterial, getMaterialTextureBindings } from '../../render/materia
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { createUimPlayer, type UimDef, type UimPlayer } from '../../render/uim';
-import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { createCampBackdrop, waterLightFrameIndex, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
 import {
   clearKeyHelpHitRegions,
@@ -1782,8 +1782,7 @@ export function createCalendarScreen(): CalendarScreenModule {
       const common = params.DT_CampParamCommon.NewRow as Record<string, unknown>;
       const rootWater = measurements['root-layout'] as RootLayoutWaterCount;
       const wlCount = Math.max(1, rootWater.backdrop.waterLightFrameCount);
-      const namiOneFrame = Math.max(1, Number(common.NamiOneFrame ?? 1));
-      const wlIndex = Math.floor(elapsedEnter / namiOneFrame) % wlCount;
+      const wlIndex = waterLightFrameIndex(elapsedEnter, wlCount);
       if (waterAMesh && waterAGeoms[wlIndex] && waterAMesh.geometry !== waterAGeoms[wlIndex]) {
         waterAMesh.geometry = waterAGeoms[wlIndex];
       }

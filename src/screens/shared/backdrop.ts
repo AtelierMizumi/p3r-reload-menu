@@ -35,16 +35,25 @@ interface BackdropMeasurements {
     readonly monochromeRampScale: number;
     readonly monochromeInputScale: number;
     readonly monochromeContrast: number;
+    /** Clamp of the scaled classroom input: footage shows no band below B_Threshold and no white band above A_Threshold. */
+    readonly monochromeInputMin: number;
+    readonly monochromeInputMax: number;
+    /** Vertical offset of the captured field frame against footage, in UV: centre + perU * (u - 1/2) + perV * (v - 1/2). */
+    readonly fieldOffsetV: { readonly centre: number; readonly perU: number; readonly perV: number };
+    /** 60 fps frames per NamiOneFrame unit: each ripple mesh holds for 10 footage frames and the DataTable value is 5. */
+    readonly waterTickFrames: number;
+    /** Footage frames by which the ripple sequence is already running when the menu enters. */
+    readonly waterPhaseFrames: number;
     /**
      * Tap spacing (logical px) of the WaterLight blur standing in for NamiGaussType EUIGaussType::VeryWeak1, whose kernel
-     * lives in native code (enum: Off, MostWeak0, VeryWeak1, Weak2, Normal3, Strong4, VeryStrong5). Footage-fitted: 2 matches
-     * the high-frequency energy of the top band at f200/f250 (7 smeared the ripples into clouds, 0 is sharper than footage).
+     * lives in native code (enum: Off, MostWeak0, VeryWeak1, Weak2, Normal3, Strong4, VeryStrong5). Footage-fitted on
+     * phase-aligned ripple differences: least residual at a standard deviation of 2.4 px, 2.6 times the tap spacing.
      */
     readonly waterBlurRadiusPx: number;
     readonly waterCompositeAlpha: number;
     readonly waveColorScale: number;
     readonly waveOpacity: number;
-    readonly gradAOpacityScale: number;
+    readonly gradABlueScale: number;
     readonly gradBOpacityScale: number;
   };
 }
@@ -140,17 +149,14 @@ function createTopDownQuadGeometry(
   return geom;
 }
 
-/**
- * DT colour bytes / 255 written as-is (no sRGB-to-linear). Used by GradB (AddBlend) and WaterLight: RT_UI_Camp_Temp1
- * is a non-sRGB RGBA8 target whose values reach the screen unchanged, and the raw bytes fit the footage for both.
- */
+/** DT colour bytes / 255 written as-is (no sRGB-to-linear). Used by GradB (AddBlend), where it fits the footage better. */
 function toDirectRgb(c: ParamColor, byteMax: number): THREE.Color {
   return new THREE.Color().setRGB(c.R / byteMax, c.G / byteMax, c.B / byteMax);
 }
 
 /**
- * DT colour converted sRGB-to-linear, as FColor -> FLinearColor does. GradA lands in the target this way: with 0067F0 as
- * (0,35,222) the root backdrop below y 420 fits the footage to rms 9 RGB, with the raw bytes (0,103,240) only to rms 27.
+ * DT colour converted sRGB-to-linear, as FColor -> FLinearColor does. Used by GradA (0067F0 lands as G 35, not 103) and by
+ * WaterLight, where the difference between two ripple frames in footage gives the linear colour at the DT alpha.
  */
 function toLinearRgb(c: ParamColor, byteMax: number): THREE.Color {
   return new THREE.Color().setRGB(c.R / byteMax, c.G / byteMax, c.B / byteMax, THREE.SRGBColorSpace);
@@ -179,6 +185,14 @@ function createVerticalGradientGeometry(
   return geom;
 }
 
+/** Ripple mesh shown `elapsed` frames after the menu enters. Meshes switch with a hard cut. */
+export function waterLightFrameIndex(elapsed: number, count: number): number {
+  const { waterTickFrames, waterPhaseFrames } = (measurements['root-layout'] as BackdropMeasurements).backdrop;
+  const common = params.DT_CampParamCommon.NewRow as Record<string, unknown>;
+  const holdFrames = Math.max(1, Number(common.NamiOneFrame ?? 1)) * waterTickFrames;
+  return Math.floor((elapsed + waterPhaseFrames) / holdFrames) % Math.max(1, count);
+}
+
 function collectWaterLightDefs(prefix: string, count: number): UimDef[] {
   const uimMap = uim as Record<string, UimDef>;
   const defs: UimDef[] = [];
@@ -192,7 +206,7 @@ function collectWaterLightDefs(prefix: string, count: number): UimDef[] {
   return defs;
 }
 
-/** Create the shared Camp backdrop pipeline: Monochrome field -> GradA/B -> Wave -> WaterLight_a/b -> Hologram. */
+/** Create the shared Camp backdrop pipeline: Monochrome field -> GradB -> GradA -> Wave -> WaterLight_a/b -> Hologram. */
 export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   const rootMeas = measurements['root-layout'] as BackdropMeasurements;
   const fieldMeas = measurements['field-backdrop'] as FieldBackdropMeasurement;
@@ -220,19 +234,29 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     common.Contrast ?? rootMeas.backdrop.monochromeContrast,
   );
 
+  monoMat.uniforms.u_InputMin.value = rootMeas.backdrop.monochromeInputMin;
+  monoMat.uniforms.u_InputMax.value = rootMeas.backdrop.monochromeInputMax;
+
   const monoQuad = createTopDownQuadGeometry();
+  const fieldOffset = rootMeas.backdrop.fieldOffsetV;
+  const monoUv = monoQuad.getAttribute('uv');
+  for (let i = 0; i < monoUv.count; i++) {
+    const u = monoUv.getX(i);
+    const v = monoUv.getY(i);
+    monoUv.setY(i, v - (fieldOffset.centre + fieldOffset.perU * (u - HALF) + fieldOffset.perV * (v - HALF)));
+  }
   monoScene.add(createMesh2D(monoQuad, monoMat, 0, 0, 0));
 
   const gradAColorDown = common.GradADownColorHigh as ParamColor;
-  const gradADownScaled: ParamColor = {
-    ...gradAColorDown,
-    A: gradAColorDown.A * rootMeas.backdrop.gradAOpacityScale,
-  };
   const gradAGeom = createVerticalGradientGeometry(
     common.GradAUpColorHigh as ParamColor,
-    gradADownScaled,
+    gradAColorDown,
     byteMax,
-    toLinearRgb,
+    (c, max) => {
+      const rgb = toLinearRgb(c, max);
+      rgb.b *= rootMeas.backdrop.gradABlueScale;
+      return rgb;
+    },
   );
   const gradBColorUp = common.GradBUpColorHigh as ParamColor;
   const gradBUpScaled: ParamColor = {
@@ -297,9 +321,9 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   const scaleB = common[`Nami${config.screenKey}BScale`] as ParamVec2;
   const addB = Boolean(common[`Nami${config.screenKey}BAddBlend`]);
 
-  const baseWaterAColor = toDirectRgb(colA, byteMax);
+  const baseWaterAColor = toLinearRgb(colA, byteMax);
   const baseWaterAOpacity = colA.A / byteMax;
-  const baseWaterBColor = toDirectRgb(colB, byteMax);
+  const baseWaterBColor = toLinearRgb(colB, byteMax);
   const baseWaterBOpacity = colB.A / byteMax;
 
   const waterAMat = new THREE.MeshBasicMaterial({
@@ -525,7 +549,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
         holoDTex,
         holoCurveTex,
       ] = await Promise.all([
-        loadTex(fieldMeas.url, THREE.ClampToEdgeWrapping, true),
+        loadTex(fieldMeas.url, THREE.ClampToEdgeWrapping, false),
         curveUrl ? loadTex(curveUrl, THREE.ClampToEdgeWrapping, false) : Promise.resolve(null),
         loadTex(assets[TEX_KEYS.waveWarp0], THREE.RepeatWrapping),
         loadTex(assets[TEX_KEYS.waveWarp1], THREE.RepeatWrapping),
@@ -574,8 +598,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       wavePool.setDefAndFrame(1, loopFrame);
     }
 
-    const namiOneFrame = Math.max(1, Number(common.NamiOneFrame ?? 1));
-    const wlIndex = Math.floor(elapsedCamp / namiOneFrame) % Math.max(1, wlCount);
+    const wlIndex = waterLightFrameIndex(elapsedCamp, wlCount);
     waterAPool.setDefAndFrame(wlIndex, 0);
     waterBPool.setDefAndFrame(wlIndex, 0);
 
@@ -593,17 +616,17 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
         camera,
       },
       {
-        id: 'backdrop-grad-a',
-        target: 'RT_UI_Camp_Temp1',
-        blendMode: 'normal',
-        scene: gradAScene,
-        camera,
-      },
-      {
         id: 'backdrop-grad-b',
         target: 'RT_UI_Camp_Temp1',
         blendMode: 'AddBlend',
         scene: gradBScene,
+        camera,
+      },
+      {
+        id: 'backdrop-grad-a',
+        target: 'RT_UI_Camp_Temp1',
+        blendMode: 'normal',
+        scene: gradAScene,
         camera,
       },
       {
