@@ -33,6 +33,7 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import {
   layoutText,
+  glyphRunCanvasHeight,
   renderGlyphRunToTexture,
   type GlyphPosition,
   type GlyphRun,
@@ -716,7 +717,7 @@ export function createStatsScreen(): StatsScreenModule {
     if (hit) return hit;
     const run = buildRun();
     const tex = renderGlyphRunToTexture(run, { color, flipY: false });
-    const entry = { tex, w: Math.ceil(run.width), h: Math.ceil(run.height) };
+    const entry = { tex, w: Math.ceil(run.width), h: glyphRunCanvasHeight(run) };
     textTextureCache.set(cacheKey, entry);
     return entry;
   }

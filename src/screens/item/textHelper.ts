@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rgbTupleToStyle, type RgbaTuple } from '../../render/color';
+import { type RgbaTuple } from '../../render/color';
 import { createMesh2D, guardPooledDispose } from '../../render/compositor';
 import { layoutText, type GlyphPosition, type GlyphRun } from '../../render/text';
 
@@ -18,7 +18,13 @@ interface WrappedLine {
   readonly width: number;
 }
 
+/** Item colours are stored as sRGB, so they reach the canvas unconverted. */
+function srgbTupleToStyle(rgba: RgbaTuple): string {
+  return new THREE.Color().setRGB(rgba[0], rgba[1], rgba[2], THREE.SRGBColorSpace).getStyle();
+}
+
 const HALF = 1 / 2;
+const THIRD = 1 / 3;
 
 function splitWordsFromGlyphs(glyphs: readonly GlyphPosition[]): Array<GlyphPosition[]> {
   const tokens: Array<GlyphPosition[]> = [];
@@ -116,14 +122,14 @@ function renderWrappedGlyphRun(
     maxW = Math.max(maxW, line.width);
   }
   canvas.width = Math.max(1, Math.ceil(maxW + run.italicOffset + 2));
-  canvas.height = Math.max(1, Math.ceil(lines.length * lineHeight + 4));
+  canvas.height = Math.max(1, Math.ceil(lines.length * lineHeight + run.fontSize * THIRD));
 
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.font = `${run.fontSize}px "${run.fontFamily}"`;
     ctx.textBaseline = 'top';
-    ctx.fillStyle = rgbTupleToStyle(color);
+    ctx.fillStyle = srgbTupleToStyle(color);
     ctx.globalAlpha = Math.min(1, Math.max(0, color[3]));
 
     const skew = run.fontSize > 0 ? -run.italicOffset / run.fontSize : 0;
@@ -147,6 +153,7 @@ function renderWrappedGlyphRun(
   }
 
   const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
   texture.flipY = false;
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
@@ -188,6 +195,8 @@ export interface TextSpriteCache {
       fontSize: number;
       color: RgbaTuple;
       widthScale?: number;
+      columnOffset?: number;
+      spaceEm?: number;
       italic?: boolean;
       maxWidth?: number;
       lineHeight?: number;
@@ -211,6 +220,8 @@ export function createTextSpriteCache(): TextSpriteCache {
     italic: boolean,
     maxWidth: number,
     lineHeight: number,
+    columnOffset: number,
+    spaceEm: number | undefined,
   ): RenderedTextEntry | null {
     if (typeof document === 'undefined') return null;
     const key = [
@@ -221,6 +232,8 @@ export function createTextSpriteCache(): TextSpriteCache {
       italic ? 1 : 0,
       maxWidth,
       lineHeight,
+      columnOffset,
+      spaceEm ?? '',
       color[0],
       color[1],
       color[2],
@@ -232,6 +245,8 @@ export function createTextSpriteCache(): TextSpriteCache {
     const run = layoutText(fontId, textId, {
       fontSize,
       widthScale,
+      columnOffset,
+      spaceEm,
       italic,
     });
     const rendered = renderWrappedGlyphRun(run, color, maxWidth, lineHeight);
@@ -249,6 +264,8 @@ export function createTextSpriteCache(): TextSpriteCache {
       fontSize: number;
       color: RgbaTuple;
       widthScale?: number;
+      columnOffset?: number;
+      spaceEm?: number;
       italic?: boolean;
       maxWidth?: number;
       lineHeight?: number;
@@ -265,6 +282,8 @@ export function createTextSpriteCache(): TextSpriteCache {
       opts.italic ?? false,
       opts.maxWidth ?? 0,
       opts.lineHeight ?? 0,
+      opts.columnOffset ?? 0,
+      opts.spaceEm,
     );
     if (!entry) return;
 

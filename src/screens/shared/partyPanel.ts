@@ -1,0 +1,132 @@
+import { sprites } from '../../generated';
+import type { RgbaTuple } from '../../render/color';
+import { drawSprite, type SpriteBatch } from '../../render/spr';
+import { CAMP_COMMON, toLinearTuple } from './campCommon';
+
+export interface PartyRowMember {
+  readonly characterId: string;
+  readonly roleId: string;
+  readonly level: number;
+  readonly hp: number;
+  readonly sp: number;
+}
+
+export interface PartyRowPlacement {
+  readonly x: number;
+  readonly y: number;
+  readonly selected: boolean;
+}
+
+const HALF = 1 / 2;
+const WHITE = toLinearTuple(CAMP_COMMON.colors.white);
+const BLACK = toLinearTuple(CAMP_COMMON.colors.black);
+const HP_CYAN = toLinearTuple(CAMP_COMMON.colors.hpCyan);
+const SP_YELLOW = toLinearTuple(CAMP_COMMON.colors.spYellow);
+
+export interface PartyRowPolygons {
+  /** Grey edge peeking out above and to the right of the highlighted row. */
+  readonly shadow: readonly number[] | null;
+  /** Solid bar continuing the portrait sprite to the right edge. */
+  readonly bar: readonly number[];
+  /** Black box behind LEADER / PARTY / NAVI. Reserve members have none, so the backdrop shows through. */
+  readonly roleBox: readonly number[] | null;
+}
+
+export function partyRowPolygons(
+  roleId: string,
+  { x, y, selected }: PartyRowPlacement,
+): PartyRowPolygons {
+  const p = CAMP_COMMON.partyRow;
+  const quad = (left: number, rightTop: number, rightBot: number, dx = 0, dy = 0): number[] => [
+    x + left + dx, y + dy,
+    x + rightTop + dx, y + dy,
+    x + rightBot + dx, y + p.height + dy,
+    x + left + dx, y + p.height + dy,
+  ];
+  return {
+    shadow: selected
+      ? quad(p.barLeftX, p.barRightTopX, p.barRightBotX, p.selectedShadowDx, p.selectedShadowDy)
+      : null,
+    bar: quad(p.barLeftX, p.barRightTopX, p.barRightBotX),
+    roleBox: roleId in p.roleSprites ? quad(0, p.roleBoxTopX, p.roleBoxBotX) : null,
+  };
+}
+
+/** Draw the sprites of one party row: role badge, portrait, slash, level, HP and SP. */
+export function drawPartyRow(
+  portraitBatch: SpriteBatch,
+  batch: SpriteBatch,
+  member: PartyRowMember,
+  { x, y, selected }: PartyRowPlacement,
+): void {
+  const p = CAMP_COMMON.partyRow;
+  const frames = sprites.SPR_UI_Camp.frames['0'];
+  const ink = selected ? BLACK : WHITE;
+
+  const put = (index: number, dx: number, dy: number, color: RgbaTuple, scale = 1): void => {
+    const spr = frames[index];
+    if (spr) drawSprite(batch, spr, { x: x + dx, y: y + dy, scaleX: scale, scaleY: scale, color });
+  };
+  const digits = (
+    value: number,
+    start: number,
+    dx: number,
+    dy: number,
+    advance: number,
+    color: RgbaTuple,
+  ): void => {
+    [...String(Math.max(0, Math.floor(value)))].forEach((ch, i) => {
+      put(start + Number(ch), dx + i * advance, dy, color);
+    });
+  };
+
+  const roleIndex = p.roleSprites[member.roleId];
+  const roleSprite = roleIndex === undefined ? undefined : frames[roleIndex];
+  if (roleSprite) {
+    drawSprite(portraitBatch, roleSprite, {
+      x: x + p.roleCentreX,
+      y: y + p.roleCentreY,
+      originX: HALF,
+      originY: HALF,
+      angleDeg: p.roleAngleDeg,
+      color: WHITE,
+    });
+  }
+
+  const portrait = p.portraitSprites[member.characterId];
+  if (portrait !== undefined) {
+    // Portrait sprites are opaque up to their right edge, so everything else goes in the batch above them.
+    const spr = frames[portrait + (selected ? p.selectedPortraitOffset : 0)];
+    if (spr) {
+      drawSprite(portraitBatch, spr, {
+        x: x + p.portraitX,
+        y: y + p.portraitY,
+        scaleX: p.portraitScale,
+        scaleY: p.portraitScale,
+        color: WHITE,
+      });
+    }
+  }
+
+  const theme = CAMP_COMMON.themeColors[member.characterId];
+  put(p.slashSpriteIndex, p.slashX, p.slashY, theme ? toLinearTuple(theme) : WHITE, p.slashScale);
+  put(p.lvSpriteIndex, p.lvX, p.lvY, ink);
+  digits(member.level, p.lvDigitStart, p.lvDigitX, p.lvDigitY, p.lvDigitAdvance, ink);
+
+  const stat = (
+    label: number,
+    labelX: number,
+    labelY: number,
+    lineX: number,
+    digitX: number,
+    value: number,
+    color: RgbaTuple,
+  ): void => {
+    if (selected) put(p.lineSpriteIndex, lineX + p.lineShadowDx, p.lineY + p.lineShadowDy, BLACK);
+    put(p.lineSpriteIndex, lineX, p.lineY, color);
+    put(label, labelX, labelY, selected ? BLACK : color);
+    digits(value, p.statDigitStart, digitX, p.statDigitY, p.statDigitAdvance, selected ? BLACK : color);
+  };
+  stat(p.hpSpriteIndex, p.hpX, p.hpY, p.hpLineX, p.hpDigitX, member.hp, HP_CYAN);
+  stat(p.spSpriteIndex, p.spX, p.spY, p.spLineX, p.spDigitX, member.sp, SP_YELLOW);
+}

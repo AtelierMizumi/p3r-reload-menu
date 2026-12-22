@@ -94,12 +94,12 @@
     "helpScale": 1.0
   },
   "keyhelp": {
-    "y": 1010,
-    "buttonScale": 0.72,
-    "labelScale": 0.72,
-    "gapButtonToLabel": 6,
-    "gapBetweenEntries": 18,
-    "rightMargin": 58,
+    "y": 1006,
+    "buttonScale": 0.9,
+    "labelScale": 0.9,
+    "gapButtonToLabel": -8,
+    "gapBetweenEntries": 0,
+    "rightMargin": 43,
     "confirmSpriteIndex": 23,
     "closeSpriteIndex": 28,
     "backSpriteIndex": 38,
@@ -109,8 +109,8 @@
     "buttonAIndex": 10,
     "buttonXIndex": 8,
     "buttonYIndex": 9,
-    "shadowOffsetX": 2,
-    "shadowOffsetY": 2,
+    "shadowOffsetX": 0,
+    "shadowOffsetY": 0,
     "hitPadPx": 6,
     "xsx": {
       "lbIndex": 0,
@@ -151,7 +151,8 @@
       "tabIndex": 471,
       "mouseLeftIndex": 583,
       "mouseRightIndex": 584
-    }
+    },
+    "checkJobsSpriteIndex": 106
   },
   "runtime": {
     "pointerDeadzonePx": 4,
@@ -242,6 +243,16 @@
     "charaStartOffsetX": -600,
     "siroItaStartOffsetX": -950,
     "siroItaFrames": 18,
-    "charaStartAnimFrames": 200
+    "charaStartAnimFrames": 200,
+    "screenTones": {
+      "Skill": {
+        "low": [0, 0.013, 0.522],
+        "mid": [0, 0.013, 0.63],
+        "high": [0.11, 0.155, 0.675],
+        "edges": [0.39, 0.66],
+        "fall": [1.115, 0.78]
+      }
+    },
+    "screenToneNote": "FOOTAGE-FIT on frame 440, x 1330-1780 y 260-600 at 1920x1080, against the aligned red channel of field frame 137. Values are display-encoded. The game shows three flat navy levels here and no cyan; the native cause is not identified."
   }
 }

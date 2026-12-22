@@ -554,6 +554,8 @@ interface CampShaderConfig {
 }
 
 interface ItemSilhouetteShaderConfig {
+  /** Exponential darkening per screen height, per linear channel. */
+  readonly fall: readonly [number, number, number];
   readonly skinCobalt: RgbTuple;
   readonly hairCobalt: RgbTuple;
   readonly outlineCobalt: RgbTuple;
@@ -672,6 +674,11 @@ export function campSphereBoundsWorld(
     Math.abs(ax.z) * half.x + Math.abs(ay.z) * half.y + Math.abs(az.z) * half.z,
   );
   return { center, extent };
+}
+
+/** Screens whose hair and jacket show the backdrop unchanged in the footage. */
+function isPureCutoutScreen(screenId: string | null | undefined): boolean {
+  return screenId === 'system' || screenId === 'skill';
 }
 
 function getItemSilhouetteShaderConfig(): ItemSilhouetteShaderConfig {
@@ -851,6 +858,7 @@ uniform float uItemSilMode;
 uniform vec3 uItemSkinCobalt;
 uniform vec3 uItemHairCobalt;
 uniform vec3 uItemOutlineCobalt;
+uniform vec3 uItemFall;
 uniform float uItemBackdropMix;
 uniform float uItemInkLow;
 uniform float uItemInkHigh;
@@ -938,17 +946,19 @@ void main() {
 
   // ADR 0008 #4: Three-tier flat cobalt Item Silhouette (backdrop > face/hands > hair/jacket & ink)
   if (uItemSilMode > 0.5) {
+    // The game darkens the silhouette towards the bottom of the screen.
+    vec3 itemFall = exp(-uItemFall * (1.0 - screenUv.y));
     bool isDarkCutout = uIsSilhouette > 0.5 ||
       (uCampConvertMode > 2.5 && satSrgb < uFCampAccentSatMin && lumSrgb < uFCampDarkLumaMax);
     if (isDarkCutout) {
       vec3 hairTier = mix(uItemHairCobalt, bgLin * uItemBackdropMix, uItemBackdropMix);
-      gl_FragColor = vec4(clamp(hairTier, 0.0, 1.0), 1.0);
+      gl_FragColor = vec4(clamp(hairTier * itemFall, 0.0, 1.0), 1.0);
       return;
     }
     float inkMask = smoothstep(uItemInkLow, uItemInkHigh, lumSrgb);
     float celLift = mix(0.82, 1.0, crispBand);
     vec3 skinTier = mix(uItemOutlineCobalt, uItemSkinCobalt * celLift, inkMask);
-    gl_FragColor = vec4(clamp(skinTier, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(clamp(skinTier * itemFall, 0.0, 1.0), 1.0);
     return;
   }
 
@@ -1104,6 +1114,7 @@ void main() {
 
 const OUTLINE_FRAGMENT_SHADER = /* glsl */ `
 uniform vec3 uLineColor;
+uniform float uLineExact;
 uniform vec3 uItemOutlineCobalt;
 uniform float uItemSilMode;
 uniform float uFgMaskOnly;
@@ -1117,6 +1128,8 @@ void main() {
   if (uSuppressCollarOutline > 0.5 && vCollarOutlineMask > 0.5) discard;
   vec3 col = uItemSilMode > 0.5
     ? uItemOutlineCobalt
+    : uLineExact > 0.5
+    ? uLineColor
     : mix(uLineColor * 0.14, vec3(0.009, 0.016, 0.052), 0.5);
   gl_FragColor = vec4(col, 1.0);
 }
@@ -1635,6 +1648,7 @@ export function createCharaStage(
           uLineWidthFar: { value: farWidth },
           uOutlineSign: { value: cls.outlineSign },
           uLineColor: { value: lineCol },
+          uLineExact: { value: 0 },
           uBaseLineColor: { value: getColorFromParams(oColors, 'FillColor', darkLineColor) },
           uItemOutlineCobalt: { value: new THREE.Color(...itemSilCfg.outlineCobalt) },
           uItemSilMode: { value: renderMode === 'itemSilhouette' ? 1 : 0 },
@@ -1755,6 +1769,7 @@ export function createCharaStage(
         uItemSkinCobalt: { value: new THREE.Color(...itemSilCfg.skinCobalt) },
         uItemHairCobalt: { value: new THREE.Color(...itemSilCfg.hairCobalt) },
         uItemOutlineCobalt: { value: new THREE.Color(...itemSilCfg.outlineCobalt) },
+        uItemFall: { value: new THREE.Vector3(...itemSilCfg.fall) },
         uItemBackdropMix: { value: itemSilCfg.backdropMix },
         uItemInkLow: { value: itemSilCfg.inkThresholdLow },
         uItemInkHigh: { value: itemSilCfg.inkThresholdHigh },
@@ -1774,7 +1789,7 @@ export function createCharaStage(
         },
         uGradOff: { value: campChara.GradationOFF },
         uStatusCutoutGrade: { value: currentScreenId === 'stats' ? 1 : 0 },
-        uSystemPureCutout: { value: currentScreenId === 'system' ? 1 : 0 },
+        uSystemPureCutout: { value: isPureCutoutScreen(currentScreenId) ? 1 : 0 },
         uEquipCutoutGrade: { value: currentScreenId === 'equip' ? 1 : 0 },
         uRimColor: {
           value: new THREE.Color(
@@ -1974,7 +1989,7 @@ export function createCharaStage(
             mat.uniforms.uStatusCutoutGrade.value = currentScreenId === 'stats' ? 1 : 0;
           }
           if (mat.uniforms.uSystemPureCutout) {
-            mat.uniforms.uSystemPureCutout.value = currentScreenId === 'system' ? 1 : 0;
+            mat.uniforms.uSystemPureCutout.value = isPureCutoutScreen(currentScreenId) ? 1 : 0;
           }
           if (mat.uniforms.uEquipCutoutGrade) {
             mat.uniforms.uEquipCutoutGrade.value = currentScreenId === 'equip' ? 1 : 0;
@@ -1985,7 +2000,13 @@ export function createCharaStage(
         mat.uniforms.uSuppressCollarOutline.value = currentScreenId === 'stats' ? 1 : 0;
       }
       if (mat.uniforms.uLineColor && mat.uniforms.uBaseLineColor) {
-        if (themeOverride?.outlineColor) {
+        // Social Link draws its contours in the screen's own cyan instead of dark ink.
+        const exactLine = !themeOverride?.outlineColor && currentScreenId === 'socialLink';
+        mat.uniforms.uLineExact.value = exactLine ? 1 : 0;
+        if (exactLine) {
+          const fill = getFillColorForScreen(currentScreenId);
+          (mat.uniforms.uLineColor.value as THREE.Color).setRGB(fill.R, fill.G, fill.B);
+        } else if (themeOverride?.outlineColor) {
           (mat.uniforms.uLineColor.value as THREE.Color).setRGB(...themeOverride.outlineColor);
         } else {
           (mat.uniforms.uLineColor.value as THREE.Color).copy(

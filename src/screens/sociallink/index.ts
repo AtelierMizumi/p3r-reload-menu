@@ -24,14 +24,19 @@ import {
   type Compositor,
   type LayerDef,
 } from '../../render/compositor';
+import { rgbTupleToStyle } from '../../render/color';
 import { cssFontFamily } from '../../render/fontCss';
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
+import { buildTextRun, renderGlyphRunToTexture, type FontId, type GlyphRun } from '../../render/text';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { CAMP_COMMON, toLinearTuple, type CampTextStyle } from '../shared/campCommon';
 import { evaluateEasing } from '../shared/easing';
+import { createGuidePrompt } from '../shared/guidePrompt';
 import {
   clearKeyHelpHitRegions,
   drawKeyHelpBar,
+  getPlatformButtonSprite,
   getKeyHelpGlyphPlatform,
   getKeyHelpTextureUrls,
 } from '../shared/keyhelp';
@@ -43,6 +48,7 @@ import {
   resolveSocialLinkEntries,
   resolveSocialLinkFontFamily,
   SL_MEAS,
+  type TarotTone,
   type RgbaTuple,
   type SocialLinkEntry,
 } from './data';
@@ -74,7 +80,7 @@ function makeQuadGeometry(
   corners: readonly [number, number, number, number, number, number, number, number],
   rgba: RgbaTuple,
 ): THREE.BufferGeometry {
-  const n = normalizeColor(rgba);
+  const n = toLinearTuple(normalizeColor(rgba));
   const [x0, y0, x1, y1, x2, y2, x3, y3] = corners;
   const positions = new Float32Array([
     x0, y0, ZERO,
@@ -103,17 +109,6 @@ function makeQuadGeometry(
   return geom;
 }
 
-function makeSlantedBoxCorners(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  skewX: number,
-): readonly [number, number, number, number, number, number, number, number] {
-  const dx = skewX * h;
-  return [x, y, x + w, y, x + w + dx, y + h, x + dx, y + h];
-}
-
 function loadImage(url: string): Promise<HTMLImageElement | null> {
   return loadTextureImage(url).catch(() => null);
 }
@@ -122,28 +117,17 @@ function getCampSprite(index: number): SpriteDef | undefined {
   return sprites.SPR_UI_Camp.frames['0']?.[index];
 }
 
-function wrapLines(ctx: CanvasRenderingContext2D, str: string, maxWidth: number): string[] {
-  const paragraphs = str.split('\n');
-  const lines: string[] = [];
-  for (const para of paragraphs) {
-    const words = para.split(/\s+/).filter(Boolean);
-    if (words.length === ZERO) {
-      lines.push('');
-      continue;
-    }
-    let current = words[0];
-    for (let i = ONE; i < words.length; i += ONE) {
-      const candidate = `${current} ${words[i]}`;
-      if (ctx.measureText(candidate).width <= maxWidth) {
-        current = candidate;
-      } else {
-        lines.push(current);
-        current = words[i];
-      }
-    }
-    lines.push(current);
-  }
-  return lines;
+function applyTarotTone(material: THREE.MeshBasicMaterial, tone: TarotTone): void {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTonePower = { value: tone.power };
+    shader.uniforms.uToneTint = { value: new THREE.Vector3(...tone.tint) };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uTonePower;\nuniform vec3 uToneTint;')
+      .replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\ndiffuseColor.rgb = pow(diffuseColor.rgb, vec3(uTonePower)) * uToneTint;',
+      );
+  };
 }
 
 export function createSocialLinkScreen(): SocialLinkScreenModule {
@@ -161,6 +145,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
 
   let listEnterFrame = ZERO;
   let detailEnterFrame = ZERO;
+  let cardFallStartFrame: number | null = null;
   let cursorAnimFrame = ZERO;
   let tabChangeFrame = ZERO;
   let memberChangeFrame = ZERO;
@@ -181,6 +166,8 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
   let spriteOverlayScene: THREE.Scene | null = null;
 
   let charaShadowMat: THREE.ShaderMaterial | null = null;
+  let charaShadowListMesh: THREE.Mesh | null = null;
+  let charaShadowDetailMesh: THREE.Mesh | null = null;
   let charaHeroMat: THREE.MeshBasicMaterial | null = null;
   let charaHeroMesh: THREE.Mesh | null = null;
 
@@ -189,14 +176,11 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
   const imagesByUrl = new Map<string, HTMLImageElement>();
   const spriteMatCache = new Map<string, THREE.Material>();
   const textTexCache = new Map<string, { tex: THREE.Texture; w: number; h: number }>();
-  const tarotFrontTexCache = new Map<string, THREE.Texture>();
   let listWedgeTexture: THREE.Texture | null = null;
   const fontFaces = fonts.faces as Record<string, { family?: string } | undefined>;
   const baseFontFamilyName = resolveSocialLinkFontFamily();
-  const fontFamily = cssFontFamily(baseFontFamilyName);
-  const bumperFontFamily = cssFontFamily(
-    fontFaces[SL_MEAS.fonts?.bumper ?? 'Amrys-Medium']?.family ?? baseFontFamilyName,
-  );
+  const fontId: FontId = SL_MEAS.fonts?.primary ?? baseFontFamilyName;
+  const guidePrompt = createGuidePrompt();
 
   // 3D Tarot Card (Pp2001) attached inside charaStage.scene
   const polyPool = createFramePolyPool();
@@ -249,144 +233,128 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
     }
   }
 
-  function buildTextTexture(opts: {
-    text: string;
-    fontSize: number;
-    lineHeight?: number;
-    maxWidth?: number;
-    color: RgbaTuple;
-    align?: CanvasTextAlign;
-    shadowOffsetX?: number;
-    shadowOffsetY?: number;
-    outlinePx?: number;
-    bold?: boolean;
-    italic?: boolean;
-    family?: string;
-  }): { tex: THREE.Texture; w: number; h: number } | null {
-    if (typeof document === 'undefined' || !opts.text) return null;
-    const key = JSON.stringify([
-      opts.text,
-      opts.fontSize,
-      opts.lineHeight ?? ZERO,
-      opts.maxWidth ?? ZERO,
-      opts.color,
-      opts.align ?? 'left',
-      opts.shadowOffsetX ?? ZERO,
-      opts.shadowOffsetY ?? ZERO,
-      opts.outlinePx ?? ZERO,
-      opts.bold ?? false,
-      opts.italic ?? false,
-      opts.family ?? fontFamily,
-    ]);
-    const cached = textTexCache.get(key);
-    if (cached) return cached;
-
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    const stylePrefix = `${opts.italic ? 'italic ' : ''}${opts.bold ? 'bold ' : ''}`;
-    const fontDecl = `${stylePrefix}${opts.fontSize}px ${opts.family ?? fontFamily}`;
-    ctx.font = fontDecl;
-
-    const pad = Math.max(opts.outlinePx ?? ZERO, QUAD_VERTEX_COUNT) * 2;
-    const lineH = opts.lineHeight ?? Math.ceil(opts.fontSize * (ONE + SL_MEAS.screen.half * SL_MEAS.screen.half));
-    const lines = opts.maxWidth
-      ? wrapLines(ctx, opts.text, opts.maxWidth)
-      : opts.text.split('\n');
-
-    let measuredMaxW = ONE;
-    for (const line of lines) {
-      measuredMaxW = Math.max(measuredMaxW, Math.ceil(ctx.measureText(line).width));
-    }
-    const contentW = opts.maxWidth ? Math.max(opts.maxWidth, measuredMaxW) : measuredMaxW;
-    const w = Math.max(ONE, contentW + pad * 2);
-    const h = Math.max(ONE, Math.ceil(lines.length * lineH + pad * 2));
-
-    canvas.width = w;
-    canvas.height = h;
-    ctx.font = fontDecl;
-    ctx.textBaseline = 'top';
-    ctx.textAlign = opts.align ?? 'left';
-
-    const drawX =
-      opts.align === 'center'
-        ? w * SL_MEAS.screen.half
-        : opts.align === 'right'
-          ? w - pad
-          : pad;
-
-    for (let i = ZERO; i < lines.length; i += ONE) {
-      const y = pad + i * lineH;
-      const line = lines[i];
-      if (opts.shadowOffsetX || opts.shadowOffsetY) {
-        ctx.save();
-        ctx.shadowColor = colorTupleToCss(SL_MEAS.colors.outlineShadow);
-        ctx.shadowOffsetX = opts.shadowOffsetX ?? ZERO;
-        ctx.shadowOffsetY = opts.shadowOffsetY ?? ZERO;
-        ctx.shadowBlur = SL_MEAS.detail.outlineShadowBlur;
-        ctx.fillStyle = colorTupleToCss(opts.color);
-        ctx.fillText(line, drawX, y);
-        ctx.restore();
-        continue;
-      }
-      if (opts.outlinePx && opts.outlinePx > ZERO) {
-        ctx.lineWidth = opts.outlinePx;
-        ctx.strokeStyle = colorTupleToCss(SL_MEAS.colors.black);
-        ctx.lineJoin = 'round';
-        ctx.strokeText(line, drawX, y);
-      }
-      ctx.fillStyle = colorTupleToCss(opts.color);
-      ctx.fillText(line, drawX, y);
-    }
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.flipY = false;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.LinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-    tex.needsUpdate = true;
-
-    const entry = { tex, w, h };
-    textTexCache.set(key, entry);
-    return entry;
-  }
-
-  function addTextQuad(
-    targetScene: THREE.Scene,
-    opts: Parameters<typeof buildTextTexture>[0] & { x: number; y: number },
-  ): void {
-    const built = buildTextTexture(opts);
-    if (!built) return;
-    const pad = Math.max(opts.outlinePx ?? ZERO, QUAD_VERTEX_COUNT) * 2;
-    const drawX =
-      opts.align === 'center'
-        ? opts.x - built.w * SL_MEAS.screen.half
-        : opts.align === 'right'
-          ? opts.x - built.w + pad
-          : opts.x - pad;
-    const drawY = opts.y - pad;
-    const geom = trackGeom(
-      makeQuadGeometry(
-        [
-          drawX, drawY,
-          drawX + built.w, drawY,
-          drawX + built.w, drawY + built.h,
-          drawX, drawY + built.h,
-        ],
-        SL_MEAS.colors.white,
-      ),
-    );
-    const mat = trackMat(
+  function flatMaterial(params: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {
+    return trackMat(
       new THREE.MeshBasicMaterial({
-        map: built.tex,
         transparent: true,
         depthTest: false,
         depthWrite: false,
         side: THREE.DoubleSide,
+        ...params,
       }),
     );
-    targetScene.add(new THREE.Mesh(geom, mat));
+  }
+
+  /** Filled polygon from flat x,y pairs in logical pixels; `radius` rounds the corners. */
+  function addPolygon(
+    scene: THREE.Scene,
+    verts: readonly number[],
+    rgba: RgbaTuple,
+    options: { readonly dx?: number; readonly dy?: number; readonly radius?: number } = {},
+  ): void {
+    const points: THREE.Vector2[] = [];
+    for (let i = ZERO; i < verts.length; i += 2) {
+      points.push(new THREE.Vector2(verts[i] + (options.dx ?? ZERO), verts[i + ONE] + (options.dy ?? ZERO)));
+    }
+    const shape = new THREE.Shape();
+    const radius = options.radius ?? ZERO;
+    if (radius > ZERO) {
+      points.forEach((corner, i) => {
+        const prev = points[(i + points.length - ONE) % points.length];
+        const next = points[(i + ONE) % points.length];
+        const from = corner.clone().add(prev.clone().sub(corner).setLength(radius));
+        const to = corner.clone().add(next.clone().sub(corner).setLength(radius));
+        if (i === ZERO) shape.moveTo(from.x, from.y);
+        else shape.lineTo(from.x, from.y);
+        shape.quadraticCurveTo(corner.x, corner.y, to.x, to.y);
+      });
+      shape.closePath();
+    } else {
+      shape.setFromPoints(points);
+    }
+    const color = normalizeColor(rgba);
+    const mat = flatMaterial({ opacity: color[3] });
+    mat.color.setRGB(color[0], color[1], color[2], THREE.SRGBColorSpace);
+    scene.add(new THREE.Mesh(trackGeom(new THREE.ShapeGeometry(shape)), mat));
+  }
+
+  function rectVerts(x: number, y: number, w: number, h: number, slantDx = ZERO): number[] {
+    return [x, y, x + w, y, x + w + slantDx, y + h, x + slantDx, y + h];
+  }
+
+  function wrapToWidth(text: string, style: CampTextStyle, maxWidth: number): string {
+    const widthOf = (line: string): number => buildTextRun(line, fontId, style).width;
+    return text
+      .split('\n')
+      .map((paragraph) => {
+        const lines: string[] = [];
+        for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+          const last = lines[lines.length - ONE];
+          if (last !== undefined && widthOf(`${last} ${word}`) <= maxWidth) {
+            lines[lines.length - ONE] = `${last} ${word}`;
+          } else {
+            lines.push(word);
+          }
+        }
+        return lines.join('\n');
+      })
+      .join('\n');
+  }
+
+  /** Draw text in one of the shared Camp styles; `centred` puts the line's middle at `x`. */
+  function addText(opts: {
+    readonly text: string;
+    readonly style: CampTextStyle;
+    readonly x: number;
+    readonly y: number;
+    readonly color: RgbaTuple;
+    readonly centred?: boolean;
+    readonly italic?: boolean;
+    readonly maxWidth?: number;
+    readonly lineHeight?: number;
+  }): void {
+    if (typeof document === 'undefined' || !textScene || !opts.text) return;
+    const key = JSON.stringify([opts.text, opts.style, opts.color, opts.italic, opts.maxWidth, opts.lineHeight]);
+    let entry = textTexCache.get(key);
+    if (!entry) {
+      const text = opts.maxWidth ? wrapToWidth(opts.text, opts.style, opts.maxWidth) : opts.text;
+      const run: GlyphRun = buildTextRun(text, fontId, {
+        ...opts.style,
+        italic: opts.italic,
+        rowOffset: opts.lineHeight ? opts.lineHeight - opts.style.fontSize : ZERO,
+      });
+      const tex = renderGlyphRunToTexture(run, { color: toLinearTuple(normalizeColor(opts.color)), flipY: false });
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const canvas = tex.image as HTMLCanvasElement;
+      entry = { tex, w: canvas.width, h: canvas.height };
+      textTexCache.set(key, entry);
+    }
+    const x = opts.centred ? opts.x - entry.w * SL_MEAS.screen.half : opts.x;
+    const geom = trackGeom(makeQuadGeometry([x, opts.y, x + entry.w, opts.y, x + entry.w, opts.y + entry.h, x, opts.y + entry.h], SL_MEAS.colors.white));
+    textScene.add(new THREE.Mesh(geom, flatMaterial({ map: entry.tex })));
+  }
+
+  function putSprite(
+    index: number,
+    x: number,
+    y: number,
+    rgba: RgbaTuple,
+    options: { readonly scale?: number; readonly mirrored?: boolean; readonly centred?: boolean; readonly angleDeg?: number } = {},
+  ): void {
+    const spr = getCampSprite(index);
+    if (!spr) return;
+    const scale = options.scale ?? ONE;
+    const origin = options.centred ? SL_MEAS.screen.half : ZERO;
+    drawSprite(spriteBatch, spr, {
+      x,
+      y,
+      originX: origin,
+      originY: origin,
+      scaleX: options.mirrored ? -scale : scale,
+      scaleY: scale,
+      angleDeg: options.angleDeg,
+      color: toLinearTuple(normalizeColor(rgba)),
+    });
   }
 
   function buildListWedgeTexture(): THREE.Texture | null {
@@ -401,14 +369,12 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
 
     const wl = SL_MEAS.wedgeList;
     ctx.fillStyle = colorTupleToCss(SL_MEAS.colors.white);
-    ctx.beginPath();
-    ctx.moveTo(wl.topLeftX, wl.topLeftY);
-    ctx.lineTo(wl.rightX, wl.topLeftY);
-    ctx.lineTo(wl.rightX, wl.rightBottomY);
-    ctx.lineTo(wl.bottomLeftX, wl.bottomLeftY);
-    ctx.lineTo(wl.midLeftX, wl.midLeftY);
-    ctx.closePath();
-    ctx.fill();
+    for (const polygon of [wl.leftPolygon, wl.rightPolygon]) {
+      ctx.beginPath();
+      for (let i = ZERO; i < polygon.length; i += 2) ctx.lineTo(polygon[i], polygon[i + ONE]);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     const commuShape = plg.PLG_UI_Camp.shapes.find((s) => s.name === SL_MEAS.plg.commuTitle);
     if (commuShape) {
@@ -430,7 +396,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
         ctx.lineTo(v[i2], v[i2 + ONE]);
         ctx.closePath();
       }
-      ctx.fillStyle = colorTupleToCss(SL_MEAS.colors.commuGray);
+      ctx.fillStyle = rgbTupleToStyle(toLinearTuple(normalizeColor(SL_MEAS.colors.commuGray)));
       ctx.fill();
       ctx.restore();
     }
@@ -445,43 +411,13 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
     return tex;
   }
 
+  /**
+   * The arcana art already holds the whole face in RGB; its alpha is the holo mask, not opacity, so it
+   * must reach the GPU untouched (a 2D canvas would drop the RGB wherever alpha is 0).
+   */
   function getOrBuildTarotFrontTexture(texKey: string): THREE.Texture | null {
-    const cached = tarotFrontTexCache.get(texKey);
-    if (cached) return cached;
     const url = resolveAssetUrl(texKey);
-    const img = url ? imagesByUrl.get(url) : undefined;
-    if (!img || typeof document === 'undefined') return null;
-
-    const tCfg = SL_MEAS.tarot3d;
-    const size = tCfg.texSize;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    const backUrl = resolveAssetUrl(tCfg.backsideTexKey);
-    const backImg = backUrl ? imagesByUrl.get(backUrl) : undefined;
-    if (backImg) {
-      ctx.drawImage(backImg, ZERO, ZERO, size, size);
-    }
-    ctx.fillStyle = colorTupleToCss(tCfg.cardFillColor);
-    ctx.fillRect(
-      tCfg.innerMarginX,
-      tCfg.innerMarginY,
-      size - tCfg.innerMarginX * 2,
-      size - tCfg.innerMarginY * 2,
-    );
-    ctx.drawImage(img, ZERO, ZERO, size, size);
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.flipY = false;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.LinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-    tex.needsUpdate = true;
-    tarotFrontTexCache.set(texKey, tex);
-    return tex;
+    return url ? textures.get(url) ?? null : null;
   }
 
   function applyCharaStageTransformToPp2001(): void {
@@ -545,6 +481,9 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
         toneMapped: false,
         side: THREE.DoubleSide,
       });
+
+      applyTarotTone(pp2001FrontMat, tCfg.faceTone);
+      applyTarotTone(pp2001BackMat, tCfg.backTone);
 
       const pp2001ValidNodes = new Set<string>();
       clone.traverse((node) => {
@@ -653,7 +592,23 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    charaShadowScene.add(new THREE.Mesh(shadowGeom, charaShadowMat));
+    charaShadowListMesh = new THREE.Mesh(shadowGeom, charaShadowMat);
+    // On the detail view the shadow only falls on the white wedge, never on the water.
+    const wd = SL_MEAS.wedgeDetail;
+    const wedgeShape = new THREE.Shape([
+      new THREE.Vector2(wd.topLeftX, wd.topLeftY),
+      new THREE.Vector2(wd.rightX, wd.topLeftY),
+      new THREE.Vector2(wd.rightX, wd.bottomLeftY),
+      new THREE.Vector2(wd.bottomLeftX, wd.bottomLeftY),
+    ]);
+    const wedgeShadowGeom = new THREE.ShapeGeometry(wedgeShape);
+    const wedgePos = wedgeShadowGeom.getAttribute('position');
+    const wedgeUv = wedgeShadowGeom.getAttribute('uv');
+    for (let i = ZERO; i < wedgePos.count; i += ONE) {
+      wedgeUv.setXY(i, wedgePos.getX(i) / w, ONE - wedgePos.getY(i) / h);
+    }
+    charaShadowDetailMesh = new THREE.Mesh(wedgeShadowGeom, charaShadowMat);
+    charaShadowScene.add(charaShadowListMesh, charaShadowDetailMesh);
 
     const heroGeom = createFullscreenQuadGeometry(w, h);
     charaHeroMat = new THREE.MeshBasicMaterial({
@@ -680,23 +635,14 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
           if (!charaStage) return;
           const sCfg = getScreenCameraConfig('socialLink');
           const cm = SL_MEAS.screen.cmPerMeter;
-          const d = SL_MEAS.detail;
-          const isDetail = currentSubState === 'socialLink.detail';
-          const camOffsetY = isDetail ? d.heroCameraOffsetY : ZERO;
-          const camOffsetZ = isDetail ? d.heroCameraOffsetZ : ZERO;
-          const heroOffX = isDetail ? d.heroOffsetX : ZERO;
-          const heroOffY = isDetail ? d.heroOffsetY : ZERO;
           charaStage.camera.position.set(
             sCfg.cameraPos.X / cm,
-            sCfg.cameraPos.Z / cm + camOffsetY,
-            -sCfg.cameraPos.Y / cm + camOffsetZ,
+            sCfg.cameraPos.Z / cm,
+            -sCfg.cameraPos.Y / cm,
           );
           charaStage.camera.updateProjectionMatrix();
-          if (charaHeroMesh) {
-            charaHeroMesh.position.set(heroOffX, heroOffY, ZERO);
-          }
           charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
-          charaStage.setBackdropOffsetPx(heroOffX, heroOffY);
+          charaStage.setBackdropOffsetPx(ZERO, ZERO);
           const charaTex = charaStage.render(ctx.frame);
           if (charaShadowMat) {
             charaShadowMat.uniforms.uTex.value = charaTex;
@@ -708,45 +654,62 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
         },
       },
       { id: 'sociallink-chara-hero', target: null, scene: charaHeroScene, camera: cam, blendMode: 'normal' },
+      // MB_UI_P_Hologram shards: hard light over the scene; the game never shows them on the portraits or panels.
+      ...backdrop.buildHologramLayers(cam),
       { id: 'sociallink-bustup', target: null, scene: bustupScene, camera: cam, blendMode: 'normal' },
       { id: 'sociallink-list-ui', target: null, scene: listUiScene, camera: cam, blendMode: 'normal' },
       { id: 'sociallink-detail-ui', target: null, scene: detailUiScene, camera: cam, blendMode: 'normal' },
       { id: 'sociallink-sprites', target: null, scene: spriteOverlayScene, camera: cam, blendMode: 'normal' },
       { id: 'sociallink-text', target: null, scene: textScene, camera: cam, blendMode: 'normal' },
     ];
-    // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
-    layers.push(...backdrop.buildHologramLayers(cam));
     compositor = createCompositor(appRef.renderer, layers);
   }
 
+  /** Repeatable value in 0..1 for one property of one card on one lap. */
+  function cardRandom(card: number, lap: number, property: number): number {
+    const fc = SL_MEAS.floatingCards;
+    const v = Math.sin((card + ONE) * fc.hashSeed + lap * fc.waitMax + property * fc.waitMin) * fc.hashScale;
+    return v - Math.floor(v);
+  }
+
+  /** Blue tarot backs tumbling down behind Makoto. The game starts them when a link is first opened. */
   function renderFloatingCards(frame: number): void {
     if (!bgDecoScene) return;
-    while (bgDecoScene.children.length > ZERO) {
-      bgDecoScene.remove(bgDecoScene.children[0]);
-    }
+    bgDecoScene.clear();
     floatingPolyPool.beginFrame();
+    if (cardFallStartFrame === null) return;
     const fc = SL_MEAS.floatingCards;
-    const cardCol = normalizeColor(SL_MEAS.colors.floatingCardColor);
-    const spanX = fc.maxX - fc.minX;
+    const color = toLinearTuple(normalizeColor(SL_MEAS.colors.floatingCardColor));
+    const lapFrames = fc.maxFrames + fc.waitMax;
     for (let i = ZERO; i < fc.count; i += ONE) {
-      const frac = i / Math.max(ONE, fc.count - ONE);
-      const dur = fc.minFrames + (fc.maxFrames - fc.minFrames) * frac;
-      const t = ((frame + i * fc.waitMin) % dur) / dur;
-      const scale = fc.minScale + (fc.maxScale - fc.minScale) * frac;
-      const cx = fc.minX + ((i * SL_MEAS.detail.starStepX * SL_MEAS.screen.listVisibleRows + spanX * frac) % spanX) + fc.driftX * t;
-      const cy = fc.baseY + fc.driftY * t;
-      const angle = degToRad(fc.rotAxisMin * t * SL_MEAS.screen.degHalfCircle * SL_MEAS.screen.half);
-      const hw = fc.width * scale * SL_MEAS.screen.half;
-      const hh = fc.height * scale * SL_MEAS.screen.half;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      const pts: [number, number, number, number, number, number, number, number] = [
-        cx + (-hw * cos + hh * sin), cy + (-hw * sin - hh * cos),
-        cx + (hw * cos + hh * sin), cy + (hw * sin - hh * cos),
-        cx + (hw * cos - hh * sin), cy + (hw * sin + hh * cos),
-        cx + (-hw * cos - hh * sin), cy + (-hw * sin + hh * cos),
+      const age = frame - cardFallStartFrame - fc.firstDelayMax * cardRandom(i, ZERO, ZERO);
+      if (age < ZERO) continue;
+      const lap = Math.floor(age / lapFrames);
+      const pick = (property: number, min: number, max: number): number =>
+        min + (max - min) * cardRandom(i, lap, property);
+      const life = pick(ONE, fc.minFrames, fc.maxFrames);
+      const t = age - lap * lapFrames;
+      if (t > life) continue;
+      const scale = pick(2, fc.minScale, fc.maxScale) * SL_MEAS.screen.half;
+      const drift = pick(3, fc.accelXMin, fc.accelXMax) * (i % 2 === ZERO ? ONE : -ONE);
+      const cx = pick(4, fc.minX, fc.maxX) + drift * t * t * SL_MEAS.screen.half;
+      const cy = -fc.marginY + (SL_MEAS.screen.height + fc.marginY * 2) * (t / life);
+      const spinX = degToRad(pick(3 + 2, fc.rotAxisMin, fc.rotAxisMax) * t);
+      const spinZ = degToRad(pick(3 + 3, fc.rotAxisMin, fc.rotAxisMax) * t);
+      const hw = fc.width * scale;
+      const hh = fc.height * scale * Math.cos(spinX);
+      const cos = Math.cos(spinZ);
+      const sin = Math.sin(spinZ);
+      const corner = (sx: number, sy: number): [number, number] => [
+        cx + sx * hw * cos - sy * hh * sin,
+        cy + sx * hw * sin + sy * hh * cos,
       ];
-      bgDecoScene.add(floatingPolyPool.acquirePolygon(pts, cardCol));
+      bgDecoScene.add(
+        floatingPolyPool.acquirePolygon(
+          [...corner(-ONE, -ONE), ...corner(ONE, -ONE), ...corner(ONE, ONE), ...corner(-ONE, ONE)],
+          color,
+        ),
+      );
     }
   }
 
@@ -789,18 +752,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
         : ONE;
     const slideOffsetX = l.enterOffsetX * (ONE - enterT);
 
-    // LIST Title
-    const listTitleSpr = getCampSprite(s.listTitle);
-    if (listTitleSpr) {
-      drawSprite(spriteBatch, listTitleSpr, {
-        x: l.titleX + slideOffsetX,
-        y: l.titleY,
-        scaleX: l.titleScale,
-        scaleY: l.titleScale,
-        angleDeg: l.titleAngleDeg,
-        color: normalizeColor(c.white),
-      });
-    }
+    putSprite(s.listTitle, l.titleX + slideOffsetX, l.titleY, c.white);
 
     const visCount = Math.min(SL_MEAS.screen.listVisibleRows, entries.length);
     for (let slot = ZERO; slot < visCount; slot += ONE) {
@@ -808,254 +760,71 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       const item = entries[idx];
       if (!item) continue;
       const isSelected = idx === selectedIndex;
-
-      const rx = l.baseX + slot * l.rowPitchX + (isSelected ? l.selectedShiftX : ZERO) + slideOffsetX;
+      const rx = l.baseX + slot * l.rowPitchX + slideOffsetX;
       const ry = l.baseY + slot * l.rowPitchY;
+      const panel = rectVerts(rx, ry, l.rowWidth, l.rowHeight, l.rowSlantDx);
+      const ink = isSelected ? c.rowSelectedText : c.rowUnselectedText;
+      const paper = isSelected ? c.white : c.rowNavy;
 
-      if (isSelected) {
-        const redGeom = trackGeom(
-          makeQuadGeometry(
-            makeSlantedBoxCorners(
-              rx + l.redShadowOffsetX,
-              ry - l.redTopPad,
-              l.rowWidth + l.redShadowOffsetX,
-              l.topBarHeight + l.bottomBarHeight + l.redShadowOffsetY,
-              l.rowSkewX,
-            ),
-            c.redCursor,
-          ),
-        );
-        listUiScene.add(
-          new THREE.Mesh(
-            redGeom,
-            trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-          ),
-        );
-      }
-
-      // Top bar (white when selected, navy when unselected)
-      const topGeom = trackGeom(
-        makeQuadGeometry(
-          makeSlantedBoxCorners(rx, ry, l.rowWidth, l.topBarHeight, l.rowSkewX),
-          isSelected ? c.white : c.rowNavy,
-        ),
-      );
-      listUiScene.add(
-        new THREE.Mesh(
-          topGeom,
-          trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-        ),
+      if (isSelected) addPolygon(listUiScene, panel, c.redCursor, { dx: l.redOffsetX, dy: l.redOffsetY });
+      addPolygon(listUiScene, panel, paper);
+      addPolygon(
+        listUiScene,
+        rectVerts(rx + l.barOffsetX, ry + l.barOffsetY, l.barWidth, l.barHeight),
+        ink,
+        { radius: l.barRadius },
       );
 
-      // Bottom bar (black when selected, cyan when unselected)
-      const botGeom = trackGeom(
-        makeQuadGeometry(
-          makeSlantedBoxCorners(
-            rx + l.bottomBarOffsetX,
-            ry + l.bottomBarOffsetY,
-            l.rowWidth - l.bottomBarOffsetX,
-            l.bottomBarHeight,
-            l.rowSkewX,
-          ),
-          isSelected ? c.pureBlack : c.rowCyan,
-        ),
+      // Selected: white card edge around a black face. Unselected: cyan edge around a navy face.
+      const edge = isSelected ? c.white : c.rowCyan;
+      const card = { scale: l.cardScale, centred: true };
+      putSprite(s.cardFill, rx + l.cardCentreX, ry + l.cardCentreY, edge, card);
+      putSprite(s.cardOutline, rx + l.cardCentreX, ry + l.cardCentreY, isSelected ? c.black : c.rowNavy, card);
+      putSprite(item.romanSprite, rx + l.romanCentreX, ry + l.romanCentreY, edge, { scale: l.romanScale, centred: true });
+      putSprite(item.nameSprite, rx + l.arcanaNameOffsetX, ry + l.arcanaNameOffsetY, ink, { scale: l.arcanaNameScale });
+      putSprite(s.rankLabel, rx + l.rankLabelOffsetX, ry + l.rankLabelOffsetY, ink, { scale: l.rankLabelScale });
+      putSprite(
+        s.rankDigitBase + Math.max(ZERO, item.rank - ONE),
+        rx + l.rankDigitOffsetX,
+        ry + l.rankDigitOffsetY,
+        ink,
+        { scale: l.rankDigitScale },
       );
-      listUiScene.add(
-        new THREE.Mesh(
-          botGeom,
-          trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-        ),
-      );
-
-      const fgColor = normalizeColor(isSelected ? c.rowSelectedText : c.rowUnselectedText);
-      const cardFillSpr = getCampSprite(s.cardFill);
-      const cardInnerSpr = getCampSprite(s.cardOutline);
-      if (cardFillSpr) {
-        drawSprite(spriteBatch, cardFillSpr, {
-          x: rx + l.cardIconOffsetX,
-          y: ry + l.cardIconOffsetY,
-          originX: SL_MEAS.screen.half,
-          originY: SL_MEAS.screen.half,
-          scaleX: l.cardIconScale,
-          scaleY: l.cardIconScale,
-          angleDeg: l.cardIconAngleDeg,
-          color: normalizeColor(isSelected ? c.rowSelectedText : c.rowCyan),
-        });
-      }
-      if (!isSelected && cardInnerSpr) {
-        drawSprite(spriteBatch, cardInnerSpr, {
-          x: rx + l.cardIconOffsetX,
-          y: ry + l.cardIconOffsetY,
-          originX: SL_MEAS.screen.half,
-          originY: SL_MEAS.screen.half,
-          scaleX: l.cardIconScale,
-          scaleY: l.cardIconScale,
-          angleDeg: l.cardIconAngleDeg,
-          color: normalizeColor(c.rowNavy),
-        });
-      }
-
-      const romanSpr = getCampSprite(item.romanSprite);
-      if (romanSpr) {
-        drawSprite(spriteBatch, romanSpr, {
-          x: rx + l.romanOffsetX,
-          y: ry + l.romanOffsetY,
-          originX: SL_MEAS.screen.half,
-          originY: SL_MEAS.screen.half,
-          scaleX: l.romanScale,
-          scaleY: l.romanScale,
-          angleDeg: l.romanAngleDeg,
-          color: normalizeColor(isSelected ? c.white : c.rowUnselectedText),
-        });
-      }
-
-      const arcanaSpr = getCampSprite(item.nameSprite);
-      if (arcanaSpr) {
-        drawSprite(spriteBatch, arcanaSpr, {
-          x: rx + l.arcanaNameOffsetX,
-          y: ry + l.arcanaNameOffsetY,
-          scaleX: l.arcanaNameScale,
-          scaleY: l.arcanaNameScale,
-          color: fgColor,
-        });
-      }
-
-      const rankLblSpr = getCampSprite(s.rankLabel);
-      if (rankLblSpr) {
-        drawSprite(spriteBatch, rankLblSpr, {
-          x: rx + l.rankLabelOffsetX,
-          y: ry + l.rankLabelOffsetY,
-          scaleX: l.rankLabelScale,
-          scaleY: l.rankLabelScale,
-          color: fgColor,
-        });
-      }
-
-      const digitSpr = getCampSprite(s.rankDigitBase + Math.max(ZERO, item.rank - ONE));
-      if (digitSpr) {
-        drawSprite(spriteBatch, digitSpr, {
-          x: rx + l.rankDigitOffsetX,
-          y: ry + l.rankDigitOffsetY,
-          scaleX: l.rankDigitScale,
-          scaleY: l.rankDigitScale,
-          color: fgColor,
-        });
-      }
-
       if (item.isMax) {
-        const maxSpr = getCampSprite(s.maxBadge);
-        if (maxSpr) {
-          drawSprite(spriteBatch, maxSpr, {
-            x: rx + l.maxBadgeOffsetX,
-            y: ry + l.maxBadgeOffsetY,
-            scaleX: l.maxBadgeScale,
-            scaleY: l.maxBadgeScale,
-            color: fgColor,
-          });
-        }
+        putSprite(s.maxBadge, rx + l.maxBadgeOffsetX, ry + l.maxBadgeOffsetY, c.white, { scale: l.maxBadgeScale });
       }
-
-      addTextQuad(textScene, {
+      addText({
         text: item.communityName,
-        x: rx + l.communityNameOffsetX,
-        y: ry + l.communityNameOffsetY - l.communityNameFontSize * SL_MEAS.screen.half,
-        fontSize: l.communityNameFontSize,
-        maxWidth: l.communityNameMaxWidth,
-        color: isSelected ? c.white : c.rowSelectedText,
-        align: 'center',
-        bold: true,
+        style: CAMP_COMMON.textStyles.body,
+        x: rx + l.communityNameCentreX,
+        y: ry + l.communityNameY,
+        color: paper,
+        centred: true,
       });
     }
 
-    // Scrollbar
-    const sbSkew = l.scrollbarSlantDx / Math.max(ONE, l.scrollbarHeight);
-    const sbTrackGeom = trackGeom(
-      makeQuadGeometry(
-        makeSlantedBoxCorners(
-          l.scrollbarX + slideOffsetX,
-          l.scrollbarY,
-          l.scrollbarWidth,
-          l.scrollbarHeight,
-          sbSkew,
-        ),
-        c.scrollbarTrack,
-      ),
+    const sbX = l.scrollbarX + slideOffsetX;
+    addPolygon(
+      listUiScene,
+      rectVerts(sbX, l.scrollbarY, l.scrollbarWidth, l.scrollbarHeight, l.scrollbarSlantDx),
+      c.scrollbarTrack,
     );
-    listUiScene.add(
-      new THREE.Mesh(
-        sbTrackGeom,
-        trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-      ),
-    );
-
     if (entries.length > SL_MEAS.screen.listVisibleRows) {
-      const thumbRatio = SL_MEAS.screen.listVisibleRows / entries.length;
-      const thumbH = Math.max(l.scrollbarWidth, l.scrollbarHeight * thumbRatio);
+      const pad = l.scrollbarThumbPad;
+      const travel = l.scrollbarHeight - pad * 2;
+      const thumbH = (travel * SL_MEAS.screen.listVisibleRows) / entries.length;
       const maxOff = Math.max(ONE, entries.length - SL_MEAS.screen.listVisibleRows);
-      const thumbY = l.scrollbarY + (l.scrollbarHeight - thumbH) * (scrollOffset / maxOff);
-      const thumbX = l.scrollbarX + slideOffsetX + (thumbY - l.scrollbarY) * sbSkew + l.scrollbarThumbPad;
-      const thumbGeom = trackGeom(
-        makeQuadGeometry(
-          makeSlantedBoxCorners(
-            thumbX,
-            thumbY + l.scrollbarThumbPad,
-            l.scrollbarWidth - l.scrollbarThumbPad * 2,
-            thumbH - l.scrollbarThumbPad * 2,
-            sbSkew,
-          ),
-          c.scrollbarThumb,
-        ),
-      );
-      listUiScene.add(
-        new THREE.Mesh(
-          thumbGeom,
-          trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-        ),
+      const thumbDy = pad + (travel - thumbH) * (scrollOffset / maxOff);
+      const slant = l.scrollbarSlantDx / l.scrollbarHeight;
+      addPolygon(
+        listUiScene,
+        rectVerts(sbX + pad + thumbDy * slant, l.scrollbarY + thumbDy, l.scrollbarWidth - pad * 2, thumbH, thumbH * slant),
+        c.scrollbarThumb,
       );
     }
 
-    // Bottom-right prompt & KeyHelp
     const kh = SL_MEAS.keyHelp;
-    const promptShadow = getCampSprite(s.promptShadow);
-    if (promptShadow) {
-      drawSprite(spriteBatch, promptShadow, {
-        x: kh.promptX + kh.promptShadowOffsetX,
-        y: kh.promptY + kh.promptShadowOffsetY,
-        scaleX: kh.promptScale,
-        scaleY: kh.promptScale,
-        color: normalizeColor(c.guideShadowTint),
-      });
-    }
-    const promptSpr = getCampSprite(s.promptText);
-    if (promptSpr) {
-      drawSprite(spriteBatch, promptSpr, {
-        x: kh.promptX,
-        y: kh.promptY,
-        scaleX: kh.promptScale,
-        scaleY: kh.promptScale,
-        color: normalizeColor(c.white),
-      });
-    }
-    const guideLbl = getCampSprite(s.guideLabel);
-    if (guideLbl) {
-      drawSprite(spriteBatch, guideLbl, {
-        x: kh.guideLabelX,
-        y: kh.guideLabelY,
-        scaleX: kh.guideLabelScale,
-        scaleY: kh.guideLabelScale,
-        color: normalizeColor(c.white),
-      });
-    }
-    const guideLineSpr = getCampSprite(s.guideLine);
-    if (guideLineSpr) {
-      drawSprite(spriteBatch, guideLineSpr, {
-        x: kh.guideLineX,
-        y: kh.guideLineY,
-        scaleX: kh.guideLineScaleX,
-        scaleY: kh.guideLineScaleY,
-        color: normalizeColor(c.white),
-      });
-    }
+    spriteOverlayScene?.add(guidePrompt.build(s.promptText, kh.promptX, kh.promptY, (url) => textures.get(url) ?? null));
     drawKeyHelpBar(spriteBatch, kh.listEntries);
   }
 
@@ -1113,515 +882,156 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       );
     }
 
-    // Top-left blue banner + COMMU PLG
-    const bannerGeom = trackGeom(
-      makeQuadGeometry(
-        [
-          d.bannerBgX, d.bannerBgY,
-          d.bannerBgWidth, d.bannerBgY,
-          d.bannerBgWidth + d.bannerSlantDx, d.bannerBgHeight,
-          d.bannerBgX, d.bannerBgHeight,
-        ],
-        c.bannerBlue,
-      ),
-    );
-    detailUiScene.add(
-      new THREE.Mesh(
-        bannerGeom,
-        trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-      ),
-    );
+    addPolygon(detailUiScene, wd.cornerPolygon, c.detailCorner);
 
+    // SOCIAL LINK title straight on the water, then the white panel with its shadow over the title's feet.
     const commuShape = plg.PLG_UI_Camp.shapes.find((sh) => sh.name === SL_MEAS.plg.commuTitle);
     if (commuShape) {
       const plgMat = trackMat(createPlgMaterial(ONE));
       const wn = normalizeColor(c.white);
       plgMat.color.setRGB(wn[0], wn[1], wn[2], THREE.SRGBColorSpace);
       const plgMesh = createMesh2D(trackGeom(buildPlgMesh(commuShape)), plgMat, d.commuPlgX, d.commuPlgY, ZERO);
-      plgMesh.scale.set(d.commuPlgScaleX, d.commuPlgScaleY, ONE);
+      plgMesh.scale.set(d.commuPlgScale, d.commuPlgScale, ONE);
       plgMesh.rotation.z = degToRad(d.commuPlgAngleDeg);
       detailUiScene.add(plgMesh);
     }
-
-    // Black bar + White Arcana card + Cyan shadow
-    const blackBarGeom = trackGeom(
-      makeQuadGeometry(
-        [
-          d.blackBarLeftX, d.blackBarTopY,
-          d.blackBarRightTopX, d.blackBarTopY,
-          d.blackBarRightBottomX, d.blackBarBottomY,
-          d.blackBarLeftX, d.blackBarBottomY,
-        ],
-        c.bannerBlack,
-      ),
-    );
-    detailUiScene.add(
-      new THREE.Mesh(
-        blackBarGeom,
-        trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-      ),
-    );
-
-    const cardShadowGeom = trackGeom(
-      makeQuadGeometry(
-        [
-          d.blackBarLeftX, d.whiteCardBottomY,
-          d.whiteCardRightBottomX, d.whiteCardBottomY,
-          d.whiteCardRightBottomX, d.whiteCardBottomY + d.whiteCardShadowHeight,
-          d.blackBarLeftX, d.whiteCardBottomY + d.whiteCardShadowHeight,
-        ],
-        c.arcanaShadowCyan,
-      ),
-    );
-    detailUiScene.add(
-      new THREE.Mesh(
-        cardShadowGeom,
-        trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-      ),
-    );
-
-    const whiteCardGeom = trackGeom(
-      makeQuadGeometry(
-        [
-          d.blackBarLeftX, d.whiteCardTopY,
-          d.whiteCardRightTopX, d.whiteCardTopY,
-          d.whiteCardRightBottomX, d.whiteCardBottomY,
-          d.blackBarLeftX, d.whiteCardBottomY,
-        ],
-        c.white,
-      ),
-    );
-    detailUiScene.add(
-      new THREE.Mesh(
-        whiteCardGeom,
-        trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-      ),
-    );
+    addPolygon(detailUiScene, d.panelShadow, c.panelShadow);
+    addPolygon(detailUiScene, d.panelWhite, c.white);
+    addPolygon(detailUiScene, d.panelBlack, c.black);
+    addPolygon(detailUiScene, d.arcanaFlag, c.black);
 
     // L / R bumpers and oscillating < > chevrons
     const oscPhase = ((frame - detailEnterFrame) % (d.chevronHalfCycleFrames * 2)) / (d.chevronHalfCycleFrames * 2);
     const osc = Math.sin(oscPhase * Math.PI * 2) * SL_MEAS.screen.half + SL_MEAS.screen.half;
     const chevOffset = d.chevronOscAmpPx * osc;
-
-    const chevFill = getCampSprite(s.chevronFilled);
-    const chevOutline = getCampSprite(s.chevronOutline);
-    if (chevFill) {
-      drawSprite(spriteBatch, chevFill, {
-        x: d.chevronLeftX - chevOffset,
-        y: d.chevronY,
-        originX: SL_MEAS.screen.half,
-        originY: SL_MEAS.screen.half,
-        scaleX: d.chevronScale,
-        scaleY: d.chevronScale,
-        color: normalizeColor(c.redCursor),
+    for (const mirrored of [false, true]) {
+      const side = mirrored ? ONE : -ONE;
+      const x = (mirrored ? d.chevronRightX : d.chevronLeftX) + side * chevOffset;
+      putSprite(s.chevronFilled, x, d.chevronY, c.redCursor, { scale: d.chevronScale, mirrored, centred: true });
+      putSprite(s.chevronOutline, x - side * d.chevronOutlineDx, d.chevronY, c.white, {
+        scale: d.chevronOutlineScale,
+        mirrored,
+        centred: true,
       });
-      drawSprite(spriteBatch, chevFill, {
-        x: d.chevronRightX + chevOffset,
-        y: d.chevronY,
-        originX: SL_MEAS.screen.half,
-        originY: SL_MEAS.screen.half,
-        scaleX: -d.chevronScale,
-        scaleY: d.chevronScale,
-        color: normalizeColor(c.redCursor),
-      });
-    }
-    if (chevOutline) {
-      drawSprite(spriteBatch, chevOutline, {
-        x: d.chevronLeftX - chevOffset,
-        y: d.chevronY,
-        originX: SL_MEAS.screen.half,
-        originY: SL_MEAS.screen.half,
-        scaleX: d.chevronScale,
-        scaleY: d.chevronScale,
-        color: normalizeColor(c.white),
-      });
-      drawSprite(spriteBatch, chevOutline, {
-        x: d.chevronRightX + chevOffset,
-        y: d.chevronY,
-        originX: SL_MEAS.screen.half,
-        originY: SL_MEAS.screen.half,
-        scaleX: -d.chevronScale,
-        scaleY: d.chevronScale,
-        color: normalizeColor(c.white),
-      });
-    }
-
-    addTextQuad(textScene, {
-      text: 'L',
-      x: d.bumperLeftX,
-      y: d.bumperY - d.bumperFontSize * SL_MEAS.screen.half,
-      fontSize: d.bumperFontSize,
-      color: c.white,
-      outlinePx: d.bumperOutlinePx,
-      align: 'center',
-      bold: true,
-      italic: true,
-      family: bumperFontFamily,
-    });
-    addTextQuad(textScene, {
-      text: 'R',
-      x: d.bumperRightX,
-      y: d.bumperY - d.bumperFontSize * SL_MEAS.screen.half,
-      fontSize: d.bumperFontSize,
-      color: c.white,
-      outlinePx: d.bumperOutlinePx,
-      align: 'center',
-      bold: true,
-      italic: true,
-      family: bumperFontFamily,
-    });
-
-    // Community Name in black bar
-    addTextQuad(textScene, {
-      text: item.communityName,
-      x: d.communityNameX,
-      y: d.communityNameY - d.communityNameFontSize * SL_MEAS.screen.half,
-      fontSize: d.communityNameFontSize,
-      maxWidth: d.communityNameMaxWidth,
-      color: c.white,
-      align: 'center',
-      bold: true,
-      italic: true,
-    });
-
-    // ARCANA tilted black chip
-    const chipRad = degToRad(d.arcanaChipAngleDeg);
-    const chw = d.arcanaChipWidth * SL_MEAS.screen.half;
-    const chh = d.arcanaChipHeight * SL_MEAS.screen.half;
-    const cc = Math.cos(chipRad);
-    const cs = Math.sin(chipRad);
-    const chipGeom = trackGeom(
-      makeQuadGeometry(
-        [
-          d.arcanaChipCenterX + (-chw * cc + chh * cs), d.arcanaChipCenterY + (-chw * cs - chh * cc),
-          d.arcanaChipCenterX + (chw * cc + chh * cs), d.arcanaChipCenterY + (chw * cs - chh * cc),
-          d.arcanaChipCenterX + (chw * cc - chh * cs), d.arcanaChipCenterY + (chw * cs + chh * cc),
-          d.arcanaChipCenterX + (-chw * cc - chh * cs), d.arcanaChipCenterY + (-chw * cs + chh * cc),
-        ],
-        c.arcanaChipBg,
-      ),
-    );
-    detailUiScene.add(
-      new THREE.Mesh(
-        chipGeom,
-        trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-      ),
-    );
-
-    const arcanaLblSpr = getCampSprite(s.arcanaLabel);
-    if (arcanaLblSpr) {
-      drawSprite(spriteBatch, arcanaLblSpr, {
-        x: d.arcanaChipCenterX,
-        y: d.arcanaChipCenterY,
-        originX: SL_MEAS.screen.half,
-        originY: SL_MEAS.screen.half,
-        scaleX: d.arcanaLabelScale,
-        scaleY: d.arcanaLabelScale,
-        angleDeg: d.arcanaChipAngleDeg,
-        color: normalizeColor(c.white),
-      });
-    }
-
-    const arcNameSpr = getCampSprite(item.nameSprite);
-    if (arcNameSpr) {
-      drawSprite(spriteBatch, arcNameSpr, {
-        x: d.arcanaNameX,
-        y: d.arcanaNameY,
-        scaleX: d.arcanaNameScale,
-        scaleY: d.arcanaNameScale,
-        color: normalizeColor(c.black),
-      });
-    }
-
-    const rankLblSpr = getCampSprite(s.rankLabel);
-    if (rankLblSpr) {
-      drawSprite(spriteBatch, rankLblSpr, {
-        x: d.rankLabelX,
-        y: d.rankLabelY,
-        scaleX: d.rankLabelScale,
-        scaleY: d.rankLabelScale,
-        color: normalizeColor(c.black),
-      });
-    }
-
-    const digitSpr = getCampSprite(s.rankDigitBase + Math.max(ZERO, item.rank - ONE));
-    if (digitSpr) {
-      drawSprite(spriteBatch, digitSpr, {
-        x: d.rankDigitX,
-        y: d.rankDigitY,
-        scaleX: d.rankDigitScale,
-        scaleY: d.rankDigitScale,
-        color: normalizeColor(c.black),
-      });
-    }
-
-    if (item.isMax) {
-      const maxBadgeSpr = getCampSprite(s.maxBadge);
-      if (maxBadgeSpr) {
-        drawSprite(spriteBatch, maxBadgeSpr, {
-          x: d.maxBadgeX,
-          y: d.maxBadgeY,
-          scaleX: d.maxBadgeScale,
-          scaleY: d.maxBadgeScale,
+      const bumper = getPlatformButtonSprite(mirrored ? s.bumperRight : s.bumperLeft);
+      if (bumper) {
+        drawSprite(spriteBatch, bumper, {
+          x: mirrored ? d.bumperRightX : d.bumperLeftX,
+          y: d.bumperY,
+          originX: SL_MEAS.screen.half,
+          originY: SL_MEAS.screen.half,
+          scaleX: d.bumperScale,
+          scaleY: d.bumperScale,
           color: normalizeColor(c.white),
         });
       }
     }
 
-    // 10 Rank stars
-    const starSpr = getCampSprite(s.starIcon);
-    if (starSpr) {
-      for (let i = ZERO; i < SL_MEAS.screen.maxStars; i += ONE) {
-        const filled = i < item.rank;
-        const sc = filled ? d.starFilledScale : d.starEmptyScale;
-        drawSprite(spriteBatch, starSpr, {
-          x: d.starStartX + i * d.starStepX,
-          y: d.starY,
-          originX: SL_MEAS.screen.half,
-          originY: SL_MEAS.screen.half,
-          scaleX: sc,
-          scaleY: sc,
-          color: normalizeColor(filled ? c.starFilled : c.starEmpty),
-        });
-      }
+    addText({
+      text: item.communityName,
+      style: CAMP_COMMON.textStyles.list,
+      x: d.communityNameCentreX,
+      y: d.communityNameY,
+      color: c.white,
+      centred: true,
+      italic: true,
+    });
+
+    putSprite(s.arcanaLabel, d.arcanaLabelCentreX, d.arcanaLabelCentreY, c.white, {
+      centred: true,
+      angleDeg: d.arcanaLabelAngleDeg,
+    });
+    putSprite(item.nameSprite, d.arcanaNameX, d.arcanaNameY, c.black, { scale: d.arcanaNameScale });
+    putSprite(s.rankLabel, d.rankLabelX, d.rankLabelY, c.black);
+    const digitOffset = Math.max(ZERO, item.rank - ONE);
+    putSprite(s.rankBackingBase + digitOffset, d.rankDigitX, d.rankDigitY, c.white);
+    putSprite(s.rankDigitBase + digitOffset, d.rankDigitX, d.rankDigitY, c.black);
+    if (item.isMax) putSprite(s.maxBadge, d.maxBadgeX, d.maxBadgeY, c.white, { scale: d.maxBadgeScale });
+    for (let i = ZERO; i < SL_MEAS.screen.maxStars; i += ONE) {
+      putSprite(s.starIcon, d.starX + i * d.starStepX, d.starY, i < item.rank ? c.starFilled : c.starEmpty);
     }
 
-    // Outline description
     if (item.outlineText) {
-      addTextQuad(textScene, {
+      addText({
         text: item.outlineText,
+        style: CAMP_COMMON.textStyles.body,
         x: d.outlineX,
         y: d.outlineY,
-        fontSize: d.outlineFontSize,
-        lineHeight: d.outlineLineHeight,
-        maxWidth: d.outlineMaxWidth,
         color: c.white,
-        shadowOffsetX: d.outlineShadowOffsetX,
-        shadowOffsetY: d.outlineShadowOffsetY,
+        maxWidth: d.outlineMaxWidth,
+        lineHeight: d.textLineHeight,
       });
     }
 
     // Multi-member LIST box (hidden for single-member links)
     if (item.members.length > ONE) {
-      const memLblSpr = getCampSprite(s.memberListLabel);
-      if (memLblSpr) {
-        drawSprite(spriteBatch, memLblSpr, {
-          x: d.memberListLabelX,
-          y: d.memberListLabelY,
-          scaleX: d.memberListLabelScale,
-          scaleY: d.memberListLabelScale,
-          color: normalizeColor(c.memberHeaderBlue),
-        });
-      }
-
+      putSprite(s.memberListLabel, d.memberListLabelX, d.memberListLabelY, c.white);
       const visMem = Math.min(SL_MEAS.screen.memberVisibleRows, item.members.length);
-      const boxH = visMem * d.memberBoxRowHeight + d.memberBoxPadY * 2;
-      const mBoxGeom = trackGeom(
-        makeQuadGeometry(
-          [
-            d.memberBoxX, d.memberBoxY,
-            d.memberBoxX + d.memberBoxWidth, d.memberBoxY,
-            d.memberBoxX + d.memberBoxWidth + d.memberBoxSlantDx, d.memberBoxY + boxH,
-            d.memberBoxX + d.memberBoxSlantDx, d.memberBoxY + boxH,
-          ],
-          c.memberBoxBg,
-        ),
-      );
-      detailUiScene.add(
-        new THREE.Mesh(
-          mBoxGeom,
-          trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-        ),
-      );
-
       for (let slot = ZERO; slot < visMem; slot += ONE) {
         const mIdx = memberScrollOffset + slot;
         const mItem = item.members[mIdx];
         if (!mItem) continue;
         const isSel = mIdx === selectedMemberIndex;
-        const rowY = d.memberBoxY + d.memberBoxPadY + slot * d.memberBoxRowHeight;
-        const slantFrac = (slot * d.memberBoxRowHeight) / Math.max(ONE, boxH);
-        const rowX = d.memberBoxX + d.memberBoxSlantDx * slantFrac;
-
-        if (isSel) {
-          const redMemGeom = trackGeom(
-            makeQuadGeometry(
-              [
-                rowX + d.memberRedBorderPad, rowY + d.memberRedBorderPad,
-                rowX + d.memberBoxWidth + d.memberRedBorderPad, rowY + d.memberRedBorderPad,
-                rowX + d.memberBoxWidth + d.memberRedBorderPad, rowY + d.memberBoxRowHeight + d.memberRedBorderPad,
-                rowX + d.memberRedBorderPad, rowY + d.memberBoxRowHeight + d.memberRedBorderPad,
-              ],
-              c.redCursor,
-            ),
-          );
-          detailUiScene.add(
-            new THREE.Mesh(
-              redMemGeom,
-              trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-            ),
-          );
-          const whiteMemGeom = trackGeom(
-            makeQuadGeometry(
-              [
-                rowX, rowY,
-                rowX + d.memberBoxWidth, rowY,
-                rowX + d.memberBoxWidth, rowY + d.memberBoxRowHeight,
-                rowX, rowY + d.memberBoxRowHeight,
-              ],
-              c.white,
-            ),
-          );
-          detailUiScene.add(
-            new THREE.Mesh(
-              whiteMemGeom,
-              trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-            ),
-          );
-        } else {
-          const borderGeom = trackGeom(
-            makeQuadGeometry(
-              [
-                rowX, rowY + d.memberBoxRowHeight - d.memberBorderThickness,
-                rowX + d.memberBoxWidth, rowY + d.memberBoxRowHeight - d.memberBorderThickness,
-                rowX + d.memberBoxWidth, rowY + d.memberBoxRowHeight,
-                rowX, rowY + d.memberBoxRowHeight,
-              ],
-              c.memberRowBorder,
-            ),
-          );
-          detailUiScene.add(
-            new THREE.Mesh(
-              borderGeom,
-              trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-            ),
-          );
-        }
-
-        addTextQuad(textScene, {
+        const rowY = d.memberBoxY + slot * d.memberBoxRowPitch;
+        const row = rectVerts(d.memberBoxX, rowY, d.memberBoxWidth, d.memberBoxRowHeight);
+        const radius = d.memberBoxRadius;
+        if (isSel) addPolygon(detailUiScene, row, c.redCursor, { dx: d.memberRedDx, dy: d.memberRedDy, radius });
+        addPolygon(detailUiScene, row, isSel ? c.white : c.memberBoxBg, { radius });
+        addText({
           text: mItem.name,
-          x: d.memberTextX + d.memberBoxSlantDx * slantFrac,
-          y: rowY + (d.memberBoxRowHeight - d.memberTextFontSize) * SL_MEAS.screen.half,
-          fontSize: d.memberTextFontSize,
+          style: CAMP_COMMON.textStyles.body,
+          x: d.memberBoxX + d.memberBoxWidth * SL_MEAS.screen.half,
+          y: rowY + d.memberTextY,
           color: isSel ? c.memberSelectedText : c.memberUnselectedText,
-          align: 'center',
-          bold: isSel,
+          centred: true,
         });
       }
 
       if (item.members.length > SL_MEAS.screen.memberVisibleRows) {
-        const sbGeom = trackGeom(
-          makeQuadGeometry(
-            [
-              d.memberScrollbarX, d.memberBoxY,
-              d.memberScrollbarX + d.memberScrollbarWidth, d.memberBoxY,
-              d.memberScrollbarX + d.memberScrollbarWidth + d.memberBoxSlantDx, d.memberBoxY + boxH,
-              d.memberScrollbarX + d.memberBoxSlantDx, d.memberBoxY + boxH,
-            ],
-            c.scrollbarTrack,
-          ),
-        );
-        detailUiScene.add(
-          new THREE.Mesh(
-            sbGeom,
-            trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-          ),
-        );
-        const thumbRatio = SL_MEAS.screen.memberVisibleRows / item.members.length;
-        const thumbH = boxH * thumbRatio;
+        const pad = d.memberScrollbarPad;
+        const travel = d.memberScrollbarHeight - pad * 2;
+        const thumbH = (travel * SL_MEAS.screen.memberVisibleRows) / item.members.length;
         const maxMOff = Math.max(ONE, item.members.length - SL_MEAS.screen.memberVisibleRows);
-        const thumbY = d.memberBoxY + (boxH - thumbH) * (memberScrollOffset / maxMOff);
-        const mThumbGeom = trackGeom(
-          makeQuadGeometry(
-            [
-              d.memberScrollbarX, thumbY,
-              d.memberScrollbarX + d.memberScrollbarWidth, thumbY,
-              d.memberScrollbarX + d.memberScrollbarWidth, thumbY + thumbH,
-              d.memberScrollbarX, thumbY + thumbH,
-            ],
-            c.scrollbarThumb,
-          ),
+        const thumbY = d.memberScrollbarY + pad + (travel - thumbH) * (memberScrollOffset / maxMOff);
+        addPolygon(
+          detailUiScene,
+          rectVerts(d.memberScrollbarX, d.memberScrollbarY, d.memberScrollbarWidth, d.memberScrollbarHeight),
+          c.scrollbarTrack,
         );
-        detailUiScene.add(
-          new THREE.Mesh(
-            mThumbGeom,
-            trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-          ),
+        addPolygon(
+          detailUiScene,
+          rectVerts(d.memberScrollbarX + pad, thumbY, d.memberScrollbarWidth - pad * 2, thumbH),
+          c.scrollbarThumb,
         );
       }
     }
 
     // Profile box (bottom-right)
-    const accentGeom = trackGeom(
-      makeQuadGeometry(
-        [
-          d.profileAccentX + d.profileAccentWidth * SL_MEAS.screen.half, d.profileAccentY,
-          d.profileAccentX + d.profileAccentWidth, d.profileAccentY,
-          d.profileAccentX + d.profileAccentWidth * SL_MEAS.screen.half, d.profileAccentY + d.profileAccentHeight,
-          d.profileAccentX, d.profileAccentY + d.profileAccentHeight,
-        ],
-        c.profileNameAccentBlue,
-      ),
-    );
-    detailUiScene.add(
-      new THREE.Mesh(
-        accentGeom,
-        trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-      ),
-    );
-
-    const pBoxGeom = trackGeom(
-      makeQuadGeometry(
-        [
-          d.profileBoxTopLeftX, d.profileBoxTopY,
-          d.profileBoxTopRightX, d.profileBoxTopY,
-          d.profileBoxBottomRightX, d.profileBoxBottomY,
-          d.profileBoxBottomLeftX, d.profileBoxBottomY,
-        ],
-        c.profileBoxBg,
-      ),
-    );
-    detailUiScene.add(
-      new THREE.Mesh(
-        pBoxGeom,
-        trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })),
-      ),
-    );
-
+    addPolygon(detailUiScene, d.profileBox, c.profileBoxBg);
+    addPolygon(detailUiScene, d.profileAccent, c.profileNameAccentBlue);
     const profNameSpr = getCampSprite(member.listSprite);
     if (profNameSpr) {
-      const effScale = Math.min(
-        d.profileNameScale,
-        d.profileNameMaxWidth / Math.max(ONE, profNameSpr.width),
-      );
-      drawSprite(spriteBatch, profNameSpr, {
-        x: d.profileNameX,
-        y: d.profileNameY,
-        scaleX: effScale,
-        scaleY: effScale,
-        color: normalizeColor(c.profileNameCyan),
+      putSprite(member.listSprite, d.profileNameX, d.profileNameY, c.profileNameCyan, {
+        scale: Math.min(d.profileNameScale, d.profileNameMaxWidth / Math.max(ONE, profNameSpr.width)),
       });
     } else if (member.name) {
-      addTextQuad(textScene, {
+      addText({
         text: member.name,
+        style: CAMP_COMMON.textStyles.list,
         x: d.profileNameX,
         y: d.profileNameY,
-        fontSize: d.profileNameFontSize,
-        maxWidth: d.profileNameMaxWidth,
         color: c.profileNameCyan,
-        bold: true,
       });
     }
-
     if (member.description) {
-      addTextQuad(textScene, {
+      addText({
         text: member.description,
+        style: CAMP_COMMON.textStyles.body,
         x: d.profileDescX,
         y: d.profileDescY,
-        fontSize: d.profileDescFontSize,
-        lineHeight: d.profileDescLineHeight,
-        maxWidth: d.profileDescMaxWidth,
         color: c.white,
+        maxWidth: d.profileDescMaxWidth,
+        lineHeight: d.textLineHeight,
       });
     }
 
@@ -1637,29 +1047,20 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
     let wantCardAnim = tCfg.animListLoop;
     let wantCardStart = listEnterFrame;
 
-    if (currentSubState === 'socialLink.list') {
-      const startDur = SL_MEAS.list.enterSlideFrames * 3;
-      if (frame - listEnterFrame < startDur) {
-        wantCharaAnim = tCfg.charaAnimListStart;
-        wantCardAnim = tCfg.animListStart;
-      } else {
-        wantCharaAnim = tCfg.charaAnimListLoop;
-        wantCardAnim = tCfg.animListLoop;
-      }
-      wantCharaStart = listEnterFrame;
-      wantCardStart = listEnterFrame;
+    const isList = currentSubState === 'socialLink.list';
+    const enterFrame = isList ? listEnterFrame : detailEnterFrame;
+    const cardStart = isList ? tCfg.animListStart : tCfg.animCommuStart;
+    const startFrames = Math.round((pp2001Clips.get(cardStart)?.duration ?? ZERO) * SL_MEAS.screen.fps);
+    if (frame - enterFrame < startFrames) {
+      wantCharaAnim = isList ? tCfg.charaAnimListStart : tCfg.charaAnimDetailStart;
+      wantCardAnim = cardStart;
+      wantCharaStart = enterFrame;
     } else {
-      const startDur = SL_MEAS.detail.enterDetailFrames * 3;
-      if (frame - detailEnterFrame < startDur) {
-        wantCharaAnim = tCfg.charaAnimDetailStart;
-        wantCardAnim = tCfg.animCommuStart;
-      } else {
-        wantCharaAnim = tCfg.charaAnimDetailLoop;
-        wantCardAnim = tCfg.animCommuLoop;
-      }
-      wantCharaStart = detailEnterFrame;
-      wantCardStart = detailEnterFrame;
+      wantCharaAnim = isList ? tCfg.charaAnimListLoop : tCfg.charaAnimDetailLoop;
+      wantCardAnim = isList ? tCfg.animListLoop : tCfg.animCommuLoop;
+      wantCharaStart = enterFrame + startFrames;
     }
+    wantCardStart = wantCharaStart;
 
     if (currentCharaAnimId !== wantCharaAnim || currentCharaAnimStartFrame !== wantCharaStart) {
       currentCharaAnimId = wantCharaAnim;
@@ -1687,13 +1088,13 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
 
     if (isDetail) {
       const d = SL_MEAS.detail;
-      const bumperHitTopY = d.bumperY - d.bumperFontSize * SL_MEAS.screen.half;
+      const bumperHitTopY = d.bumperY - d.bumperHitSize * SL_MEAS.screen.half;
       hitRegions.addRect(
         'sl-detail-prev',
         d.chevronLeftX - d.chevronOscAmpPx,
         bumperHitTopY,
-        d.bumperLeftX - d.chevronLeftX + d.bumperFontSize + d.chevronOscAmpPx,
-        d.bumperFontSize,
+        d.bumperLeftX - d.chevronLeftX + d.bumperHitSize + d.chevronOscAmpPx,
+        d.bumperHitSize,
         {
           onClick: () => {
             triggerScreenAction(appRef, selfApi.onAction, 'prevTab', frame);
@@ -1703,10 +1104,10 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       );
       hitRegions.addRect(
         'sl-detail-next',
-        d.bumperRightX - d.bumperFontSize * SL_MEAS.screen.half,
+        d.bumperRightX - d.bumperHitSize * SL_MEAS.screen.half,
         bumperHitTopY,
-        d.chevronRightX - d.bumperRightX + d.bumperFontSize + d.chevronOscAmpPx,
-        d.bumperFontSize,
+        d.chevronRightX - d.bumperRightX + d.bumperHitSize + d.chevronOscAmpPx,
+        d.bumperHitSize,
         {
           onClick: () => {
             triggerScreenAction(appRef, selfApi.onAction, 'nextTab', frame);
@@ -1719,7 +1120,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       const visMembers = Math.min(SL_MEAS.screen.memberVisibleRows, Math.max(ZERO, members.length - memberScrollOffset));
       for (let slot = ZERO; slot < visMembers; slot += ONE) {
         const mIdx = memberScrollOffset + slot;
-        const ry = d.memberBoxY + slot * d.memberBoxRowHeight;
+        const ry = d.memberBoxY + slot * d.memberBoxRowPitch;
         hitRegions.addRect(`sl-member-${slot}`, d.memberBoxX, ry, d.memberBoxWidth, d.memberBoxRowHeight, {
           onHover: () => {
             if (selectedMemberIndex !== mIdx) {
@@ -1813,7 +1214,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
           const img = await loadImage(url);
           if (img) {
             imagesByUrl.set(url, img);
-            textures.set(url, createImageTexture(img));
+            textures.set(url, createImageTexture(img, undefined, { colorSpace: THREE.SRGBColorSpace }));
           }
         }),
       ]);
@@ -1844,6 +1245,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       ) {
         currentSubState = 'socialLink.detail';
         detailEnterFrame = frame;
+        cardFallStartFrame ??= frame;
         tabChangeFrame = frame;
         memberChangeFrame = frame;
         selectedMemberIndex = ZERO;
@@ -1884,6 +1286,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       memberScrollOffset = ZERO;
       listEnterFrame = ZERO;
       detailEnterFrame = ZERO;
+      cardFallStartFrame = null;
       cursorAnimFrame = ZERO;
       tabChangeFrame = ZERO;
       memberChangeFrame = ZERO;
@@ -1910,6 +1313,7 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
         if (action === 'confirm') {
           currentSubState = 'socialLink.detail';
           detailEnterFrame = frame;
+        cardFallStartFrame ??= frame;
           tabChangeFrame = frame;
           memberChangeFrame = frame;
           selectedMemberIndex = ZERO;
@@ -1984,9 +1388,6 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
 
       setupRenderObjects();
       renderFloatingCards(frame);
-      if (charaShadowScene) {
-        charaShadowScene.visible = currentSubState === 'socialLink.list';
-      }
       syncCharaAndTarot3D(frame);
 
       const settleFrames = SL_MEAS.list.enterSlideFrames * 3;
@@ -2033,6 +1434,9 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       }
 
       backdrop?.update(frame, currentSubState === 'socialLink.detail' ? detailEnterFrame : listEnterFrame);
+      const isDetailView = currentSubState === 'socialLink.detail';
+      if (charaShadowListMesh) charaShadowListMesh.visible = !isDetailView;
+      if (charaShadowDetailMesh) charaShadowDetailMesh.visible = isDetailView;
       compositor?.render(frame);
     },
 
@@ -2051,10 +1455,10 @@ export function createSocialLinkScreen(): SocialLinkScreenModule {
       listWedgeTexture?.dispose();
       for (const tex of textures.values()) tex.dispose();
       for (const e of textTexCache.values()) e.tex.dispose();
-      for (const tex of tarotFrontTexCache.values()) tex.dispose();
       for (const m of spriteMatCache.values()) m.dispose();
       pp2001FrontMat?.dispose();
       pp2001BackMat?.dispose();
+      charaShadowDetailMesh?.geometry.dispose();
       charaShadowMat?.dispose();
       charaHeroMat?.dispose();
     },

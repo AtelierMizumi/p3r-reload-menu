@@ -26,6 +26,17 @@ import {
 import { getPlaygroundState, subscribePlaygroundState } from '../../playground/state';
 import type { CharacterThemeToken } from '../../playground/theme';
 
+/** Display-encoded colours for the dark, middle and light levels of the classroom on one screen, replacing GradA and GradB. */
+interface ScreenTone {
+  readonly low: readonly [number, number, number];
+  readonly mid: readonly [number, number, number];
+  readonly high: readonly [number, number, number];
+  /** Stored red values of the field frame at which the level changes. */
+  readonly edges: readonly [number, number];
+  /** Brightness factor at the top and at the bottom of the screen. */
+  readonly fall: readonly [number, number];
+}
+
 interface BackdropMeasurements {
   readonly backdrop: {
     readonly campInStartFrame: number;
@@ -55,6 +66,7 @@ interface BackdropMeasurements {
     readonly waveOpacity: number;
     readonly gradABlueScale: number;
     readonly gradBOpacityScale: number;
+    readonly screenTones: Readonly<Record<string, ScreenTone | undefined>>;
   };
 }
 
@@ -237,6 +249,16 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   monoMat.uniforms.u_InputMin.value = rootMeas.backdrop.monochromeInputMin;
   monoMat.uniforms.u_InputMax.value = rootMeas.backdrop.monochromeInputMax;
 
+  const tone = rootMeas.backdrop.screenTones[config.screenKey];
+  if (tone) {
+    monoMat.uniforms.u_ToneAmount = { value: 1 };
+    monoMat.uniforms.u_ToneLow = { value: new THREE.Vector3(...tone.low) };
+    monoMat.uniforms.u_ToneMid = { value: new THREE.Vector3(...tone.mid) };
+    monoMat.uniforms.u_ToneHigh = { value: new THREE.Vector3(...tone.high) };
+    monoMat.uniforms.u_ToneEdges = { value: new THREE.Vector2(...tone.edges) };
+    monoMat.uniforms.u_ToneFall = { value: new THREE.Vector2(...tone.fall) };
+  }
+
   const monoQuad = createTopDownQuadGeometry();
   const fieldOffset = rootMeas.backdrop.fieldOffsetV;
   const monoUv = monoQuad.getAttribute('uv');
@@ -276,8 +298,10 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  gradAScene.add(createMesh2D(gradAGeom, gradMat, 0, 0, 0));
-  gradBScene.add(createMesh2D(gradBGeom, gradMat, 0, 0, 0));
+  if (!tone) {
+    gradAScene.add(createMesh2D(gradAGeom, gradMat, 0, 0, 0));
+    gradBScene.add(createMesh2D(gradBGeom, gradMat, 0, 0, 0));
+  }
 
   const wavePlayer = createUimPlayer(uim.UIM_UI_Camp_In);
   const loopPlayer = createUimPlayer(uim.UIM_UI_Camp_Loop_L);

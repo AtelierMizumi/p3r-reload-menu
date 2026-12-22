@@ -256,4 +256,25 @@ describe('CampBackdrop playground theme WaterLight colours (RT_UI_Camp_Temp1 hol
       resetPlayground();
     }
   });
+
+  it('replaces the cyan and blue gradients with the fitted navy levels on Skill only', () => {
+    const cam = create2DCamera(meta.logicalWidth, meta.logicalHeight);
+    const parts = (['Skill', 'Top'] as const).map((key) => {
+      const backdrop = createCampBackdrop({
+        screenKey: key,
+        waterLightPrefix: `UIM_UI_Camp_${key}_WaterLight`,
+        hologramRowKey: key,
+      });
+      const layers = backdrop.buildLayers(cam);
+      const scene = (id: string): THREE.Scene => layers.find((l) => l.id === id)!.scene as THREE.Scene;
+      const mono = (scene('backdrop-monochrome').children[0] as THREE.Mesh).material as THREE.ShaderMaterial;
+      const out = {
+        gradients: scene('backdrop-grad-a').children.length + scene('backdrop-grad-b').children.length,
+        tone: mono.uniforms.u_ToneAmount?.value ?? 0,
+      };
+      backdrop.dispose();
+      return out;
+    });
+    expect(parts).toEqual([{ gradients: 0, tone: 1 }, { gradients: 2, tone: 0 }]);
+  });
 });

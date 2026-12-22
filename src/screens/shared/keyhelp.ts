@@ -6,7 +6,7 @@ import type { Action, GamepadBrand, InputDevice, PointerInput } from '../../engi
 import { pointInRect } from '../../engine/hitTest';
 
 export type KeyHelpButtonId = 'B' | 'A' | 'X' | 'Y';
-export type KeyHelpLabelId = 'confirm' | 'close' | 'back' | 'party' | 'stats';
+export type KeyHelpLabelId = 'confirm' | 'close' | 'back' | 'party' | 'stats' | 'checkJobs';
 
 export type PlatformButtonRole =
   | KeyHelpButtonId
@@ -81,6 +81,7 @@ export interface KeyHelpMetrics {
   readonly backSpriteIndex: number;
   readonly partySpriteIndex: number;
   readonly statsSpriteIndex: number;
+  readonly checkJobsSpriteIndex: number;
   readonly buttonBIndex: number;
   readonly buttonAIndex: number;
   readonly buttonXIndex: number;
@@ -366,6 +367,7 @@ function getLabelSprite(label: KeyHelpLabelId, metrics: KeyHelpMetrics): SpriteD
     back: metrics.backSpriteIndex,
     party: metrics.partySpriteIndex,
     stats: metrics.statsSpriteIndex,
+    checkJobs: metrics.checkJobsSpriteIndex,
   };
   return frames[idxMap[label]];
 }

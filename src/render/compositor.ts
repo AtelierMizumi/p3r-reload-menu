@@ -467,6 +467,7 @@ export function resolveBlendState(mode: BlendMode, stencilRef = 1): BlendStateSp
 
 /** Apply a resolved blend and stencil state to a Three.js Material, triggering program update ONLY on shader-relevant changes. */
 export function applyBlendState(material: THREE.Material, spec: BlendStateSpec): void {
+  if (material.userData.ownBlend) return;
   const nextTransparent = spec.blending !== THREE.NoBlending;
   let programChanged = false;
   if (material.blending !== spec.blending) {

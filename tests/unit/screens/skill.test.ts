@@ -278,9 +278,7 @@ describe('screen/skill (skill.partySelect & UNVERIFIED-VISUAL skill.targetSelect
     expect(fsm.state().subStateId).toBe('skill.partySelect');
     expect(skill.getFocusMode()).toBe('party');
 
-    // 3. Guide prompt & KeyHelp contrast check: white foreground (not dark guideNavy) + backing polygon
-    expect(meas.colors.helpShadow[3]).toBeGreaterThanOrEqual(0.85);
-    expect(Array.isArray(meas.guide.backingPolygon)).toBe(true);
+    // 3. Guide prompt contrast check: white glyphs over the game's multiplied halo card
     skill.render(340);
     const guideScene = renderedScenes.get('skill-guide-spr');
     expect(guideScene).toBeDefined();
@@ -304,6 +302,13 @@ describe('screen/skill (skill.partySelect & UNVERIFIED-VISUAL skill.targetSelect
       }
     });
     expect(hasCrispWhitePrompt).toBe(true);
+    let hasHaloCard = false;
+    guideScene?.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mat = obj.material as import('three').Material;
+      if (mat.blendSrc === THREE.ZeroFactor && mat.blendDst === THREE.SrcColorFactor) hasHaloCard = true;
+    });
+    expect(hasHaloCard).toBe(true);
 
     skill.dispose();
     clock.dispose();
