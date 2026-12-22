@@ -91,7 +91,7 @@ for i in range(1, num):
     area = int(stats[i, cv2.CC_STAT_AREA])
     if area >= 1500:
         cx, cy = float(centroids[i][0]), float(centroids[i][1])
-        comps.append({"area": area, "cx": round(cx, 1), "cy": round(cy, 1), "nx": round(cx / W, 3), "ny": round(cy / H, 3)})
+        comps.append({"area": area, "extent": int(stats[i, cv2.CC_STAT_WIDTH] * stats[i, cv2.CC_STAT_HEIGHT]), "cx": round(cx, 1), "cy": round(cy, 1), "nx": round(cx / W, 3), "ny": round(cy / H, 3)})
 
 comps.sort(key=lambda c: c["area"], reverse=True)
 print(json.dumps({"trBox": round(tr_box, 3), "blBox": round(bl_box, 3), "ctrBox": round(ctr_box, 3), "components": comps}))
@@ -106,7 +106,7 @@ print(json.dumps({"trBox": round(tr_box, 3), "blBox": round(bl_box, 3), "ctrBox"
     trBox: number;
     blBox: number;
     ctrBox: number;
-    components: Array<{ area: number; cx: number; cy: number; nx: number; ny: number }>;
+    components: Array<{ area: number; extent: number; cx: number; cy: number; nx: number; ny: number }>;
   };
 
   expect(parsed.trBox, `Top-Right corner box at f800 must be revealed (${JSON.stringify(parsed)})`).toBeGreaterThanOrEqual(0.55);
@@ -123,8 +123,9 @@ print(json.dumps({"trBox": round(tr_box, 3), "blBox": round(bl_box, 3), "ctrBox"
 
   expect(topRight, `Missing Top-Right bubble in ${JSON.stringify(parsed.components)}`).toBeTruthy();
   expect(bottomLeft, `Missing Bottom-Left bubble in ${JSON.stringify(parsed.components)}`).toBeTruthy();
+  // Compare the bubbles' extents: the count of changed pixels also depends on what the two screens show underneath.
   expect(
-    topRight!.area,
-    `Top-Right bubble (${topRight!.area}) must be larger than Bottom-Left (${bottomLeft!.area})`,
-  ).toBeGreaterThan(bottomLeft!.area);
+    topRight!.extent,
+    `Top-Right bubble (${topRight!.extent}) must be larger than Bottom-Left (${bottomLeft!.extent})`,
+  ).toBeGreaterThan(bottomLeft!.extent);
 });

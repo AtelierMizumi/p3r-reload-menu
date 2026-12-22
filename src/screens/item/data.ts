@@ -53,8 +53,7 @@ export interface ItemLayoutMeasurement {
     readonly silDark: RgbaTuple;
     readonly silLight: RgbaTuple;
     readonly silAlpha: number;
-    readonly silhouetteEdgeSlope: number;
-    readonly headerTone: RgbaTuple;
+    readonly shadowTone: RgbaTuple;
     readonly shards?: ReadonlyArray<{
       readonly points: readonly number[];
       readonly tint: 'pink' | 'orange';

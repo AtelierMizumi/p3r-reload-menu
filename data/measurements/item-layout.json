@@ -2,7 +2,7 @@
   "id": "item-layout",
   "footageId": "4d6x1CIgLSc",
   "frames": [588, 798],
-  "notes": "Footage-measured Item screen anchors, sprite indices, colors, scales, party panel metrics, and target/confirm sub-state layout in 1920x1080 logical space.",
+  "notes": "Footage-measured Item screen anchors, sprite indices, colors, scales, party panel metrics, and target/confirm sub-state layout in 1920x1080 logical space. HERO: Makoto is a solid layer over the white header at the native position (0, 0), tracked within 1 px of footage f602-f700. The grey on the header is a separate shadow (DT_CampParamItem ItemSilhouette*, 30 fps units): one flat tone, appears at f608, slides to (-90, -110) and never tints the character.",
   "constants": {
     "percentSkillType": 11,
     "legacyPercentSkillType": 1,
@@ -56,8 +56,8 @@
     "vertices": [0, 0, 1920, 0, 1920, 203, 0, 203]
   },
   "hero": {
-    "offsetX": 120,
-    "offsetY": 60,
+    "offsetX": 0,
+    "offsetY": 0,
     "clipTopX": 1.0,
     "clipBotX": 1.0,
     "clipFeather": 0.02,
@@ -68,17 +68,12 @@
     "silhouetteShader": {
       "skinCobalt": [0.0143, 0.195, 0.368],
       "hairCobalt": [0.0017, 0.0939, 0.4788],
-      "outlineCobalt": [0.0015, 0.0639, 0.2897],
       "backdropMix": 0,
-      "inkCobalt": [0, 0, 0.0012],
       "skinFall": [3.1, 2.9, 1.18],
-      "inkThresholdLow": 0.28,
-      "inkThresholdHigh": 0.6,
       "fall": [4.3, 4.1, 2.38]
     },
     "shards": [],
-    "headerTone": [0.604, 0.639, 0.714, 1],
-    "silhouetteEdgeSlope": 2.0
+    "shadowTone": [0.604, 0.639, 0.714, 1]
   },
   "wipe": {
     "totalFrames": 13,

@@ -20,6 +20,11 @@ export interface CampCommonMeasurement {
     readonly selectedShadow: RgbaTuple;
   };
   readonly themeColors: Readonly<Record<string, RgbaTuple>>;
+  readonly partyRowDrop: {
+    readonly frames: number;
+    readonly intervalFrames: number;
+    readonly exponent: number;
+  };
   readonly partyRow: {
     readonly startY: number;
     readonly pitchY: number;

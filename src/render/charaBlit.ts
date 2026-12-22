@@ -43,13 +43,6 @@ uniform vec3 uShadowColor;
 uniform float uShadowOpacity;
 uniform sampler2D uShadowSurfaceMaskTex;
 uniform float uHasShadowSurfaceMask;
-uniform float uExitTint;
-uniform sampler2D uExitMaskTex;
-uniform vec3 uExitColor;
-uniform float uExitThreshold;
-uniform float uExitGain;
-uniform float uExitInkLow;
-uniform float uExitInkHigh;
 varying vec2 vUv;
 varying vec2 vScreenUv;
 
@@ -65,22 +58,13 @@ float evalClipAndMask(vec2 uv) {
   return clipMask * heroFade;
 }
 
-// Camp change wipe: the outgoing character becomes a flat silhouette inside the exit mask (screen space).
-vec3 applyExitTint(vec3 rgb) {
-  if (uExitTint < 0.5) return rgb;
-  float exitM = clamp((texture2D(uExitMaskTex, gl_FragCoord.xy / uViewportSize).a - uExitThreshold) * uExitGain, 0.0, 1.0);
-  // Ink lines stay dark: luminance below the band maps to black, above it to the flat tint colour.
-  float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-  return mix(rgb, uExitColor * smoothstep(uExitInkLow, uExitInkHigh, lum), exitM);
-}
-
 void main() {
   vec4 chara = texture2D(uCharaTex, vUv);
   vec3 straightRgb = chara.a > 0.0001 ? clamp(chara.rgb / chara.a, 0.0, 1.0) : vec3(0.0);
   float mainA = clamp(chara.a * evalClipAndMask(vUv), 0.0, 1.0);
 
   if (uShadowEnabled < 0.5 || uShadowOpacity <= 0.0) {
-    gl_FragColor = vec4(applyExitTint(straightRgb), mainA);
+    gl_FragColor = vec4(straightRgb, mainA);
     #include <colorspace_fragment>
     return;
   }
@@ -99,7 +83,7 @@ void main() {
     ? (straightRgb * mainA + uShadowColor * shA * (1.0 - mainA)) / outA
     : vec3(0.0);
 
-  gl_FragColor = vec4(applyExitTint(outRgb), outA);
+  gl_FragColor = vec4(outRgb, outA);
   #include <colorspace_fragment>
 }
 `;
@@ -139,29 +123,6 @@ export function setCharaBlitShadowSurfaceMask(
   mat.uniforms.uHasShadowSurfaceMask.value = maskTex ? 1 : 0;
 }
 
-/**
- * Camp change-wipe exit tint: inside `maskTex` (screen-space alpha, thresholded as clamp((a - threshold) * gain))
- * the character is replaced by the flat sRGB `color`, keeping ink darker than `inkBand` (sRGB luminance).
- * Pass null to turn it off.
- */
-export function setCharaBlitExitTint(
-  mat: THREE.ShaderMaterial,
-  maskTex: THREE.Texture | null,
-  color: RgbaTuple,
-  threshold = 0,
-  gain = 1,
-  inkBand: readonly [number, number] = [0, 0],
-): void {
-  mat.uniforms.uExitTint.value = maskTex ? 1 : 0;
-  mat.uniforms.uExitMaskTex.value = maskTex;
-  (mat.uniforms.uExitColor.value as THREE.Color).copy(toLinearColor(color));
-  mat.uniforms.uExitThreshold.value = threshold;
-  mat.uniforms.uExitGain.value = gain;
-  // The band is given in sRGB luminance; the shader works on linear colour.
-  mat.uniforms.uExitInkLow.value = toLinearColor([inkBand[0], inkBand[0], inkBand[0], 1]).r;
-  mat.uniforms.uExitInkHigh.value = toLinearColor([inkBand[1], inkBand[1], inkBand[1], 1]).r;
-}
-
 /** Create the shared 3D character RT blit ShaderMaterial with clip, HeroGaussMask, and 0-extra-draw-call hard drop shadow. */
 export function createCharaBlitMaterial(opts: CharaBlitOptions = {}): THREE.ShaderMaterial {
   const shadow = opts.dropShadow ?? null;
@@ -186,13 +147,6 @@ export function createCharaBlitMaterial(opts: CharaBlitOptions = {}): THREE.Shad
       uShadowOpacity: { value: shadow?.opacity ?? 0 },
       uShadowSurfaceMaskTex: { value: null },
       uHasShadowSurfaceMask: { value: 0 },
-      uExitTint: { value: 0 },
-      uExitMaskTex: { value: null },
-      uExitColor: { value: new THREE.Color(0, 0, 0) },
-      uExitThreshold: { value: 0 },
-      uExitGain: { value: 1 },
-      uExitInkLow: { value: 0 },
-      uExitInkHigh: { value: 0 },
     },
     vertexShader: CHARA_BLIT_VERT,
     fragmentShader: CHARA_BLIT_FRAG,

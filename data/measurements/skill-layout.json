@@ -2,7 +2,7 @@
   "id": "skill-layout",
   "footageId": "4d6x1CIgLSc",
   "frames": [253, 500],
-  "notes": "Footage-measured Camp Skill screen (skill.partySelect & UNVERIFIED-VISUAL skill.targetSelect) anchors, sprite indices, colors, and scales in 1920x1080 logical space.",
+  "notes": "Footage-measured Camp Skill screen (skill.partySelect & UNVERIFIED-VISUAL skill.targetSelect) anchors, sprite indices, colors, and scales in 1920x1080 logical space. ENTRY MOTION (skill opening f253, frame by frame): head shadow starts at f299 = native SkillSilhouetteWait 23 in 30 fps units; red row cursor appears at f286 (33 frames). While the party is chosen the list and COST rest 50 px further right and slide in after confirm (footage f370/372/374: 17/4/0 px left at 1280x720). STREAKS: UIM_UI_Camp_Skill_Gun_L_In and _S_In are empty in the extraction, so the blade shapes are footage-fit: rest angle 51.5 deg (f282-f360), entry sweep 120 deg over f267-f279 (angle mod 90: f270 37, f272 68.7, f276 27.9, f278 45, f280 49.5), long blade radius 145-645 px, short blade 57-130 px, centre offset from the hand bone measured at f288.",
   "constants": {
     "healAttr": 16,
     "spCostType": 2,
@@ -24,7 +24,7 @@
     "spYellow": [1.0, 0.9, 0.1, 1.0],
     "costDigitYellow": [0.98, 0.92, 0.45, 1.0],
     "costWedgeYellow": [1.0, 0.92, 0.12, 1.0],
-    "silhouetteGrey": [0.02, 0.06, 0.3, 0.42],
+    "silhouetteGrey": [0.604, 0.639, 0.714, 1.0],
     "helpShadow": [0.0, 0.02, 0.12, 0.92],
     "guideNavy": [0.02, 0.14, 0.58, 1.0],
     "charaShadowNavy": [0.015, 0.035, 0.42, 1.0],
@@ -123,6 +123,7 @@
     "badgeBoxBotX": 112,
     "redCursorDx": 8,
     "redCursorDy": -5,
+    "redCursorDelayFrames": 33,
     "redCursorLeftX": 160,
     "nameX": 302,
     "nameY": 27,
@@ -163,6 +164,7 @@
   },
   "skillList": {
     "startX": 1200,
+    "partyFocusShiftX": 50,
     "startY": 154,
     "rowPitchX": -9,
     "rowPitchY": 56,
@@ -236,16 +238,25 @@
   },
   "timing": {
     "enterMaskFrames": 18,
-    "focusFadeFrames": 4
+    "focusFadeFrames": 4,
+    "listFocusSlideFrames": 6,
+    "listFocusSlideExponent": 3.7
   },
   "evokerCrosshair": {
     "bones": ["Jnt_L_AttachHand01_00", "Jnt_L_Hand_00"],
     "fallbackAnchorX": 740,
     "fallbackAnchorY": 388,
-    "unitRadius": 25.35,
+    "offsetX": 54,
+    "offsetY": 73,
+    "restAngleDeg": 51.5,
+    "entrySweepDeg": 120,
+    "entryWaitFrames": 14,
+    "entryFrames": 12,
+    "longStreak": { "startRadius": 145, "peakRadius": 260, "endRadius": 645, "peakWidth": 9 },
+    "shortStreak": { "startRadius": 57, "peakRadius": 90, "endRadius": 130, "peakWidth": 3 },
     "spinStepDeg": 90,
     "spinDurationFrames": 5,
-    "opacity": 0.92,
+    "opacity": 0.65,
     "color": [1.0, 1.0, 1.0, 0.92]
   }
 }

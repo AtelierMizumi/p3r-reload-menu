@@ -42,7 +42,8 @@ interface BackdropMeasurements {
     readonly campInStartFrame: number;
     readonly waterLightFrameCount: number;
     readonly hologramAlpha: number;
-    readonly hologramColorOffset: number;
+    /** Gradient phase per DT_CampHologramTable row, fitted to footage; rows without an entry sit at 0. */
+    readonly hologramColorOffsets: Readonly<Partial<Record<string, number>>>;
     readonly monochromeRampScale: number;
     readonly monochromeInputScale: number;
     readonly monochromeContrast: number;
@@ -115,6 +116,10 @@ const TEX_KEYS = {
   holoD: 'textures/Xrd777/UI/Camp/Material/Textures/Hologram/T_UI_HologramMask_D_00_Alp.png',
 } as const;
 
+/** Classroom, gradients and ripples: changes only when the ripple mesh switches, so it is kept between frames. */
+const STILL_TARGET = 'RT_UI_Camp_Temp1';
+/** Still backdrop plus wave, only used while a playground theme tints the sum. */
+const THEMED_SUM_TARGET = 'RT_UI_Camp_ThemedSum';
 const WATER_TEMP_TARGET = 'RT_UI_Camp_WaterTemp';
 const WATER_BLUR_H_TARGET = 'RT_UI_Camp_WaterBlurH';
 
@@ -392,7 +397,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   const holoMat = createMaterial('MI_UI_P_CampHologram', {
     scalars: {
       ScaleGradient_Holo: holoRow.ScaleGradient_Holo ?? 1,
-      ColorOffset_Holo: rootMeas.backdrop.hologramColorOffset,
+      ColorOffset_Holo: rootMeas.backdrop.hologramColorOffsets[config.hologramRowKey] ?? 0,
       TexA_StartU: holoRow.TexA_StartU ?? 0,
       TexA_StartV: holoRow.TexA_StartV ?? 0,
       TexA_EndU: holoRow.TexA_EndU ?? 0,
@@ -606,6 +611,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
         const rowId = Number(holoMat.uniforms.u_ColorID_Holo.value ?? 0);
         holoMat.uniforms.u_ColorID_Holo.value = (rowId + HALF) / holoCurveTex.image.height;
       }
+      stillRevision += 1;
     })();
     return preloadPromise;
   }
@@ -623,17 +629,25 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     }
 
     const wlIndex = waterLightFrameIndex(elapsedCamp, wlCount);
+    waterIndex = wlIndex;
     waterAPool.setDefAndFrame(wlIndex, 0);
     waterBPool.setDefAndFrame(wlIndex, 0);
 
     holoMat.uniforms.u_TransitionRate_Holo.value = hologramRate(elapsedCamp, hologTiming);
   }
 
+  let waterIndex = 0;
+  /** Bumped when something other than the ripple mesh changes the still backdrop (textures loaded, theme). */
+  let stillRevision = 0;
+  const stillKey = (): string => `${stillRevision}|${waterIndex}`;
+  const isThemed = (): boolean => (themeBlitMat.uniforms.uThemeTint.value as THREE.Vector4).w > 0;
+
   function buildLayers(camera: THREE.OrthographicCamera): LayerDef[] {
     return [
       {
         id: 'backdrop-monochrome',
-        target: 'RT_UI_Camp_Temp1',
+        contentKey: stillKey,
+        target: STILL_TARGET,
         clear: true,
         blendMode: 'opaque',
         scene: monoScene,
@@ -641,20 +655,23 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       },
       {
         id: 'backdrop-grad-b',
-        target: 'RT_UI_Camp_Temp1',
+        contentKey: stillKey,
+        target: STILL_TARGET,
         blendMode: 'AddBlend',
         scene: gradBScene,
         camera,
       },
       {
         id: 'backdrop-grad-a',
-        target: 'RT_UI_Camp_Temp1',
+        contentKey: stillKey,
+        target: STILL_TARGET,
         blendMode: 'normal',
         scene: gradAScene,
         camera,
       },
       {
         id: 'backdrop-water-b',
+        contentKey: stillKey,
         target: WATER_TEMP_TARGET,
         clear: true,
         blendMode: addB ? 'AddBlend' : 'normal',
@@ -673,6 +690,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       },
       {
         id: 'backdrop-water-a',
+        contentKey: stillKey,
         target: WATER_TEMP_TARGET,
         blendMode: addA ? 'AddBlend' : 'normal',
         scene: waterAScene,
@@ -680,6 +698,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       },
       {
         id: 'backdrop-water-blur-h',
+        contentKey: stillKey,
         target: WATER_BLUR_H_TARGET,
         clear: true,
         blendMode: 'opaque',
@@ -691,7 +710,8 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
       },
       {
         id: 'backdrop-water-blur-v',
-        target: 'RT_UI_Camp_Temp1',
+        contentKey: stillKey,
+        target: STILL_TARGET,
         blendMode: 'AddBlend',
         render: (ctx) => {
           waterBlurVMat.uniforms.uTex.value = ctx.getTargetTexture(WATER_BLUR_H_TARGET);
@@ -700,9 +720,26 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
         camera,
       },
       {
-        id: 'backdrop-wave',
-        target: 'RT_UI_Camp_Temp1',
+        id: 'backdrop-themed-copy',
+        target: THEMED_SUM_TARGET,
+        clear: true,
+        blendMode: 'opaque',
+        get visible() {
+          return isThemed();
+        },
+        render: (ctx) => {
+          screenBlitMat.uniforms.uTex.value = ctx.getTargetTexture(STILL_TARGET);
+        },
+        scene: screenBlitScene,
+        camera,
+      },
+      {
+        id: 'backdrop-themed-wave',
+        target: THEMED_SUM_TARGET,
         blendMode: 'AddBlend',
+        get visible() {
+          return isThemed();
+        },
         scene: waveScene,
         camera,
       },
@@ -712,9 +749,19 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
         clear: true,
         blendMode: 'opaque',
         render: (ctx) => {
-          themeBlitMat.uniforms.uTex.value = ctx.getTargetTexture('RT_UI_Camp_Temp1');
+          themeBlitMat.uniforms.uTex.value = ctx.getTargetTexture(isThemed() ? THEMED_SUM_TARGET : STILL_TARGET);
         },
         scene: themeBlitScene,
+        camera,
+      },
+      {
+        id: 'backdrop-wave',
+        target: BACKDROP_FINAL_TARGET,
+        blendMode: 'AddBlend',
+        get visible() {
+          return !isThemed();
+        },
+        scene: waveScene,
         camera,
       },
       {
@@ -757,6 +804,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   }
 
   function setThemeOverride(theme: CharacterThemeToken | null): void {
+    stillRevision += 1;
     const uTint = themeBlitMat.uniforms.uThemeTint.value as THREE.Vector4;
     if (!theme) {
       waterAMat.color.copy(baseWaterAColor);

@@ -15,7 +15,6 @@ import {
   plg,
   sprites,
   text,
-  uim,
 } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
 import type { RgbaTuple } from '../../render/color';
@@ -42,11 +41,11 @@ import {
   type GlyphPosition,
   type GlyphRun,
 } from '../../render/text';
-import { createUimPlayer } from '../../render/uim';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { CAMP_COMMON } from '../shared/campCommon';
 import { createGuidePrompt } from '../shared/guidePrompt';
-import { drawPartyRow, partyRowPolygons } from '../shared/partyPanel';
+import { drawPartyRow, partyRowDropFrames, partyRowDropY, partyRowPolygons } from '../shared/partyPanel';
+import { charaShadowOffset } from '../shared/charaShadow';
 import { evaluateAnimFrames, evaluateEasing } from '../shared/easing';
 import {
   clearKeyHelpHitRegions,
@@ -170,6 +169,7 @@ interface SkillLayoutMeasurement {
     readonly badgeBoxBotX: number;
     readonly redCursorDx: number;
     readonly redCursorDy: number;
+    readonly redCursorDelayFrames: number;
     readonly redCursorLeftX: number;
     readonly nameX: number;
     readonly nameY: number;
@@ -209,6 +209,7 @@ interface SkillLayoutMeasurement {
   };
   readonly skillList: {
     readonly startX: number;
+    readonly partyFocusShiftX: number;
     readonly startY: number;
     readonly rowPitchX: number;
     readonly rowPitchY: number;
@@ -269,17 +270,52 @@ interface SkillLayoutMeasurement {
   readonly timing: {
     readonly enterMaskFrames: number;
     readonly focusFadeFrames: number;
+    readonly listFocusSlideFrames: number;
+    readonly listFocusSlideExponent: number;
   };
   readonly evokerCrosshair: {
     readonly bones: readonly string[];
     readonly fallbackAnchorX: number;
     readonly fallbackAnchorY: number;
-    readonly unitRadius: number;
+    readonly offsetX: number;
+    readonly offsetY: number;
+    readonly restAngleDeg: number;
+    readonly entrySweepDeg: number;
+    readonly entryWaitFrames: number;
+    readonly entryFrames: number;
+    readonly longStreak: StreakShape;
+    readonly shortStreak: StreakShape;
     readonly spinStepDeg: number;
     readonly spinDurationFrames: number;
     readonly opacity: number;
     readonly color: RgbaTuple;
   };
+}
+
+/** One light streak along +x: a thin blade, widest at `peakRadius`. */
+export interface StreakShape {
+  readonly startRadius: number;
+  readonly peakRadius: number;
+  readonly endRadius: number;
+  readonly peakWidth: number;
+}
+
+function createStreakGeometry({ startRadius, peakRadius, endRadius, peakWidth }: StreakShape): THREE.BufferGeometry {
+  const half = peakWidth * HALF;
+  return createPolygonGeometry([startRadius, 0, peakRadius, -half, endRadius, 0, peakRadius, half]);
+}
+
+/** Progress of the skill list slide `elapsed` frames after the focus left (or came back to) the party panel. */
+export function partyFocusSlide(elapsed: number, frames: number): number {
+  const remaining = 1 - Math.min(1, Math.max(0, (elapsed + 1) / frames));
+  return 1 - Math.pow(remaining, SKILL_MEAS.timing.listFocusSlideExponent);
+}
+
+/** Streak angle `elapsed` frames after the screen opened. */
+export function streakEntryAngleRad(elapsed: number): number {
+  const ec = SKILL_MEAS.evokerCrosshair;
+  const t = THREE.MathUtils.smoothstep(elapsed, ec.entryWaitFrames, ec.entryWaitFrames + ec.entryFrames);
+  return THREE.MathUtils.degToRad(ec.restAngleDeg - ec.entrySweepDeg * (1 - t));
 }
 
 export interface CrosshairSpinState {
@@ -585,6 +621,8 @@ export function createSkillScreen(): SkillScreenModule {
   let campOpenFrame = SKILL_MEAS.backdrop.campInStartFrame;
   let screenEnterFrame = 0;
   let focusChangeFrame = 0;
+  let listAtParty = true;
+  let listShiftStart = Number.NEGATIVE_INFINITY;
   let crosshairSpin = createCrosshairSpinState();
 
   let compositor: Compositor | null = null;
@@ -700,18 +738,19 @@ export function createSkillScreen(): SkillScreenModule {
   const charaBlitMesh = createMesh2D(charaQuadGeom, charaBlitMat, 0, 0, 0);
   charaScene.add(charaBlitMesh);
 
-  const gunLoopPlayer = createUimPlayer(uim.UIM_UI_Camp_Skill_Gun_Loop);
-  const gunLoopGeom = gunLoopPlayer.geometryAt(0);
   const ec = SKILL_MEAS.evokerCrosshair;
   const crosshairMat = createBasicMaterial2D({ opacity: ec.opacity });
   setBasicColor(crosshairMat, ec.color);
   const crosshairGroup = new THREE.Group();
+  const streakGeoms = [ec.longStreak, ec.shortStreak].map(createStreakGeometry);
   const QUARTER_TURN_COUNT = 4;
   for (let k = 0; k < QUARTER_TURN_COUNT; k += 1) {
-    const streak = createMesh2D(gunLoopGeom, crosshairMat, 0, 0, 0);
-    streak.rotation.z = k * (Math.PI / 2);
-    streak.frustumCulled = false;
-    crosshairGroup.add(streak);
+    for (const geom of streakGeoms) {
+      const streak = createMesh2D(geom, crosshairMat, 0, 0, 0);
+      streak.rotation.z = k * (Math.PI / 2);
+      streak.frustumCulled = false;
+      crosshairGroup.add(streak);
+    }
   }
   crosshairGroup.position.set(ec.fallbackAnchorX, ec.fallbackAnchorY, 0);
   crosshairScene.add(crosshairGroup);
@@ -1318,39 +1357,24 @@ export function createSkillScreen(): SkillScreenModule {
         void charaStage.play(targetAnim, animStart);
       }
 
-      const silT = reducedMotion
-        ? 1
-        : evaluateAnimFrames(
-            String(skillParams.SkillSilhouetteAnimType),
-            elapsedEnter,
-            Number(skillParams.SkillSilhouetteWait),
-            Number(skillParams.SkillSilhouetteFrame),
-          );
-      const silOrig = skillParams.SkillSilhouetteOriginal as { X: number; Y: number };
-      const silTarg = skillParams.SkillSilhouetteTarget as { X: number; Y: number };
-      const silX = silOrig.X + (silTarg.X - silOrig.X) * silT;
-      const silY = silOrig.Y + (silTarg.Y - silOrig.Y) * silT;
-      silhouetteMesh.visible = silT > 0;
+      const shadow = charaShadowOffset(skillParams, 'Skill', reducedMotion ? Infinity : elapsedEnter);
+      silhouetteMesh.visible = shadow !== null;
       silhouetteMesh.position.set(
-        SKILL_MEAS.backdrop.heroOffsetX + silX,
-        SKILL_MEAS.backdrop.heroOffsetY + silY,
+        SKILL_MEAS.backdrop.heroOffsetX + (shadow?.x ?? 0),
+        SKILL_MEAS.backdrop.heroOffsetY + (shadow?.y ?? 0),
         0,
       );
 
       charaBlitMesh.position.set(SKILL_MEAS.backdrop.heroOffsetX, SKILL_MEAS.backdrop.heroOffsetY, 0);
     }
 
-    // Gun reflection loop timing + 4-streak Evoker crosshair projected onto Makoto's hand bone
-    const gunFrame = reducedMotion ? 0 : elapsedEnter % Math.max(1, gunLoopPlayer.frameCount);
-    gunLoopPlayer.updateGeometryAt(gunFrame, gunLoopGeom);
+    // Four long and four short light streaks around the Evoker; they sweep in, then hold (footage-fit).
     const evokerAnchor = charaStage?.projectBoneToCanvas(ec.bones) ?? {
       x: ec.fallbackAnchorX,
       y: ec.fallbackAnchorY,
     };
-    const gunScale = Number(skillParams.GunRefOffset) / ec.unitRadius;
-    crosshairGroup.position.set(evokerAnchor.x, evokerAnchor.y, 0);
-    crosshairGroup.scale.set(gunScale, gunScale, 1);
-    crosshairGroup.rotation.z = evalCrosshairAngleRad(
+    crosshairGroup.position.set(evokerAnchor.x + ec.offsetX, evokerAnchor.y + ec.offsetY, 0);
+    crosshairGroup.rotation.z = streakEntryAngleRad(reducedMotion ? Infinity : elapsedEnter) + evalCrosshairAngleRad(
       crosshairSpin,
       frame,
       ec.spinDurationFrames,
@@ -1359,10 +1383,7 @@ export function createSkillScreen(): SkillScreenModule {
     );
 
     const settleFrames =
-      Number(skillParams.SkillPartyWait ?? 0) +
-      partyMembers.length * Number(skillParams.SkillPartyInterval ?? 1) +
-      Number(skillParams.SkillPartyFrame ?? 1) +
-      4;
+      Math.max(partyRowDropFrames(partyMembers.length), SKILL_MEAS.partyPanel.redCursorDelayFrames) + 4;
     const isSettled = elapsedEnter > settleFrames && frame - focusChangeFrame > settleFrames;
     const hpSpKey = partyMembers.map((m) => `${m.hp}/${m.sp}:${m.skills.join('+')}`).join(',');
     const uiKey = `${focusMode}|${selectedPartyIndex}|${selectedSkillIndex}|${selectedTargetIndex}|${hpSpKey}|${getKeyHelpGlyphPlatform()}`;
@@ -1384,20 +1405,16 @@ export function createSkillScreen(): SkillScreenModule {
 
     const pp = CAMP_COMMON.partyRow;
     const redRow = SKILL_MEAS.partyPanel;
-    const partyAnimType = String(skillParams.SkillPartyAnimType);
-    const partyWait = Number(skillParams.SkillPartyWait);
-    const partyFrame = Number(skillParams.SkillPartyFrame);
-    const partyInterval = Number(skillParams.SkillPartyInterval);
     const chosenSkills = getActiveMemberSkills();
     const activeSkill = chosenSkills[selectedSkillIndex];
 
     for (let i = 0; i < partyMembers.length; i++) {
       const member = partyMembers[i];
-      const rowT = evaluateAnimFrames(partyAnimType, elapsedEnter, partyWait + i * partyInterval, partyFrame);
-      if (rowT <= 0) continue;
+      const dropY = reducedMotion ? 0 : partyRowDropY(elapsedEnter, i, partyMembers.length, inDist);
+      if (dropY === null) continue;
 
-      const rowX = (1 - rowT) * inDist;
-      const rowY = pp.startY + i * pp.pitchY;
+      const rowX = 0;
+      const rowY = pp.startY + i * pp.pitchY + dropY;
       const isCasterSelected = i === selectedPartyIndex;
       const isTargetSelected =
         focusMode === 'target' &&
@@ -1405,7 +1422,7 @@ export function createSkillScreen(): SkillScreenModule {
       const isHighlighted = isCasterSelected || isTargetSelected;
 
       // Red cursor behind selected party row
-      if (isCasterSelected && focusMode === 'party') {
+      if (isCasterSelected && focusMode === 'party' && (reducedMotion || elapsedEnter >= redRow.redCursorDelayFrames)) {
         const rx = rowX + redRow.redCursorLeftX + redRow.redCursorDx;
         const ry = rowY + redRow.redCursorDy;
         const rTop = rowX + pp.barRightTopX + redRow.redCursorDx;
@@ -1444,7 +1461,7 @@ export function createSkillScreen(): SkillScreenModule {
         textOverlayScene.add(
           createMesh2D(
             createTopDownQuad(nameEntry.w, nameEntry.h),
-            createBasicMaterial2D({ map: nameEntry.tex, opacity: rowT }),
+            createBasicMaterial2D({ map: nameEntry.tex, opacity: 1 }),
             rowX + pp.nameCentreX - nameEntry.w * HALF,
             rowY + pp.nameY,
             0,
@@ -1461,7 +1478,16 @@ export function createSkillScreen(): SkillScreenModule {
       Number(skillParams.SkillListWait),
       Number(skillParams.SkillListFrame),
     );
-    const listDx = (1 - listT) * -inDist;
+    // The list rests further right while the party is being chosen and slides in when the skill focus starts.
+    if (listAtParty !== (focusMode === 'party')) {
+      listAtParty = !listAtParty;
+      listShiftStart = focusChangeFrame;
+    }
+    const listFocusT = reducedMotion
+      ? 1
+      : partyFocusSlide(frame - listShiftStart, SKILL_MEAS.timing.listFocusSlideFrames);
+    const listShift = listAtParty ? listFocusT : 1 - listFocusT;
+    const listDx = (1 - listT) * -inDist + listShift * sl.partyFocusShiftX;
 
     if (chosenSkills.length === 0) {
       const noneSpr = campFrames[sl.noneSpriteIndex];
@@ -1667,7 +1693,7 @@ export function createSkillScreen(): SkillScreenModule {
     bottomWedgeGeom.dispose();
     rightWedgeGeom.dispose();
     charaQuadGeom.dispose();
-    gunLoopGeom.dispose();
+    for (const geom of streakGeoms) geom.dispose();
     crosshairMat.dispose();
     whiteMat.dispose();
     blackMat.dispose();

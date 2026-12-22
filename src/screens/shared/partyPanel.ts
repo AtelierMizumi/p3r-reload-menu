@@ -23,6 +23,24 @@ const BLACK = toLinearTuple(CAMP_COMMON.colors.black);
 const HP_CYAN = toLinearTuple(CAMP_COMMON.colors.hpCyan);
 const SP_YELLOW = toLinearTuple(CAMP_COMMON.colors.spYellow);
 
+/** Frames until every row of a `count`-row panel has landed. */
+export function partyRowDropFrames(count: number): number {
+  const d = CAMP_COMMON.partyRowDrop;
+  return Math.max(0, count - 1) * d.intervalFrames + d.frames;
+}
+
+/**
+ * Vertical offset of a row `elapsed` frames after its screen opened: rows fall from `inDist` (negative: above), the
+ * bottom row first. Null while the row has not started yet and is not drawn.
+ */
+export function partyRowDropY(elapsed: number, index: number, count: number, inDist: number): number | null {
+  const d = CAMP_COMMON.partyRowDrop;
+  const active = elapsed - (count - 1 - index) * d.intervalFrames;
+  if (active < 0) return null;
+  const remaining = Math.max(0, 1 - active / d.frames);
+  return inDist * Math.pow(remaining, d.exponent);
+}
+
 export interface PartyRowPolygons {
   /** Grey edge peeking out above and to the right of the highlighted row. */
   readonly shadow: readonly number[] | null;

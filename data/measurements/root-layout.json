@@ -159,6 +159,7 @@
     "loadingIndicatorDelayMs": 120,
     "prefetchInitialDelayMs": 250,
     "prefetchStepDelayMs": 120,
+    "prefetchIdleTimeoutMs": 34,
     "campBgmTrackId": "bgm_045",
     "audio": {
       "storageKey": "p3r.audio.settings.v1",
@@ -216,7 +217,7 @@
     "waterLightFrameCount": 30,
     "defaultFovDeg": 37.35,
     "hologramAlpha": 0.35,
-    "hologramColorOffset": 0.12,
+    "hologramColorOffsets": { "Top": 0.12, "Skill": 0.5, "System": 0.051 },
     "monochromeRampScale": 1.08,
     "monochromeInputScale": 0.55,
     "monochromeInputMin": 0.141,

@@ -24,7 +24,8 @@ import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from 
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { CAMP_COMMON } from '../shared/campCommon';
 import { createGuidePrompt } from '../shared/guidePrompt';
-import { drawPartyRow, partyRowPolygons } from '../shared/partyPanel';
+import { drawPartyRow, partyRowDropFrames, partyRowDropY, partyRowPolygons } from '../shared/partyPanel';
+import { charaShadowOffset } from '../shared/charaShadow';
 import { evaluateAnimFrames } from '../shared/easing';
 import {
   clearKeyHelpHitRegions,
@@ -88,19 +89,25 @@ uniform float uClipFeather;
 uniform vec3 uSilDark;
 uniform vec3 uSilLight;
 uniform float uSilAlpha;
+varying vec2 vUv;
+void main() {
+  vec4 chara = texture2D(uCharaTex, vUv);
+  vec3 straightRgb = chara.a > 0.0001 ? clamp(chara.rgb / chara.a, 0.0, 1.0) : vec3(0.0);
+  gl_FragColor = vec4(straightRgb, chara.a * uSilAlpha);
+  #include <colorspace_fragment>
+}
+`;
+
+/** Flat grey shadow of the character; it falls on the white header only. */
+const CHARA_SHADOW_FRAG = /* glsl */ `
+uniform sampler2D uCharaTex;
 uniform float uHeaderBottomY;
-uniform vec3 uHeaderTone;
-uniform float uEdgeSlope;
+uniform vec3 uShadowTone;
 varying float vLogicalY;
 varying vec2 vUv;
 void main() {
-  // Below the captured frame the body edge keeps running along its own slope.
-  float below = max(vUv.y - 1.0, 0.0) + max(-vUv.y, 0.0);
-  vec4 chara = texture2D(uCharaTex, vec2(vUv.x + below * uEdgeSlope, vUv.y));
-  vec3 straightRgb = chara.a > 0.0001 ? clamp(chara.rgb / chara.a, 0.0, 1.0) : vec3(0.0);
-  // The game shows the white header through the hair as one flat grey.
-  straightRgb = mix(straightRgb, uHeaderTone, step(vLogicalY, uHeaderBottomY));
-  gl_FragColor = vec4(straightRgb, chara.a * uSilAlpha);
+  float a = texture2D(uCharaTex, vUv).a * step(vLogicalY, uHeaderBottomY);
+  gl_FragColor = vec4(uShadowTone, a);
   #include <colorspace_fragment>
 }
 `;
@@ -150,20 +157,6 @@ function createSlantedRectGeometry(
     x + width + skewBottomX, y + height,
     x + skewBottomX, y + height,
   ]);
-}
-
-/** Grow a fullscreen quad on every side by (marginX, marginY), letting UVs run past 0..1 to repeat the edge pixels. */
-function extendQuadBeyondOffset(geom: THREE.BufferGeometry, marginX: number, marginY: number): void {
-  const pos = geom.getAttribute('position');
-  const uv = geom.getAttribute('uv');
-  for (let i = 0; i < pos.count; i++) {
-    const right = pos.getX(i) > 0;
-    const bottom = pos.getY(i) > 0;
-    pos.setXY(i, pos.getX(i) + (right ? marginX : -marginX), pos.getY(i) + (bottom ? marginY : -marginY));
-    const du = marginX / meta.logicalWidth;
-    const dv = marginY / meta.logicalHeight;
-    uv.setXY(i, uv.getX(i) + (uv.getX(i) > HALF ? du : -du), uv.getY(i) + (uv.getY(i) > HALF ? dv : -dv));
-  }
 }
 
 /** Horizontal pill with fully rounded ends, origin at its top-left corner. */
@@ -299,9 +292,7 @@ export function createItemScreen(): ItemScreenModule {
     itemPlgMesh.scale.set(ITEM_MEAS.titlePlg.scale, ITEM_MEAS.titlePlg.scale, 1);
   }
 
-  // The hero is drawn off-centre, so the quad is stretched back to the screen's left and bottom edges with clamped UVs.
   const charaQuadGeom = createFullscreenQuadGeometry();
-  extendQuadBeyondOffset(charaQuadGeom, ITEM_MEAS.hero.offsetX * 2, ITEM_MEAS.hero.offsetY * 2);
   const silDarkLin = srgbToLinearTuple(ITEM_MEAS.hero.silDark);
   const silLightLin = srgbToLinearTuple(ITEM_MEAS.hero.silLight);
   const charaBlitMat = new THREE.ShaderMaterial({
@@ -315,9 +306,6 @@ export function createItemScreen(): ItemScreenModule {
       uSilDark: { value: new THREE.Vector3(silDarkLin[0], silDarkLin[1], silDarkLin[2]) },
       uSilLight: { value: new THREE.Vector3(silLightLin[0], silLightLin[1], silLightLin[2]) },
       uSilAlpha: { value: ITEM_MEAS.hero.silAlpha },
-      uEdgeSlope: { value: ITEM_MEAS.hero.silhouetteEdgeSlope },
-      uHeaderBottomY: { value: ITEM_MEAS.topWhiteWedge.vertices[ITEM_MEAS.topWhiteWedge.vertices.length - 1] },
-      uHeaderTone: { value: new THREE.Vector3(...srgbToLinearTuple(ITEM_MEAS.hero.headerTone).slice(0, 3)) },
     },
     vertexShader: CHARA_MASK_VERT,
     fragmentShader: CHARA_MASK_FRAG,
@@ -326,6 +314,22 @@ export function createItemScreen(): ItemScreenModule {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+  const charaShadowMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uCharaTex: { value: null },
+      uHeaderBottomY: { value: ITEM_MEAS.topWhiteWedge.vertices[ITEM_MEAS.topWhiteWedge.vertices.length - 1] },
+      uShadowTone: { value: new THREE.Vector3(...srgbToLinearTuple(ITEM_MEAS.hero.shadowTone).slice(0, 3)) },
+    },
+    vertexShader: CHARA_MASK_VERT,
+    fragmentShader: CHARA_SHADOW_FRAG,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const charaShadowMesh = createMesh2D(charaQuadGeom, charaShadowMat, 0, 0, 0);
+  charaShadowMesh.renderOrder = -1;
+  charaScene.add(charaShadowMesh);
   const charaBlitMesh = createMesh2D(charaQuadGeom, charaBlitMat, 0, 0, 0);
   charaScene.add(charaBlitMesh);
 
@@ -417,6 +421,7 @@ export function createItemScreen(): ItemScreenModule {
             charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
             charaStage.setBackdropOffsetPx(charaBlitMesh.position.x, charaBlitMesh.position.y);
             charaBlitMat.uniforms.uCharaTex.value = charaStage.render(ctx.frame);
+            charaShadowMat.uniforms.uCharaTex.value = charaBlitMat.uniforms.uCharaTex.value;
           },
           scene: charaScene,
           camera: cam,
@@ -753,6 +758,8 @@ export function createItemScreen(): ItemScreenModule {
   function renderPartyPanel(
     subState: SubStateId,
     selectedItem: ResolvedItemEntry | undefined,
+    elapsedEnter: number,
+    inDist: number,
   ): void {
     const pp = CAMP_COMMON.partyRow;
     const cursor = ITEM_MEAS.partyPanel;
@@ -762,7 +769,9 @@ export function createItemScreen(): ItemScreenModule {
 
     for (let i = 0; i < partyMembers.length; i += 1) {
       const m = partyMembers[i];
-      const y = pp.startY + i * pp.pitchY;
+      const dropY = partyRowDropY(elapsedEnter, i, partyMembers.length, inDist);
+      if (dropY === null) continue;
+      const y = pp.startY + i * pp.pitchY + dropY;
 
       const isTargeted =
         isTargetMode && m.roleId !== 'ROLE_NAVI' && (targetAll || i === targetedIdx);
@@ -1320,13 +1329,6 @@ export function createItemScreen(): ItemScreenModule {
       Number(itemParams.ItemListWait ?? 2),
       Number(itemParams.ItemListFrame ?? TEN),
     );
-    const silT = evaluateAnimFrames(
-      String(itemParams.ItemSilhouetteAnimType ?? 'EOneAnimType::CurveUp2'),
-      elapsedEnter,
-      Number(itemParams.ItemSilhouetteWait ?? TEN),
-      Number(itemParams.ItemSilhouetteFrame ?? TEN * 2),
-    );
-
     const siroOffsetX = (1 - siroT) * -inDist;
     const tabOffsetX = (1 - tabT) * -inDist;
     const listOffsetX = (1 - listT) * -inDist;
@@ -1341,20 +1343,19 @@ export function createItemScreen(): ItemScreenModule {
         void charaStage.play(targetAnim, animStart);
       }
 
-      const orig = itemParams.ItemSilhouetteOriginal as { X?: number; Y?: number } | undefined;
-      const target = itemParams.ItemSilhouetteTarget as { X?: number; Y?: number } | undefined;
-      const ox = (orig?.X ?? 0) + ((target?.X ?? 0) - (orig?.X ?? 0)) * silT;
-      const oy = (orig?.Y ?? 0) + ((target?.Y ?? 0) - (orig?.Y ?? 0)) * silT;
-      charaBlitMesh.position.set(ITEM_MEAS.hero.offsetX + ox, ITEM_MEAS.hero.offsetY + oy, 0);
+      const { offsetX, offsetY } = ITEM_MEAS.hero;
+      charaBlitMesh.position.set(offsetX, offsetY, 0);
+      const shadow = charaShadowOffset(itemParams, 'Item', elapsedEnter);
+      charaShadowMesh.visible = shadow !== null;
+      charaShadowMesh.position.set(offsetX + (shadow?.x ?? 0), offsetY + (shadow?.y ?? 0), 0);
     }
 
     const slideElapsed = Math.max(0, frame - cursorSlideStartFrame);
-    const settleFrames = TEN * 3;
+    const settleFrames = Math.max(TEN * 3, partyRowDropFrames(partyMembers.length));
     const isSettled =
       siroT >= 1 &&
       tabT >= 1 &&
       listT >= 1 &&
-      silT >= 1 &&
       elapsedEnter > settleFrames &&
       slideElapsed > settleFrames;
     const activeList = getActiveList();
@@ -1391,7 +1392,7 @@ export function createItemScreen(): ItemScreenModule {
       for (const entry of itemShardEntries) {
         listCursorScene.add(entry.mesh);
       }
-      renderPartyPanel(subState, selectedItem);
+      renderPartyPanel(subState, selectedItem, elapsedEnter, inDist);
       renderTabsHeader(tabOffsetX, subState !== 'item.list');
       renderInfoAndHelp(subState, selectedItem);
 
@@ -1435,6 +1436,7 @@ export function createItemScreen(): ItemScreenModule {
     itemPlgMat.dispose();
     charaQuadGeom.dispose();
     charaBlitMat.dispose();
+    charaShadowMat.dispose();
     for (const tex of uiTextures.values()) {
       tex.dispose();
     }

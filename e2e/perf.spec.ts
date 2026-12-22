@@ -116,7 +116,7 @@ async function measureTransitionWipe(
   );
 }
 
-test('real-clock hardware GPU wipe pacing, frame deltas, and LoAF gate (250 ms target)', async ({
+test('real-clock hardware GPU wipe pacing, frame deltas, and LoAF gate (367 ms open, 250 ms close)', async ({
   baseURL,
 }) => {
   test.setTimeout(120_000);
@@ -233,8 +233,10 @@ test('real-clock hardware GPU wipe pacing, frame deltas, and LoAF gate (250 ms t
     expect(glInfo.isSoftware, `Expected hardware GPU, got: ${glInfo.renderer}`).toBe(false);
 
     for (const tr of transitions) {
-      expect(tr.wallDurationMs, `${tr.name} wallDurationMs`).toBeGreaterThanOrEqual(190);
-      expect(tr.wallDurationMs, `${tr.name} wallDurationMs`).toBeLessThanOrEqual(340);
+      // Opening runs at the game's own speed (22 frames at 60 fps, camp-wipe.json); closing keeps its 250 ms.
+      const targetMs = tr.direction === 'forward' ? 367 : 250;
+      expect(tr.wallDurationMs, `${tr.name} wallDurationMs`).toBeGreaterThanOrEqual(targetMs - 60);
+      expect(tr.wallDurationMs, `${tr.name} wallDurationMs`).toBeLessThanOrEqual(targetMs + 90);
       expect(tr.framesRendered, `${tr.name} framesRendered`).toBeGreaterThanOrEqual(10);
       expect(tr.p95DtMs, `${tr.name} p95DtMs`).toBeLessThanOrEqual(22);
       expect(tr.maxDtMs, `${tr.name} maxDtMs`).toBeLessThanOrEqual(40);

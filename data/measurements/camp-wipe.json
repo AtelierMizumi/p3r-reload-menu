@@ -1,47 +1,24 @@
 {
   "id": "camp-wipe",
   "footageId": "4d6x1CIgLSc",
-  "frames": [
-    252,
-    272
-  ],
-  "notes": "Camp screen-change wipe (root -> sub-screen). Hole shape is the native PLG_UI_Camp Wipe_In_Mask_B; mask alpha threshold/gain are the MM_UI_OneMask constants (clamp((a - 0.6) * 10)). Anchor, duration, exponent and end scale are FOOTAGE-FIT (hole right edge f257-f270 of the root->Skill wipe; same anchor seen for Item f593 and Equip f863): the native WipeChangeMaskB timing (CurveDown1, 11 frames, wait 2) does not reproduce the footage growth, and the scale/anchor driver is native code not in the extraction. endScale 2.4 is the first scale at which the mask covers 1920x1080 from the anchor. EXIT TINT: while the hole opens, the outgoing root shows Wipe_In_Mask_A (same anchor, native end scale 1.0 = CurveUp1 end) inside which the backdrop/title become flat fillColor and the character silhouette flat silhouetteColor; menu text and cursors stay on top. Colours (sRGB 0..1; bytes 0,44,205 fill and 0,111,254 silhouette) sampled f253/f255 (inside the blob, static). Duration 3 frames is FOOTAGE-FIT (blob right edge x~930/1200/1320 at f253/f254/f255); the DT WipeChangeMaskAFrame is 12. LEAD: leadFrames 1 is FOOTAGE-FIT. Measured as the right edge and area of NEW exact tint pixels (tol 10, versus f252) at 1280x720: footage f253/f254/f255 = 992/1191/1318 px (area 65.8k/132.3k/151.7k); before the lead ours was 0/892/1152 (area 0/62.1k/160.1k), so ours trailed the footage by one frame at onset. With leadFrames 1 (measured on our render): ours f253/f254/f255 = 892/1152/1350 px (area 62.1k/160.1k/227.0k). Edge error vs footage falls from 1457 px to 171 px over f253-255; area overshoots at f255 (227k vs 152k), which is not fitted. WALLET: walletHideElapsed 1 is FOOTAGE-FIT. The wallet box and digits are visible at f253 (elapsed 0) and gone from f254 (elapsed 1) in footage; the command help stays. Our wallet is not covered by the tint in that corner, so it is hidden explicitly. silhouetteInkBand: sRGB luminance band below which character pixels stay ink-dark (game keeps black hair/outline strokes on the silhouette). Our character's ink pixels sit below 20/255 and the next population starts above 80/255 (f252 histogram), so any band inside that gap gives the same split; 0.1..0.3 is inside it.",
+  "frames": [252, 8818],
+  "notes": "Camp screen-change wipe (root -> sub-screen). MECHANISM (measured on footage, 10 openings: f253 skill, f588 item, f858/f8799 equip, f1377 persona, f2049 stats, f4359 quest, f5080 socialLink, f6661 calendar, f7063 system): at the screen change the game freezes a capture of the root. Inside Wipe_In_Mask_A it shows that capture zoomed 1/0.7 about the screen centre (fit 1.4287 at 639.8,359.8 of 1280x720) and multiplied by sRGB (0,111,255) (fit G gain 0.439, R 0.001, B 0.983; rms 2.7/255 in R and G). Inside Wipe_In_Mask_B, drawn over it, the incoming screen shows. The help text and wallet need no special case: they leave the screen with the zoom. This replaces the former flat fill + silhouette + ink band + wallet rule, which described the same pixels without the zoom. CURVES: both blobs share one anchor and rotate while they grow, rotation = 42.1 deg * (scale - 1). scalePerFrame is the blob scale at each 60 fps step. All 10 openings fall on the same samples (spread <= 0.002 for the capture mask up to step 12, area error about 0.1%). The footage repeats and drops frames, so samples were ordered by the pair of masks, not by footage frame index. Native DT frames are 30 fps units: WipeChangeMaskBWait 2 = 4 steps (matches), WipeChangeMaskAFrame 12 = 24 steps, WipeChangeMaskBFrame 11 = 22 steps; both blobs cover the screen before those ends, so later samples cannot be seen. The last sample of the capture mask and the last two of the hole are EXTRAPOLATED (last measured slope). leadFrames 1: the first blob is already visible on the onset frame in 8 of 10 openings (skill f253 and system f7063 start at step 2). realtimeDurationMs is the game duration (22 steps at 60 fps).",
   "change": {
     "maskShape": "Wipe_In_Mask_B",
-    "anchorPx": [
-      646,
-      403
-    ],
-    "holeFrames": 15,
-    "holeExponent": 1.7,
-    "holeEndScale": 2.4,
-    "realtimeDurationMs": 250,
-    "maskAlphaThreshold": 0.6,
-    "maskAlphaGain": 10
-  },
-  "exit": {
-    "maskShape": "Wipe_In_Mask_A",
-    "animType": "EOneAnimType::CurveUp1",
-    "frames": 3,
-    "endScale": 1.0,
+    "anchorPx": [622, 418.4],
     "leadFrames": 1,
-    "walletHideElapsed": 1,
-    "fillColor": [
-      0.0,
-      0.1725,
-      0.8039,
-      1.0
-    ],
-    "silhouetteColor": [
-      0.0,
-      0.4353,
-      0.9961,
-      1.0
-    ],
-    "silhouetteInkBand": [
-      0.1,
-      0.3
-    ]
+    "waitFrames": 4,
+    "scalePerFrame": [0, 0.0375, 0.087, 0.1445, 0.208, 0.278, 0.356, 0.443, 0.541, 0.651, 0.774, 0.912, 1.063, 1.221, 1.388, 1.57, 1.772, 2.013, 2.24, 2.47],
+    "rotationDegPerScale": 42.1,
+    "realtimeDurationMs": 367,
+    "maskAlphaThreshold": 0.6,
+    "maskAlphaGain": 10,
+    "capture": {
+      "maskShape": "Wipe_In_Mask_A",
+      "scalePerFrame": [0, 0.305, 0.534, 0.796, 0.985, 1.196, 1.349, 1.525, 1.656, 1.812, 1.932, 2.07, 2.193, 2.282, 2.396, 2.5],
+      "zoom": 1.42857,
+      "multiplyColor": [0, 0.4353, 1.0, 1.0]
+    }
   },
   "close": {
     "notes": "FOOTAGE-FIT close wipe (sub -> root). The cancel input at f501 is the screen change, so elapsed = frame - 501. Same Wipe_In_Mask_B blob. ANCHOR is FOOTAGE-FIT: anchorPx [710,560] (three.js y-up, same convention as change.anchorPx), fitted by grid search of the blob triangles (data from the vertex buffer, rasterized offline) against footage: party-list gone at f504/f508/f512/f514 and SKILL-tag revealed at f504/f508. Error 0.011 (sum of squares) against 0.227 at the change anchor (646,403). The error is flat for anchors (710..725, 515..575); this point is the minimum on the grid. Footage keyframes (frames repeat in pairs): party list gone 0.083 at f501, 0.357 f504, 0.754 f508, 0.922 f512, 0.983 f514; SKILL tag 0.493 at f504, 0.904 at f508. Curve (FOOTAGE-FIT, GPU probe fit with anchor [710,560]): holeFrames 13, holeExponent 0.5, holeEndScale 1.02. Compared with exponent 0.65 (SKILL tag at f504 0.22 vs footage 0.49, party gone 0.325 at f504): exponent 0.5 gives tag 0.51 and party 0.46 at f504, party 0.81/0.96/0.99 at f508/f512/f514 (footage 0.754/0.922/0.983). Other tried: 11/0.5/1.0 (worse at f504), 13/0.5/0.9 (tag 0.33 at f504). Caveat: the root's own SKILL-tag coverage after f508 is confounded by root entry animation, so f508+ tag values are not used. GPU re-fit (FOOTAGE-FIT), same anchor: footage partyGone f504/508/512/514=0.357/0.754/0.922/0.983 and SKILL tag f504=0.493. Baseline 13/0.5/1.02: partyGone 0.460 / 0.809 / 0.963 / 0.992, tag 0.513, E=0.015796. Selected 13 / 0.5 / 1.0: partyGone 0.449 / 0.790 / 0.955 / 0.992, tag 0.475, E=0.011254.",
@@ -51,10 +28,7 @@
     "holeEndScale": 1.0,
     "realtimeDurationMs": 250,
     "edgeFeatherPx": 6,
-    "anchorPx": [
-      710,
-      560
-    ],
+    "anchorPx": [710, 560],
     "bubbles": {
       "topRight": {
         "centerPx": [1450, 70],

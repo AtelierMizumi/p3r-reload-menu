@@ -5,49 +5,39 @@ import { create2DCamera } from '../../render/compositor';
 import type { RgbaTuple } from '../../render/color';
 import { buildPlgMesh } from '../../render/plg';
 import { createFullscreenClipQuad } from '../../render/screenSurface';
-import { evaluateAnimFrames } from './easing';
 
 /**
- * Camp screen-change wipe (root -> sub-screen).
- * - Hole: the incoming screen shows through the native PLG blob Wipe_In_Mask_B, which grows from a fixed anchor until
- *   it covers the screen; the outgoing screen keeps rendering outside it.
- * - Exit tint: on the outgoing root, Wipe_In_Mask_A (same anchor) grows to its native end scale; inside it the
- *   backdrop/title turn into one flat colour and the character into a flat silhouette colour, under the menu text.
- * Shapes, mask threshold and the exit curve type are native; anchor, durations, hole curve and colours are
- * footage-fit (see camp-wipe.json notes).
+ * Camp screen-change wipe (root -> sub-screen). At the change the root is frozen into a capture, then two native PLG
+ * blobs grow (and turn) from one anchor:
+ * - Wipe_In_Mask_A shows the capture zoomed about the screen centre and multiplied by the Camp blue;
+ * - Wipe_In_Mask_B, a few frames later and on top, shows the incoming screen.
+ * Shapes, mask threshold and the hole wait are native; anchor, per-frame scales, turn, zoom and colour are measured on
+ * ten openings in the footage (see camp-wipe.json notes).
  */
 interface CampChangeWipeMeasurement {
   readonly maskShape: string;
-  /** FOOTAGE-FIT: blob origin on screen (1920x1080), shared by the hole and the exit tint. */
+  /** Blob origin on screen (1920x1080, y down), shared by both blobs. */
   readonly anchorPx: readonly [number, number];
-  /** FOOTAGE-FIT: frames from the screen change until the blob covers the screen. */
-  readonly holeFrames: number;
+  /** Frames the blobs run ahead of the screen change. */
+  readonly leadFrames: number;
+  /** Frames the hole starts after the capture blob. */
+  readonly waitFrames: number;
+  /** Hole scale at each 60 fps frame. */
+  readonly scalePerFrame: readonly number[];
+  /** Turn of both blobs: degrees per unit of scale, zero at scale 1. */
+  readonly rotationDegPerScale: number;
   readonly realtimeDurationMs?: number;
-  /** FOOTAGE-FIT: ease-in exponent of the blob scale. */
-  readonly holeExponent: number;
-  /** Scale at which the blob covers 1920x1080 from the anchor. */
-  readonly holeEndScale: number;
   /** MM_UI_OneMask: clamp((maskAlpha - threshold) * gain). */
   readonly maskAlphaThreshold: number;
   readonly maskAlphaGain: number;
-}
-
-interface CampExitTintMeasurement {
-  readonly maskShape: string;
-  /** Native EOneAnimType (WipeChangeMaskAAnimType). */
-  readonly animType: string;
-  /** FOOTAGE-FIT duration (native WipeChangeMaskAFrame is 12). */
-  readonly frames: number;
-  readonly endScale: number;
-  /** FOOTAGE-FIT: frames the tint starts before the hole (footage tint onset is one frame ahead of the screen change). */
-  readonly leadFrames: number;
-  /** FOOTAGE-FIT: wipe elapsed frame from which the root wallet is hidden (footage: visible f253, gone f254). */
-  readonly walletHideElapsed: number;
-  /** FOOTAGE-FIT sRGB 0..1. */
-  readonly fillColor: RgbaTuple;
-  readonly silhouetteColor: RgbaTuple;
-  /** sRGB luminance band below which character ink stays dark (see notes). */
-  readonly silhouetteInkBand: readonly [number, number];
+  readonly capture: {
+    readonly maskShape: string;
+    readonly scalePerFrame: readonly number[];
+    /** Zoom of the frozen root about the screen centre. */
+    readonly zoom: number;
+    /** sRGB 0..1 factor on the frozen root. */
+    readonly multiplyColor: RgbaTuple;
+  };
 }
 
 interface CloseBubbleSpec {
@@ -77,19 +67,40 @@ interface CampCloseWipeMeasurement {
 const wipeMeas = measurements['camp-wipe'] as {
   readonly change: CampChangeWipeMeasurement;
   readonly close: CampCloseWipeMeasurement;
-  readonly exit: CampExitTintMeasurement;
 };
 const meas = wipeMeas.change;
 const closeMeas = wipeMeas.close;
-const exitMeas = wipeMeas.exit;
 
-export const CAMP_WIPE_MASK_THRESHOLD = meas.maskAlphaThreshold;
-export const CAMP_WIPE_MASK_GAIN = meas.maskAlphaGain;
+/** One wipe blob: scale and turn about the anchor. */
+export interface WipeBlob {
+  readonly scale: number;
+  readonly rotationRad: number;
+}
 
-export function changeWipeHoleScale(elapsed: number): number {
-  if (elapsed <= 0) return 0;
-  const t = Math.min(1, elapsed / meas.holeFrames);
-  return meas.holeEndScale * Math.pow(t, meas.holeExponent);
+/** Frames from the screen change until the incoming screen covers everything. */
+export const CHANGE_WIPE_FRAMES = meas.waitFrames + meas.scalePerFrame.length - 1 - meas.leadFrames;
+
+function sampleScale(samples: readonly number[], frame: number): number {
+  if (frame <= 0) return 0;
+  const last = samples.length - 1;
+  if (frame >= last) return samples[last];
+  const i = Math.floor(frame);
+  return samples[i] + (samples[i + 1] - samples[i]) * (frame - i);
+}
+
+function blobAt(samples: readonly number[], frame: number): WipeBlob {
+  const scale = sampleScale(samples, frame);
+  return { scale, rotationRad: THREE.MathUtils.degToRad(meas.rotationDegPerScale * (scale - 1)) };
+}
+
+/** Blob that shows the incoming screen, `elapsed` frames after the screen change. */
+export function changeWipeHole(elapsed: number): WipeBlob {
+  return blobAt(meas.scalePerFrame, elapsed + meas.leadFrames - meas.waitFrames);
+}
+
+/** Blob that shows the zoomed blue capture of the root. */
+export function changeWipeCapture(elapsed: number): WipeBlob {
+  return blobAt(meas.capture.scalePerFrame, elapsed + meas.leadFrames);
 }
 
 /** Hole scale of the sub-screen -> root reveal (same blob, its own footage-fit curve). */
@@ -97,13 +108,6 @@ export function closeHoleScale(elapsed: number): number {
   if (elapsed <= 0) return 0;
   const t = Math.min(1, elapsed / closeMeas.holeFrames);
   return closeMeas.holeEndScale * Math.pow(t, closeMeas.holeExponent);
-}
-
-/** Hole blob for a wipe that started from `from`: scale and anchor (each direction has its own footage-fit values). */
-export function campWipeHole(from: ScreenId, elapsed: number): { scale: number; anchorPx: readonly [number, number] } {
-  return from === 'root'
-    ? { scale: changeWipeHoleScale(elapsed), anchorPx: meas.anchorPx }
-    : { scale: closeHoleScale(elapsed), anchorPx: closeMeas.anchorPx };
 }
 
 export interface CloseBubbleState {
@@ -141,30 +145,6 @@ export function campCloseBubbles(elapsed: number): {
     topRight: { x: tr.centerPx[0], y: tr.centerPx[1], r: evalBubbleRadius(tr, u) },
     bottomLeft: { x: bl.centerPx[0], y: bl.centerPx[1], r: evalBubbleRadius(bl, u) },
   };
-}
-
-/** Hole scale for a wipe that started from `from` (root leaving for a sub-screen, or a sub-screen returning to root). */
-export function campWipeHoleScale(from: ScreenId, elapsed: number): number {
-  return from === 'root' ? changeWipeHoleScale(elapsed) : closeHoleScale(elapsed);
-}
-
-/** Root wallet box and digits: hidden once the root exit wipe reaches walletHideElapsed (footage-fit). */
-export function campWalletVisible(elapsed: number | null): boolean {
-  return elapsed === null || elapsed < exitMeas.walletHideElapsed;
-}
-
-/** `elapsed` counts from the screen change; the tint runs `leadFrames` ahead of it (footage-fit). */
-export function exitTintScale(elapsed: number): number {
-  return evaluateAnimFrames(exitMeas.animType, elapsed + exitMeas.leadFrames, 0, exitMeas.frames) * exitMeas.endScale;
-}
-
-/** Exit tint colours as sRGB 0..1 tuples. */
-export function exitTintColors(): {
-  fill: RgbaTuple;
-  silhouette: RgbaTuple;
-  inkBand: readonly [number, number];
-} {
-  return { fill: exitMeas.fillColor, silhouette: exitMeas.silhouetteColor, inkBand: exitMeas.silhouetteInkBand };
 }
 
 export function isChangeWipe(from: ScreenId, to: ScreenId): boolean {
@@ -206,7 +186,7 @@ export function createCampWipeTracker(): CampWipeTracker {
   }
   function elapsedAt(frame: number): number | null {
     if (!wipe) return null;
-    const duration = wipe.from === 'root' ? meas.holeFrames : closeMeas.holeFrames;
+    const duration = wipe.from === 'root' ? CHANGE_WIPE_FRAMES : closeMeas.holeFrames;
     if (wipe.realtime) {
       const durationMs =
         wipe.from === 'root'
@@ -246,17 +226,17 @@ export function createCampWipeTracker(): CampWipeTracker {
   };
 }
 
-/** The app's wipe state; the outgoing screen reads it to draw its exit tint. */
+/** The app's wipe state. */
 export const campWipeTracker = createCampWipeTracker();
 
-/** Renders one PLG blob, at the shared anchor and a given scale, into an alpha mask target. */
+/** Renders one PLG blob, at the shared anchor, into an alpha mask target. */
 interface PlgMaskTarget {
   readonly texture: THREE.Texture;
-  render(scale: number, anchorPx?: readonly [number, number]): void;
+  render(blob: WipeBlob): void;
   dispose(): void;
 }
 
-function createPlgMaskTarget(renderer: THREE.WebGLRenderer, shapeName: string, defaultAnchor: readonly [number, number]): PlgMaskTarget {
+function createPlgMaskTarget(renderer: THREE.WebGLRenderer, shapeName: string): PlgMaskTarget {
   const shape = plg.PLG_UI_Camp.shapes.find((s) => s.name === shapeName);
   if (!shape) throw new Error(`camp wipe: PLG shape ${shapeName} missing`);
   const target = new THREE.WebGLRenderTarget(meta.logicalWidth, meta.logicalHeight, { depthBuffer: false });
@@ -271,17 +251,17 @@ function createPlgMaskTarget(renderer: THREE.WebGLRenderer, shapeName: string, d
     side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geom, mat);
-  mesh.position.set(defaultAnchor[0], defaultAnchor[1], 0);
+  mesh.position.set(meas.anchorPx[0], meas.anchorPx[1], 0);
   scene.add(mesh);
   if (typeof renderer?.compile === 'function') {
     renderer.compile(scene, cam);
   }
   const savedClear = new THREE.Color();
 
-  function render(scale: number, anchorPx: readonly [number, number] = defaultAnchor): void {
-    mesh.position.set(anchorPx[0], anchorPx[1], 0);
-    mesh.scale.set(scale, scale, 1);
-    mesh.visible = scale > 0;
+  function render(blob: WipeBlob): void {
+    mesh.scale.set(blob.scale, blob.scale, 1);
+    mesh.rotation.z = blob.rotationRad;
+    mesh.visible = blob.scale > 0;
     const prevTarget = renderer.getRenderTarget();
     renderer.getClearColor(savedClear);
     const savedAlpha = renderer.getClearAlpha();
@@ -310,16 +290,25 @@ void main() {
 }
 `;
 
-const COMPOSITE_FRAG = /* glsl */ `
+export const CHANGE_WIPE_FRAG = /* glsl */ `
 uniform sampler2D uOld;
 uniform sampler2D uNew;
-uniform sampler2D uMask;
+uniform sampler2D uHoleMask;
+uniform sampler2D uCaptureMask;
+uniform float uCaptureZoom;
+uniform vec3 uCaptureColor;
 uniform float uThreshold;
 uniform float uGain;
 varying vec2 vUv;
+float inside(sampler2D mask) {
+  return clamp((texture2D(mask, vUv).a - uThreshold) * uGain, 0.0, 1.0);
+}
 void main() {
-  float m = clamp((texture2D(uMask, vUv).a - uThreshold) * uGain, 0.0, 1.0);
-  gl_FragColor = mix(texture2D(uOld, vUv), texture2D(uNew, vUv), m);
+  // The surfaces hold sRGB bytes, so the measured sRGB factor applies directly.
+  vec4 capture = texture2D(uOld, (vUv - 0.5) / uCaptureZoom + 0.5);
+  capture.rgb *= uCaptureColor;
+  vec4 outgoing = mix(texture2D(uOld, vUv), capture, inside(uCaptureMask));
+  gl_FragColor = mix(outgoing, texture2D(uNew, vUv), inside(uHoleMask));
 }
 `;
 
@@ -340,29 +329,18 @@ void main() {
 }
 `;
 
-/** Flat colour inside the mask, transparent outside (normal blending over the layers below). */
-const FILL_FRAG = /* glsl */ `
-uniform sampler2D uMask;
-uniform vec3 uColor;
-uniform float uThreshold;
-uniform float uGain;
-varying vec2 vUv;
-void main() {
-  float m = clamp((texture2D(uMask, vUv).a - uThreshold) * uGain, 0.0, 1.0);
-  gl_FragColor = vec4(uColor, m);
-}
-`;
-
 export interface CampWipeRenderer {
-  /** Composite the outgoing and incoming screen surfaces to the canvas through the forward PLG wipe mask. */
-  render(oldTex: THREE.Texture, newTex: THREE.Texture, hole: { scale: number; anchorPx: readonly [number, number] }): void;
+  /** Composite the frozen root and the incoming screen to the canvas, `elapsed` frames after the change. */
+  render(oldTex: THREE.Texture, newTex: THREE.Texture, elapsed: number): void;
   /** Composite the outgoing sub-screen and incoming root screen via the 2 opposite-corner SDF reveal bubbles. */
   renderClose(oldTex: THREE.Texture, newTex: THREE.Texture, elapsed: number): void;
   dispose(): void;
 }
 
 export function createCampWipeRenderer(renderer: THREE.WebGLRenderer): CampWipeRenderer {
-  const mask = createPlgMaskTarget(renderer, meas.maskShape, meas.anchorPx);
+  const holeMask = createPlgMaskTarget(renderer, meas.maskShape);
+  const captureMask = createPlgMaskTarget(renderer, meas.capture.maskShape);
+  const [captureR, captureG, captureB] = meas.capture.multiplyColor;
   const quadScene = new THREE.Scene();
   const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quadGeom = createFullscreenClipQuad();
@@ -370,12 +348,15 @@ export function createCampWipeRenderer(renderer: THREE.WebGLRenderer): CampWipeR
     uniforms: {
       uOld: { value: null },
       uNew: { value: null },
-      uMask: { value: mask.texture },
+      uHoleMask: { value: holeMask.texture },
+      uCaptureMask: { value: captureMask.texture },
+      uCaptureZoom: { value: meas.capture.zoom },
+      uCaptureColor: { value: new THREE.Vector3(captureR, captureG, captureB) },
       uThreshold: { value: meas.maskAlphaThreshold },
       uGain: { value: meas.maskAlphaGain },
     },
     vertexShader: CLIP_QUAD_VERT,
-    fragmentShader: COMPOSITE_FRAG,
+    fragmentShader: CHANGE_WIPE_FRAG,
     blending: THREE.NoBlending,
     depthTest: false,
     depthWrite: false,
@@ -405,8 +386,9 @@ export function createCampWipeRenderer(renderer: THREE.WebGLRenderer): CampWipeR
     renderer.compile(closeScene, quadCam);
   }
 
-  function render(oldTex: THREE.Texture, newTex: THREE.Texture, hole: { scale: number; anchorPx: readonly [number, number] }): void {
-    mask.render(hole.scale, hole.anchorPx);
+  function render(oldTex: THREE.Texture, newTex: THREE.Texture, elapsed: number): void {
+    holeMask.render(changeWipeHole(elapsed));
+    captureMask.render(changeWipeCapture(elapsed));
     quadMat.uniforms.uOld.value = oldTex;
     quadMat.uniforms.uNew.value = newTex;
     renderer.setRenderTarget(null);
@@ -432,68 +414,12 @@ export function createCampWipeRenderer(renderer: THREE.WebGLRenderer): CampWipeR
   }
 
   function dispose(): void {
-    mask.dispose();
+    holeMask.dispose();
+    captureMask.dispose();
     quadGeom.dispose();
     quadMat.dispose();
     closeMat.dispose();
   }
 
   return { render, renderClose, dispose };
-}
-
-export interface CampExitTint {
-  /** Fullscreen flat-fill scene for a compositor layer (draw it under the character). */
-  readonly fillScene: THREE.Scene;
-  readonly fillCamera: THREE.Camera;
-  readonly maskTexture: THREE.Texture;
-  /** Render the mask for this wipe phase; returns false (fill hidden) when the screen is not exiting. */
-  update(elapsed: number | null): boolean;
-  dispose(): void;
-}
-
-export function createCampExitTint(renderer: THREE.WebGLRenderer): CampExitTint {
-  const mask = createPlgMaskTarget(renderer, exitMeas.maskShape, meas.anchorPx);
-  const fill = exitTintColors().fill;
-  const fillScene = new THREE.Scene();
-  const fillCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const fillGeom = createFullscreenClipQuad();
-  const fillMat = new THREE.ShaderMaterial({
-    uniforms: {
-      uMask: { value: mask.texture },
-      uColor: { value: new THREE.Vector3(fill[0], fill[1], fill[2]) },
-      uThreshold: { value: meas.maskAlphaThreshold },
-      uGain: { value: meas.maskAlphaGain },
-    },
-    vertexShader: CLIP_QUAD_VERT,
-    fragmentShader: FILL_FRAG,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-  });
-  const fillMesh = new THREE.Mesh(fillGeom, fillMat);
-  fillMesh.visible = false;
-  fillScene.add(fillMesh);
-  if (typeof renderer?.compile === 'function') {
-    renderer.compile(fillScene, fillCamera);
-    mask.render(exitMeas.endScale);
-    mask.render(0);
-  }
-
-  function update(elapsed: number | null): boolean {
-    if (elapsed === null) {
-      fillMesh.visible = false;
-      return false;
-    }
-    mask.render(exitTintScale(elapsed));
-    fillMesh.visible = true;
-    return true;
-  }
-
-  function dispose(): void {
-    mask.dispose();
-    fillGeom.dispose();
-    fillMat.dispose();
-  }
-
-  return { fillScene, fillCamera, maskTexture: mask.texture, update, dispose };
 }

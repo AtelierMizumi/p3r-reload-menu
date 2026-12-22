@@ -17,7 +17,7 @@ import {
   uim,
 } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
-import { createCharaBlitMaterial, setCharaBlitExitTint } from '../../render/charaBlit';
+import { createCharaBlitMaterial } from '../../render/charaBlit';
 import type { RgbaTuple } from '../../render/color';
 import {
   create2DCamera,
@@ -34,15 +34,6 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { createUimPlayer } from '../../render/uim';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
-import {
-  CAMP_WIPE_MASK_GAIN,
-  CAMP_WIPE_MASK_THRESHOLD,
-  campWalletVisible,
-  campWipeTracker,
-  createCampExitTint,
-  exitTintColors,
-  type CampExitTint,
-} from '../shared/campWipe';
 import { evaluateAnimFrames } from '../shared/easing';
 import { clearKeyHelpHitRegions, drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
 
@@ -289,7 +280,6 @@ export function createRootScreen(): RootScreenModule {
 
   let compositor: Compositor | null = null;
   let backdrop: CampBackdrop | null = null;
-  let exitTint: CampExitTint | null = null;
   let charaStage: CharaStage | null = null;
   let charaReadyPromise: Promise<void> | null = null;
   let currentHeroAnim = '';
@@ -473,8 +463,6 @@ export function createRootScreen(): RootScreenModule {
       });
     }
     if (!compositor) {
-      const tint = createCampExitTint(appRef.renderer);
-      exitTint = tint;
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
         {
@@ -494,26 +482,6 @@ export function createRootScreen(): RootScreenModule {
         // MB_UI_P_Hologram shards: over the black title type and the ground, under Makoto. Footage root idle
         // (frames 200, 250) shows purple shards on the black type, and none on white skin or the wedge.
         ...backdrop.buildHologramLayers(cam),
-        {
-          id: 'root-exit-fill',
-          target: null,
-          blendMode: 'normal',
-          render: (ctx) => {
-            if (!appRef) return;
-            const exiting = tint.update(campWipeTracker.outgoing('root', ctx.frame));
-            setCharaBlitExitTint(
-              charaBlitMat,
-              exiting ? tint.maskTexture : null,
-              exitTintColors().silhouette,
-              CAMP_WIPE_MASK_THRESHOLD,
-              CAMP_WIPE_MASK_GAIN,
-              exitTintColors().inkBand,
-            );
-            appRef.renderer.setRenderTarget(ctx.target);
-          },
-          scene: tint.fillScene,
-          camera: tint.fillCamera,
-        },
         {
           id: 'root-chara3d',
           target: null,
@@ -598,11 +566,7 @@ export function createRootScreen(): RootScreenModule {
     }
   }
 
-  /** `visible` is false while the root exit wipe has hidden the wallet (footage-fit, see campWalletVisible). */
-  function drawWalletBox(batch: SpriteBatch, slideX: number, visible: boolean): void {
-    walletBorderMesh.visible = visible;
-    walletFillMesh.visible = visible;
-    if (!visible) return;
+  function drawWalletBox(batch: SpriteBatch, slideX: number): void {
     const w = ROOT_MEAS.wallet;
     const boxX = w.baseX + slideX;
     const boxY = w.baseY + (layout.DT_UILayout_CampRoot.TOP_MONEY as LayoutRowPoint).Y;
@@ -1051,7 +1015,7 @@ export function createRootScreen(): RootScreenModule {
 
     // 5. Wallet & Command Help & KeyHelp
     clearKeyHelpHitRegions();
-    drawWalletBox(overlayBatch, 0, campWalletVisible(campWipeTracker.outgoing('root', frame)));
+    drawWalletBox(overlayBatch, 0);
     drawCommandHelp(overlayBatch, activeItem);
     drawKeyHelpBar(overlayBatch, [
       { button: 'B', label: 'confirm' },
@@ -1131,8 +1095,6 @@ export function createRootScreen(): RootScreenModule {
     backdrop?.dispose();
     charaStage?.dispose();
     compositor?.dispose();
-    exitTint?.dispose();
-    exitTint = null;
   }
 
   return {
