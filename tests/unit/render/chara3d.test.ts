@@ -252,10 +252,12 @@ describe('chara3d', () => {
     const makotoCord = classifyCampMaterial('MI_PC0051_C002_02_CaFiOp', 'PC0051');
     expect(makotoCord.isFillOnly).toBe(true);
 
+    // Outline submeshes in extracted UE4 GLBs have inward vertex normals and inverted winding;
+    // MB_CH_OlOpCamp negates extrusion (-worldWidth * _UE_COLOR_0.r * 2) on FrontSide.
     const makotoOutline = classifyCampMaterial('MI_PC0051_OlOpCamp', 'PC0051');
     expect(makotoOutline.isOutline).toBe(true);
-    expect(makotoOutline.outlineSign).toBe(1);
-    expect(makotoOutline.outlineSide).toBe(THREE.BackSide);
+    expect(makotoOutline.outlineSign).toBe(-1);
+    expect(makotoOutline.outlineSide).toBe(THREE.FrontSide);
 
     const mitsuruHair = classifyCampMaterial('MI_PC0005_H000_00_FuHaMk', 'PC0005');
     expect(mitsuruHair.campConvertMode).toBe(1);
@@ -275,8 +277,8 @@ describe('chara3d', () => {
 
     const mitsuruOutline = classifyCampMaterial('MI_CH_OlMk', 'PC0005');
     expect(mitsuruOutline.isOutline).toBe(true);
-    expect(mitsuruOutline.outlineSign).toBe(1);
-    expect(mitsuruOutline.outlineSide).toBe(THREE.BackSide);
+    expect(mitsuruOutline.outlineSign).toBe(-1);
+    expect(mitsuruOutline.outlineSide).toBe(THREE.FrontSide);
 
     const rawClip = new THREE.AnimationClip('test_camp', 1.0, [
       new THREE.VectorKeyframeTrack('Jnt_C_Head_00.position', [0, 1], [0.105, 0, 0, 0.105, 0, 0]),

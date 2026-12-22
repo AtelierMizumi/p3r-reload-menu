@@ -5,8 +5,10 @@ import {
   applyBlendState,
   createCompositor,
   createImageTexture,
+  parseHiddenLayerIds,
   takePendingTextureUploads,
   resolveBlendState,
+  setScreenOutputTarget,
   type CompositorRenderer,
   type LayerDef,
 } from '../../../src/render/compositor';
@@ -200,5 +202,117 @@ describe('2D layer compositor', () => {
     createImageTexture(img, false);
     expect(takePendingTextureUploads()).toEqual([tex]);
     expect(takePendingTextureUploads()).toEqual([]);
+  });
+});
+
+describe('debug layer isolation (?hideLayers=)', () => {
+  function traceRenderer(trace: string[]): CompositorRenderer {
+    let current: THREE.WebGLRenderTarget | null = null;
+    return {
+      setRenderTarget(target: THREE.WebGLRenderTarget | null) {
+        current = target;
+        trace.push(`target:${target ? 'offscreen' : 'screen'}`);
+      },
+      getRenderTarget() {
+        return current;
+      },
+      clear() {
+        trace.push('clear');
+      },
+      render(scene: THREE.Scene) {
+        trace.push(`render:${scene.name}`);
+      },
+      getSize(out: THREE.Vector2) {
+        return out.set(meta.logicalWidth, meta.logicalHeight);
+      },
+    };
+  }
+
+  it('parses comma-separated layer ids from the query string', () => {
+    expect([...parseHiddenLayerIds('?replay=abc&hideLayers=backdrop-grad-b,%20backdrop-wave,,')]).toEqual([
+      'backdrop-grad-b',
+      'backdrop-wave',
+    ]);
+    expect(parseHiddenLayerIds('?replay=abc').size).toBe(0);
+    expect(parseHiddenLayerIds('').size).toBe(0);
+  });
+
+  it('skips a hidden layer draw and render callback but still clears its target', () => {
+    const trace: string[] = [];
+    const cam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
+    const a = new THREE.Scene();
+    a.name = 'a';
+    const b = new THREE.Scene();
+    b.name = 'b';
+    const c = new THREE.Scene();
+    c.name = 'c';
+    const layers: LayerDef[] = [
+      { id: 'layer-a', target: 'RT', clear: true, scene: a, camera: cam },
+      {
+        id: 'layer-b',
+        target: 'RT2',
+        clear: true,
+        scene: b,
+        camera: cam,
+        render: () => trace.push('callback:b'),
+      },
+      { id: 'layer-c', target: null, scene: c, camera: cam },
+    ];
+    const compositor = createCompositor(traceRenderer(trace), layers, {
+      hiddenLayerIds: new Set(['layer-b']),
+    });
+    compositor.render(0);
+    expect(trace).toEqual([
+      'target:offscreen',
+      'clear',
+      'render:a',
+      'target:offscreen',
+      'clear',
+      'target:screen',
+      'render:c',
+      'target:screen',
+    ]);
+    expect(compositor.getLayerOrder()).toEqual(['layer-a', 'layer-b', 'layer-c']);
+  });
+});
+
+describe('screen output target override (camp wipe transitions render a screen offscreen)', () => {
+  it('sends untargeted layers and the final restore to the override target instead of the canvas', () => {
+    const seen: Array<THREE.WebGLRenderTarget | null> = [];
+    let current: THREE.WebGLRenderTarget | null = null;
+    const renderer: CompositorRenderer = {
+      setRenderTarget(target: THREE.WebGLRenderTarget | null) {
+        current = target;
+        seen.push(target);
+      },
+      getRenderTarget() {
+        return current;
+      },
+      clear() {},
+      render() {},
+      getSize(out: THREE.Vector2) {
+        return out.set(meta.logicalWidth, meta.logicalHeight);
+      },
+    };
+    const cam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
+    const layers: LayerDef[] = [
+      { id: 'offscreen', target: 'RT', scene: new THREE.Scene(), camera: cam },
+      { id: 'final', target: null, scene: new THREE.Scene(), camera: cam },
+    ];
+    const compositor = createCompositor(renderer, layers);
+    const override = new THREE.WebGLRenderTarget(4, 4);
+    setScreenOutputTarget(override);
+    try {
+      compositor.render(0);
+      expect(seen[1]).toBe(override);
+      expect(seen[seen.length - 1]).toBe(override);
+    } finally {
+      setScreenOutputTarget(null);
+    }
+    seen.length = 0;
+    compositor.render(1);
+    expect(seen[1]).toBeNull();
+    expect(seen[seen.length - 1]).toBeNull();
+    override.dispose();
   });
 });

@@ -18,6 +18,7 @@ test.describe('3D character stage and scene capture', () => {
 
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.goto('/?replay=4d6x1CIgLSc&frame=200');
+    await page.waitForFunction(() => window.__P3R__ !== undefined);
     await page.evaluate(() => window.__P3R__.ready);
 
     // Warm up Vite pre-bundling of three/examples/jsm/* in case a first-time reload occurs.
@@ -28,6 +29,7 @@ test.describe('3D character stage and scene capture', () => {
       .catch(() => {});
     await page.waitForLoadState('load');
     await page.waitForFunction(() => typeof window.__P3R__ !== 'undefined');
+    await page.waitForFunction(() => window.__P3R__ !== undefined);
     await page.evaluate(() => window.__P3R__.ready);
 
     const result = await page.evaluate(async () => {

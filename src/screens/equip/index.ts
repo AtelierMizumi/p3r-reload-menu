@@ -3,7 +3,7 @@ import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import { cssFontFamily } from '../../render/fontCss';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import { createHitRegionRegistry, notifyHoverSelectionChange, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import {
   assets,
@@ -17,7 +17,11 @@ import {
   text,
 } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
-import { createCharaBlitMaterial, type CharaDropShadowConfig } from '../../render/charaBlit';
+import {
+  createCharaBlitMaterial,
+  setCharaBlitShadowSurfaceMask,
+  type CharaDropShadowConfig,
+} from '../../render/charaBlit';
 import { rgbTupleToStyle, type RgbaTuple } from '../../render/color';
 import {
   create2DCamera,
@@ -655,6 +659,8 @@ export function createEquipScreen(): EquipScreenModule {
 
   const cam = create2DCamera(meta.logicalWidth, meta.logicalHeight);
   const bgPolyScene = create2DScene('equip-bg-poly');
+  const EQUIP_WHITE_MASK_TARGET = 'equip-white-shadow-mask';
+  const whiteShadowMaskScene = create2DScene('equip-white-shadow-mask');
   const watermarkScene = create2DScene('equip-watermark');
   const charaScene = create2DScene('equip-chara3d');
   const panelScene = create2DScene('equip-panels');
@@ -697,6 +703,10 @@ export function createEquipScreen(): EquipScreenModule {
   const flapShadowMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.polygons.topRightFlapShadow), cornerShadowMat);
   const flapMesh = createMesh2D(createPolygonGeometry(EQUIP_MEAS.polygons.topRightFlap), whiteMat);
   bgPolyScene.add(slotAoItaMesh, slotSiroItaMesh, partySiroItaMesh, flapShadowMesh, flapMesh);
+  const partySiroShadowMaskMesh = createMesh2D(partySiroItaMesh.geometry, whiteMat);
+  const slotSiroShadowMaskMesh = createMesh2D(slotSiroItaMesh.geometry, whiteMat);
+  const flapShadowMaskMesh = createMesh2D(flapMesh.geometry, whiteMat);
+  whiteShadowMaskScene.add(partySiroShadowMaskMesh, slotSiroShadowMaskMesh, flapShadowMaskMesh);
 
   const equipPlgShape = plg.PLG_UI_Camp.shapes.find((s) => s.name === 'Equip');
   const watermarkMat = createPlgMaterial(EQUIP_MEAS.colors.watermarkBlack[3]);
@@ -869,6 +879,20 @@ export function createEquipScreen(): EquipScreenModule {
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
         { id: 'equip-bg-poly', target: null, blendMode: 'normal', scene: bgPolyScene, camera: cam },
+        {
+          id: 'equip-white-shadow-mask',
+          target: EQUIP_WHITE_MASK_TARGET,
+          clear: true,
+          blendMode: 'normal',
+          scene: whiteShadowMaskScene,
+          camera: cam,
+          render: () => {
+            partySiroShadowMaskMesh.visible = partySiroItaMesh.visible;
+            partySiroShadowMaskMesh.position.copy(partySiroItaMesh.position);
+            slotSiroShadowMaskMesh.visible = slotSiroItaMesh.visible;
+            flapShadowMaskMesh.visible = flapMesh.visible;
+          },
+        },
         { id: 'equip-watermark', target: null, blendMode: 'normal', scene: watermarkScene, camera: cam },
         {
           id: 'equip-chara3d',
@@ -878,6 +902,7 @@ export function createEquipScreen(): EquipScreenModule {
             if (!charaStage) return;
             charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
             charaStage.setBackdropOffsetPx(charaBlitMesh.position.x, charaBlitMesh.position.y);
+            setCharaBlitShadowSurfaceMask(charaBlitMat, ctx.getTargetTexture(EQUIP_WHITE_MASK_TARGET));
             charaBlitMat.uniforms.uCharaTex.value = charaStage.render(ctx.frame);
           },
           scene: charaScene,
@@ -1774,7 +1799,10 @@ export function createEquipScreen(): EquipScreenModule {
         const ry = pl.rowY0 + i * pl.rowPitch;
         hitRegions.addRect(`equip-party-${i}`, pl.rowX, ry, partyW, pl.rowHeight, {
           onHover: () => {
-            partyIndex = i;
+            if (partyIndex !== i) {
+              partyIndex = i;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {
@@ -1808,7 +1836,10 @@ export function createEquipScreen(): EquipScreenModule {
           const ry = sl.rowY0 + s * sl.rowPitch;
           hitRegions.addRect(`equip-slot-${s}`, sl.rowX, ry, sl.chevronRightX, sl.rowHeight, {
             onHover: () => {
-              slotIndex = s;
+              if (slotIndex !== s) {
+                slotIndex = s;
+                notifyHoverSelectionChange(appRef, frame);
+              }
               return true;
             },
             onClick: () => {
@@ -1826,7 +1857,10 @@ export function createEquipScreen(): EquipScreenModule {
         const ry = il.rowY0 + i * il.rowPitch;
         hitRegions.addRect(`equip-item-${i}`, sl.rowX, ry, sl.chevronRightX, il.rowHeight, {
           onHover: () => {
-            itemIndex = i;
+            if (itemIndex !== i) {
+              itemIndex = i;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {

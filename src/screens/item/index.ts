@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import { createHitRegionRegistry, notifyHoverSelectionChange, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import { assets, meta, params, plg, sprites } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
@@ -603,7 +603,8 @@ export function createItemScreen(): ItemScreenModule {
 
   function syncHitRegions(frame: number): void {
     hitRegions.clear();
-    const subState = appRef?.fsm.state().subStateId ?? 'item.list';
+    const rawSub = appRef?.fsm.state().subStateId;
+    const subState = rawSub?.startsWith('item.') ? rawSub : 'item.list';
     const t = ITEM_MEAS.tabs;
     const l = ITEM_MEAS.list;
     const pp = ITEM_MEAS.partyPanel;
@@ -638,6 +639,7 @@ export function createItemScreen(): ItemScreenModule {
               selectedIndex = idx;
               cursorSlideStartFrame = frame;
               syncScrollToSelected();
+              notifyHoverSelectionChange(appRef, frame);
             }
             return true;
           },
@@ -659,7 +661,10 @@ export function createItemScreen(): ItemScreenModule {
         const ry = pp.startY + memberIdx * pp.rowPitchY;
         hitRegions.addRect(`item-target-${memberIdx}`, 0, ry, l.cursorLeftX, pp.rowHeight, {
           onHover: () => {
-            targetListPos = pos;
+            if (targetListPos !== pos) {
+              targetListPos = pos;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {
@@ -677,7 +682,10 @@ export function createItemScreen(): ItemScreenModule {
       for (let i = 0; i < optX.length; i += 1) {
         hitRegions.addRect(`item-confirm-${i}`, optX[i], cd.optionY, cd.optionWidth, cd.optionHeight, {
           onHover: () => {
-            confirmChoice = i;
+            if (confirmChoice !== i) {
+              confirmChoice = i;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {
@@ -708,7 +716,8 @@ export function createItemScreen(): ItemScreenModule {
   }
 
   function onAction(action: Action, frame: number): boolean | void {
-    const subState = appRef?.fsm.state().subStateId ?? 'item.list';
+    const rawSub = appRef?.fsm.state().subStateId;
+    const subState = rawSub?.startsWith('item.') ? rawSub : 'item.list';
 
     if (subState === 'item.list') {
       if (action === 'down') {
@@ -1528,7 +1537,8 @@ export function createItemScreen(): ItemScreenModule {
     ensurePipeline();
     if (!compositor || !backdrop) return;
 
-    const subState = appRef.fsm.state().subStateId;
+    const rawSub = appRef.fsm.state().subStateId;
+    const subState = rawSub.startsWith('item.') ? rawSub : 'item.list';
     const elapsedEnter = Math.max(0, frame - screenEnterFrame);
     const inDist = Number(itemParams.ItemInDist ?? -TEN * TEN);
 
@@ -1633,8 +1643,14 @@ export function createItemScreen(): ItemScreenModule {
         renderConfirmDialog(selectedItem);
       }
 
-      partyBarScene.add(partyBarBatch.buildMeshes(resolveUiTexture));
-      partyPortraitScene.add(partyPortraitBatch.buildMeshes(resolveUiTexture, createPortraitMaterial));
+      // Batch groups are pooled across rebuilds, so their ids can sort before this frame's
+      // bars at the same z and get painted under them. renderOrder keeps them on top.
+      const partyBarGroup = partyBarBatch.buildMeshes(resolveUiTexture);
+      partyBarGroup.renderOrder = 1;
+      partyBarScene.add(partyBarGroup);
+      const partyPortraitGroup = partyPortraitBatch.buildMeshes(resolveUiTexture, createPortraitMaterial);
+      partyPortraitGroup.renderOrder = 1;
+      partyPortraitScene.add(partyPortraitGroup);
       partyTextScene.add(partyRoleBatch.buildMeshes(resolveUiTexture));
       listSpriteScene.add(listSpriteBatch.buildMeshes(resolveUiTexture));
       overlayScene.add(overlayBatch.buildMeshes(resolveUiTexture));

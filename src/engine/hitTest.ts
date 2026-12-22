@@ -131,3 +131,34 @@ export function triggerScreenAction(
   }
 }
 
+/** Play the cursor hover SFX once when pointer hover moves selection in realtime mode. */
+export function notifyHoverSelectionChange(
+  app:
+    | {
+        readonly clock?: { readonly mode: string };
+        readonly audio?: { play(cueId: string | number, frame: number): void };
+      }
+    | null,
+  frame: number,
+): void {
+  if (app?.clock?.mode === 'realtime') {
+    app.audio?.play('0', frame);
+  }
+}
+
+/** Play a realtime UI cue directly when a pointer click changes state without app.input.inject(). */
+export function notifyRealtimeCue(
+  app:
+    | {
+        readonly clock?: { readonly mode: string };
+        readonly audio?: { play(cueId: string | number, frame: number): void };
+      }
+    | null,
+  cueId: string | number,
+  frame: number,
+): void {
+  if (app?.clock?.mode === 'realtime') {
+    app.audio?.play(cueId, frame);
+  }
+}
+

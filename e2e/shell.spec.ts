@@ -9,6 +9,7 @@ test.describe('App shell & replay API', () => {
   }) => {
     await page.setViewportSize({ width: 1000, height: 1000 });
     await page.goto('/?replay=4d6x1CIgLSc');
+    await page.waitForFunction(() => window.__P3R__ !== undefined);
     await page.evaluate(() => window.__P3R__.ready);
 
     const rectSquare = await page.locator('#p3r-canvas').boundingBox();
@@ -58,6 +59,7 @@ test.describe('App shell & replay API', () => {
     });
     const pageRealtime = await ctxRealtime.newPage();
     await pageRealtime.goto('/');
+    await pageRealtime.waitForFunction(() => window.__P3R__ !== undefined);
     await pageRealtime.evaluate(() => window.__P3R__.ready);
 
     const realtimeInfo = await pageRealtime.evaluate(() => {
@@ -80,6 +82,7 @@ test.describe('App shell & replay API', () => {
     });
     const pageReplay = await ctxReplay.newPage();
     await pageReplay.goto('/?replay=4d6x1CIgLSc&frame=200');
+    await pageReplay.waitForFunction(() => window.__P3R__ !== undefined);
     await pageReplay.evaluate(() => window.__P3R__.ready);
 
     const replayInfo = await pageReplay.evaluate(() => {
@@ -146,6 +149,7 @@ test.describe('App shell & replay API', () => {
     page,
   }) => {
     await page.goto('/?replay=4d6x1CIgLSc&frame=300');
+    await page.waitForFunction(() => window.__P3R__ !== undefined);
     await page.evaluate(() => window.__P3R__.ready);
 
     const before = await page.evaluate(() => window.__P3R__.state());
@@ -172,6 +176,7 @@ test.describe('App shell & replay API', () => {
   }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.goto('/?replay=4d6x1CIgLSc&frame=200');
+    await page.waitForFunction(() => window.__P3R__ !== undefined);
     await page.evaluate(() => window.__P3R__.ready);
 
     await page.screenshot({ path: SCREENSHOT_PATH });

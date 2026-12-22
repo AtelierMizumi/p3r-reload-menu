@@ -20,6 +20,7 @@ export interface AudioSettings {
   readonly masterVolume: number;
   readonly bgmVolume: number;
   readonly seVolume: number;
+  readonly seMuted: boolean;
   readonly bgmMuted: boolean;
   readonly unfocusedDucking: number;
   readonly bgmTrackId: string;
@@ -81,11 +82,28 @@ interface DecodedTracksShape {
   >;
 }
 
+interface AudioGainEntry {
+  readonly cueId?: string;
+  readonly gain: number;
+}
+
+interface AudioGainsMeasurement {
+  readonly defaultGain: number;
+  readonly cursorChokeMs: number;
+  readonly cursorFadeSec: number;
+  readonly cursorCueIds?: readonly string[];
+  readonly cues: Record<string, AudioGainEntry>;
+}
+
 function getAudioRuntimeConfig(): AudioRuntimeConfig {
   const rootMeas = measurements['root-layout'] as {
     readonly runtime: { readonly audio: AudioRuntimeConfig };
   };
   return rootMeas.runtime.audio;
+}
+
+function getAudioGainsConfig(): AudioGainsMeasurement {
+  return measurements['audio-gains'] as unknown as AudioGainsMeasurement;
 }
 
 function clampUnit(value: unknown, fallback: number): number {
@@ -134,6 +152,7 @@ function readStoredSettings(cfg: AudioRuntimeConfig): AudioSettings {
     masterVolume: cfg.defaultMasterVolume,
     bgmVolume: cfg.defaultBgmVolume,
     seVolume: cfg.defaultSeVolume,
+    seMuted: false,
     bgmMuted: false,
     unfocusedDucking: cfg.defaultUnfocusedDucking,
     bgmTrackId: defaultTrackId,
@@ -148,6 +167,7 @@ function readStoredSettings(cfg: AudioRuntimeConfig): AudioSettings {
       masterVolume: clampUnit(parsed.masterVolume, defaults.masterVolume),
       bgmVolume: clampUnit(parsed.bgmVolume, defaults.bgmVolume),
       seVolume: clampUnit(parsed.seVolume, defaults.seVolume),
+      seMuted: typeof parsed.seMuted === 'boolean' ? parsed.seMuted : defaults.seMuted,
       bgmMuted: typeof parsed.bgmMuted === 'boolean' ? parsed.bgmMuted : defaults.bgmMuted,
       unfocusedDucking: clampUnit(parsed.unfocusedDucking, defaults.unfocusedDucking),
       bgmTrackId: resolveValidBgmTrackId(cfg, parsed.bgmTrackId, defaults.bgmTrackId),
@@ -169,6 +189,14 @@ function writeStoredSettings(cfg: AudioRuntimeConfig, settings: AudioSettings): 
 
 export function createAudio(cues: GeneratedAudio): AudioEngine {
   const cfg = getAudioRuntimeConfig();
+  const gainsCfg = getAudioGainsConfig();
+  const cursorSet = new Set(gainsCfg.cursorCueIds ?? []);
+  const cueGainById = new Map<string, number>();
+  for (const entry of Object.values(gainsCfg.cues)) {
+    if (entry.cueId && !cueGainById.has(entry.cueId)) {
+      cueGainById.set(entry.cueId, entry.gain);
+    }
+  }
   const decoded = (cues.decodedTracks ?? {}) as DecodedTracksShape;
   const cuesByKey = decoded.cues ?? {};
   const bgmById = decoded.bgm ?? {};
@@ -198,6 +226,8 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
   let pendingBgmTrackId: string | null = null;
   let activeBgmTrackId: string | null = null;
   let activeBgmSource: AudioBufferSourceNode | null = null;
+  let activeCursorVoice: { src: AudioBufferSourceNode; gainNode: GainNode | null } | null = null;
+  let lastCursorPlayMs = -1;
   const activeCueSources = new Set<AudioBufferSourceNode>();
 
   function resolveCue(cueId: string | number): { resolvedId: number | null; url: string | null } {
@@ -254,9 +284,10 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
       bgmGain.gain.setValueAtTime?.(targetBgm, now);
     }
     if (seGain) {
+      const targetSe = settings.seMuted ? 0 : settings.seVolume;
       seGain.gain.cancelScheduledValues?.(now);
-      seGain.gain.value = settings.seVolume;
-      seGain.gain.setValueAtTime?.(settings.seVolume, now);
+      seGain.gain.value = targetSe;
+      seGain.gain.setValueAtTime?.(targetSe, now);
     }
   }
 
@@ -359,17 +390,86 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
     activeBgmTrackId = null;
   }
 
-  function triggerCuePlayback(url: string): void {
+  function resolvePerCueGain(url: string, cueIdStr: string, resolvedId: number | null): number {
+    const fileBase = url.split('/').pop() ?? '';
+    const dotIdx = fileBase.lastIndexOf('.');
+    const stem = dotIdx > 0 ? fileBase.slice(0, dotIdx) : fileBase;
+    const byStem = gainsCfg.cues[stem]?.gain;
+    if (typeof byStem === 'number') return byStem;
+    if (resolvedId !== null) {
+      const byResolved = cueGainById.get(String(resolvedId));
+      if (typeof byResolved === 'number') return byResolved;
+    }
+    const byKey = cueGainById.get(cueIdStr);
+    if (typeof byKey === 'number') return byKey;
+    return gainsCfg.defaultGain;
+  }
+
+  function isCursorCue(url: string, cueIdStr: string, resolvedId: number | null): boolean {
+    if (cursorSet.has(cueIdStr)) return true;
+    if (resolvedId !== null && cursorSet.has(String(resolvedId))) return true;
+    const fileBase = url.split('/').pop() ?? '';
+    const dotIdx = fileBase.lastIndexOf('.');
+    const stem = dotIdx > 0 ? fileBase.slice(0, dotIdx) : fileBase;
+    return cursorSet.has(stem);
+  }
+
+  function stopPreviousCursorVoice(audioCtx: AudioContext): void {
+    const prev = activeCursorVoice;
+    if (!prev) return;
+    activeCursorVoice = null;
+    const now = typeof audioCtx.currentTime === 'number' ? audioCtx.currentTime : 0;
+    const fadeSec = gainsCfg.cursorFadeSec;
+    try {
+      if (prev.gainNode && typeof prev.gainNode.gain.linearRampToValueAtTime === 'function') {
+        prev.gainNode.gain.cancelScheduledValues?.(now);
+        prev.gainNode.gain.setValueAtTime?.(prev.gainNode.gain.value, now);
+        prev.gainNode.gain.linearRampToValueAtTime(0, now + fadeSec);
+        prev.src.stop(now + fadeSec);
+      } else {
+        prev.src.stop();
+      }
+    } catch {
+      // Source may already be stopped.
+    }
+  }
+
+  function triggerCuePlayback(url: string, cueGainVal: number, isCursor: boolean): void {
     const audioCtx = ensureContext();
     if (!audioCtx) return;
+    if (isCursor) {
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
+      if (lastCursorPlayMs >= 0 && nowMs - lastCursorPlayMs < gainsCfg.cursorChokeMs) {
+        return;
+      }
+      lastCursorPlayMs = nowMs;
+    }
     void loadAudioBuffer(audioCtx, url).then((buf) => {
-      if (!buf || disposed || !ctx) return;
+      if (!buf || disposed || !ctx || settings.seMuted) return;
+      if (isCursor) {
+        stopPreviousCursorVoice(ctx);
+      }
       const src = ctx.createBufferSource();
       src.buffer = buf;
-      src.connect(seGain ?? ctx.destination);
+      const dest: AudioNode = seGain ?? ctx.destination;
+      let cueGainNode: GainNode | null = null;
+      if (typeof ctx.createGain === 'function') {
+        cueGainNode = ctx.createGain();
+        cueGainNode.gain.value = cueGainVal;
+        src.connect(cueGainNode);
+        cueGainNode.connect(dest);
+      } else {
+        src.connect(dest);
+      }
+      if (isCursor) {
+        activeCursorVoice = { src, gainNode: cueGainNode };
+      }
       activeCueSources.add(src);
       src.onended = () => {
         activeCueSources.delete(src);
+        if (activeCursorVoice?.src === src) {
+          activeCursorVoice = null;
+        }
       };
       src.start();
     });
@@ -377,7 +477,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
 
   function triggerBgmPlayback(trackId: string): void {
     if (disposed || !unlocked) return;
-    if (activeBgmTrackId === trackId && activeBgmSource) return;
+    if (activeBgmTrackId === trackId) return;
     const url = resolveBgmUrl(trackId);
     if (!url) return;
     const audioCtx = ensureContext();
@@ -386,7 +486,10 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
     stopBgmSource();
     activeBgmTrackId = trackId;
     void loadAudioBuffer(audioCtx, url).then((buf) => {
-      if (!buf || disposed || !ctx || activeBgmTrackId !== trackId) return;
+      if (!buf || disposed || !ctx || activeBgmTrackId !== trackId) {
+        if (activeBgmTrackId === trackId && !activeBgmSource) activeBgmTrackId = null;
+        return;
+      }
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.loop = true;
@@ -406,8 +509,11 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
       timeSec: frame / meta.fps,
       url,
     });
-    if (unlocked && url) {
-      triggerCuePlayback(url);
+    if (unlocked && url && !settings.seMuted) {
+      const cueKey = String(cueId);
+      const gainVal = resolvePerCueGain(url, cueKey, resolvedId);
+      const isCursor = isCursorCue(url, cueKey, resolvedId);
+      triggerCuePlayback(url, gainVal, isCursor);
     }
   }
 
@@ -419,14 +525,28 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
     }
   }
 
+  function prewarmCoreUiCues(audioCtx: AudioContext): void {
+    if (settings.seMuted) return;
+    for (const cueKey of ['0', '1', '2']) {
+      const { url } = resolveCue(cueKey);
+      if (url) {
+        void loadAudioBuffer(audioCtx, url);
+      }
+    }
+  }
+
   function unlock(): void {
     if (disposed) return;
+    if (unlocked && ctx?.state === 'running') return;
     unlocked = true;
     const audioCtx = ensureContext();
     if (audioCtx && audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
       void audioCtx.resume();
     }
-    if (pendingBgmTrackId) {
+    if (audioCtx) {
+      prewarmCoreUiCues(audioCtx);
+    }
+    if (pendingBgmTrackId && activeBgmTrackId !== pendingBgmTrackId) {
       triggerBgmPlayback(pendingBgmTrackId);
     }
   }
@@ -449,6 +569,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
       masterVolume: clampUnit(patch.masterVolume, settings.masterVolume),
       bgmVolume: clampUnit(patch.bgmVolume, settings.bgmVolume),
       seVolume: clampUnit(patch.seVolume, settings.seVolume),
+      seMuted: typeof patch.seMuted === 'boolean' ? patch.seMuted : settings.seMuted,
       bgmMuted: typeof patch.bgmMuted === 'boolean' ? patch.bgmMuted : settings.bgmMuted,
       unfocusedDucking: clampUnit(patch.unfocusedDucking, settings.unfocusedDucking),
       bgmTrackId: nextTrackId,

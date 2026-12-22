@@ -470,6 +470,7 @@ describe('system screen FSM and all 9 sub-states', () => {
       masterVolume: 0.8,
       bgmVolume: 0.6,
       seVolume: 0.85,
+      seMuted: false,
       bgmMuted: false,
       unfocusedDucking: 0.25,
       bgmTrackId: 'bgm_045',

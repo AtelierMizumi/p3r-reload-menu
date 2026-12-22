@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import { createHitRegionRegistry, notifyHoverSelectionChange, notifyRealtimeCue, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import { isReducedMotion } from '../../engine/motion';
 import {
@@ -17,7 +17,7 @@ import {
   uim,
 } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
-import { createCharaBlitMaterial } from '../../render/charaBlit';
+import { createCharaBlitMaterial, setCharaBlitExitTint } from '../../render/charaBlit';
 import type { RgbaTuple } from '../../render/color';
 import {
   create2DCamera,
@@ -34,6 +34,15 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { createUimPlayer } from '../../render/uim';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import {
+  CAMP_WIPE_MASK_GAIN,
+  CAMP_WIPE_MASK_THRESHOLD,
+  campWalletVisible,
+  campWipeTracker,
+  createCampExitTint,
+  exitTintColors,
+  type CampExitTint,
+} from '../shared/campWipe';
 import { evaluateAnimFrames } from '../shared/easing';
 import { clearKeyHelpHitRegions, drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
 
@@ -113,6 +122,7 @@ interface RootLayoutMeasurement {
   readonly suiteki: {
     readonly startSpriteIndex: number;
     readonly frameCount: number;
+    readonly durationFrames: number;
     readonly scaleX: number;
     readonly scaleY: number;
   };
@@ -195,6 +205,12 @@ function buildRootMenuItems(meas: RootLayoutMeasurement): readonly RootMenuItemD
 }
 
 const ROOT_MEAS = measurements['root-layout'] as RootLayoutMeasurement;
+
+export function suitekiFrameIndex(elapsedCamp: number): number | null {
+  const { startSpriteIndex, frameCount, durationFrames } = ROOT_MEAS.suiteki;
+  if (elapsedCamp < 0 || elapsedCamp >= durationFrames) return null;
+  return startSpriteIndex + Math.min(frameCount - 1, Math.floor((elapsedCamp / durationFrames) * frameCount));
+}
 export const ROOT_MENU_ITEMS: readonly RootMenuItemDef[] = buildRootMenuItems(ROOT_MEAS);
 
 function createDynamicTriangleGeometry(): THREE.BufferGeometry {
@@ -262,7 +278,6 @@ function formatYen(amount: number): string {
 /** Create the Camp Root screen module (`root.idle`). */
 export function createRootScreen(): RootScreenModule {
   const topParams = params.DT_CampParamTop.NewRow as Record<string, unknown>;
-  const commonParams = params.DT_CampParamCommon.NewRow as Record<string, unknown>;
   const campFrames = sprites.SPR_UI_Camp.frames['0'];
 
   let appRef: P3RApp | null = null;
@@ -274,6 +289,7 @@ export function createRootScreen(): RootScreenModule {
 
   let compositor: Compositor | null = null;
   let backdrop: CampBackdrop | null = null;
+  let exitTint: CampExitTint | null = null;
   let charaStage: CharaStage | null = null;
   let charaReadyPromise: Promise<void> | null = null;
   let currentHeroAnim = '';
@@ -457,6 +473,8 @@ export function createRootScreen(): RootScreenModule {
       });
     }
     if (!compositor) {
+      const tint = createCampExitTint(appRef.renderer);
+      exitTint = tint;
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
         {
@@ -472,6 +490,29 @@ export function createRootScreen(): RootScreenModule {
           blendMode: 'normal',
           scene: titlePlgScene,
           camera: cam,
+        },
+        // MB_UI_P_Hologram shards: over the black title type and the ground, under Makoto. Footage root idle
+        // (frames 200, 250) shows purple shards on the black type, and none on white skin or the wedge.
+        ...backdrop.buildHologramLayers(cam),
+        {
+          id: 'root-exit-fill',
+          target: null,
+          blendMode: 'normal',
+          render: (ctx) => {
+            if (!appRef) return;
+            const exiting = tint.update(campWipeTracker.outgoing('root', ctx.frame));
+            setCharaBlitExitTint(
+              charaBlitMat,
+              exiting ? tint.maskTexture : null,
+              exitTintColors().silhouette,
+              CAMP_WIPE_MASK_THRESHOLD,
+              CAMP_WIPE_MASK_GAIN,
+              exitTintColors().inkBand,
+            );
+            appRef.renderer.setRenderTarget(ctx.target);
+          },
+          scene: tint.fillScene,
+          camera: tint.fillCamera,
         },
         {
           id: 'root-chara3d',
@@ -553,13 +594,15 @@ export function createRootScreen(): RootScreenModule {
           camera: cam,
         },
       ];
-      // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
-      layers.push(...backdrop.buildHologramLayers(cam));
       compositor = createCompositor(appRef.renderer, layers);
     }
   }
 
-  function drawWalletBox(batch: SpriteBatch, slideX: number): void {
+  /** `visible` is false while the root exit wipe has hidden the wallet (footage-fit, see campWalletVisible). */
+  function drawWalletBox(batch: SpriteBatch, slideX: number, visible: boolean): void {
+    walletBorderMesh.visible = visible;
+    walletFillMesh.visible = visible;
+    if (!visible) return;
     const w = ROOT_MEAS.wallet;
     const boxX = w.baseX + slideX;
     const boxY = w.baseY + (layout.DT_UILayout_CampRoot.TOP_MONEY as LayoutRowPoint).Y;
@@ -759,6 +802,7 @@ export function createRootScreen(): RootScreenModule {
           if (selectedIndex !== i) {
             selectedIndex = i;
             cursorSelectFrame = frame;
+            notifyHoverSelectionChange(appRef, frame);
           }
           return true;
         },
@@ -766,6 +810,7 @@ export function createRootScreen(): RootScreenModule {
           selectedIndex = i;
           cursorSelectFrame = frame;
           if (appRef) {
+            notifyRealtimeCue(appRef, 'cue.confirm', frame);
             appRef.fsm.dispatch(item.openAction);
           } else {
             triggerScreenAction(appRef, onAction, 'confirm', frame);
@@ -1006,20 +1051,17 @@ export function createRootScreen(): RootScreenModule {
 
     // 5. Wallet & Command Help & KeyHelp
     clearKeyHelpHitRegions();
-    drawWalletBox(overlayBatch, 0);
+    drawWalletBox(overlayBatch, 0, campWalletVisible(campWipeTracker.outgoing('root', frame)));
     drawCommandHelp(overlayBatch, activeItem);
     drawKeyHelpBar(overlayBatch, [
       { button: 'B', label: 'confirm' },
       { button: 'A', label: 'close' },
     ]);
 
-    // 6. Suiteki entry water splash (first SuitekiFrame = 20 frames on initial Camp open)
-    const suitekiTotal = Number(commonParams.SuitekiFrame ?? ROOT_MEAS.suiteki.frameCount);
-    if (isInitialEnter && elapsedCamp < suitekiTotal) {
-      const idx =
-        ROOT_MEAS.suiteki.startSpriteIndex +
-        Math.min(ROOT_MEAS.suiteki.frameCount - 1, Math.floor((elapsedCamp / suitekiTotal) * ROOT_MEAS.suiteki.frameCount));
-      const suitekiSpr = campFrames[idx];
+    // 6. Suiteki entry water splash, timed against the measured Camp opening.
+    const suitekiIdx = isInitialEnter ? suitekiFrameIndex(elapsedCamp) : null;
+    if (suitekiIdx !== null) {
+      const suitekiSpr = campFrames[suitekiIdx];
       if (suitekiSpr) {
         drawSprite(suitekiBatch, suitekiSpr, {
           x: 0,
@@ -1089,6 +1131,8 @@ export function createRootScreen(): RootScreenModule {
     backdrop?.dispose();
     charaStage?.dispose();
     compositor?.dispose();
+    exitTint?.dispose();
+    exitTint = null;
   }
 
   return {

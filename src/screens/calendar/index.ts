@@ -3,7 +3,7 @@ import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import { createRetryableOnce } from '../../engine/preload';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import { createHitRegionRegistry, notifyHoverSelectionChange, notifyRealtimeCue, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import {
   curves,
@@ -1549,11 +1549,15 @@ export function createCalendarScreen(): CalendarScreenModule {
         const jw = m.header.nextMonthX - m.jobInfoOverlay.listX;
         hitRegions.addRect(`cal-job-${i}`, m.jobInfoOverlay.listX, jy, jw, m.jobInfoOverlay.listPitchY, {
           onHover: () => {
-            selectedJobIndex = i;
+            if (selectedJobIndex !== i) {
+              selectedJobIndex = i;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {
             selectedJobIndex = i;
+            notifyRealtimeCue(appRef, 'cue.confirm', frame);
             return true;
           },
         });
@@ -1601,6 +1605,7 @@ export function createCalendarScreen(): CalendarScreenModule {
             prevCursorRow = prev.row;
             selectedDay = dayCell.day;
             cursorMoveFrame = frame;
+            notifyHoverSelectionChange(appRef, frame);
           }
           return true;
         },
@@ -1612,6 +1617,7 @@ export function createCalendarScreen(): CalendarScreenModule {
             selectedDay = dayCell.day;
             cursorMoveFrame = frame;
           }
+          notifyRealtimeCue(appRef, 'cue.confirm', frame);
           return true;
         },
       });

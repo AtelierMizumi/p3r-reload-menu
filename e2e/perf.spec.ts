@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
-import { expect, test, type Page } from '@playwright/test';
+import { chromium, expect, test, type Page } from '@playwright/test';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -27,158 +27,222 @@ function percentile(sorted: readonly number[], p: number): number {
   return Number(sorted[idx].toFixed(3));
 }
 
-async function waitRenderedFrames(page: Page, minDelta: number): Promise<void> {
-  const startFrame = await page.evaluate(() => window.__P3R__.state().frame);
-  await page.waitForFunction(
-    ({ target }) => window.__P3R__.state().frame >= target,
-    { target: startFrame + minDelta },
-    { timeout: 30_000 },
+interface LoafSummary {
+  startTime: number;
+  duration: number;
+  scripts: string[];
+}
+
+interface TransitionMeasurement {
+  name: string;
+  direction: 'forward' | 'return';
+  wallDurationMs: number;
+  framesRendered: number;
+  p95DtMs: number;
+  maxDtMs: number;
+  loafCount: number;
+  loafs: LoafSummary[];
+}
+
+async function measureTransitionWipe(
+  page: Page,
+  name: string,
+  direction: 'forward' | 'return',
+  action: 'confirm' | 'cancel',
+  targetScreenId: string,
+): Promise<TransitionMeasurement> {
+  return page.evaluate(
+    async ({ label, dir, act, target }) => {
+      const w = window as unknown as { __LOAF_LOG__?: LoafSummary[] };
+      const loafStartIdx = w.__LOAF_LOG__?.length ?? 0;
+
+      const dts: number[] = [];
+      let frames = 0;
+      let wipeStarted = false;
+      let lastTs = performance.now();
+      const inputStart = lastTs;
+
+      window.__P3R__.input(act);
+
+      const endTs = await new Promise<number>((resolveDone, rejectDone) => {
+        const deadline = performance.now() + 8000;
+        const tick = (now: number) => {
+          const dt = now - lastTs;
+          lastTs = now;
+          const st = window.__P3R__.state();
+          const ws = window.__P3R__.wipeState();
+          if (ws.active) {
+            wipeStarted = true;
+          }
+          if (dt > 0 && dt < 2000) {
+            dts.push(dt);
+          }
+          frames += 1;
+          if (st.screenId === target && !ws.active && (wipeStarted || now - inputStart > 400)) {
+            resolveDone(now);
+            return;
+          }
+          if (now > deadline) {
+            rejectDone(new Error(`Timeout waiting for ${label} wipe to settle`));
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+
+      // Allow PerformanceObserver to deliver any LoAF entry from the final transition frame.
+      await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+      const sorted = [...dts].sort((a, b) => a - b);
+      const p95 = sorted.length > 0 ? sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * 0.95))] : 0;
+      const maxDt = sorted.length > 0 ? sorted[sorted.length - 1] : 0;
+      const loafs = (w.__LOAF_LOG__ ?? [])
+        .slice(loafStartIdx)
+        .filter((e) => e.startTime >= inputStart);
+
+      return {
+        name: label,
+        direction: dir,
+        wallDurationMs: Number((endTs - inputStart).toFixed(2)),
+        framesRendered: frames,
+        p95DtMs: Number(p95.toFixed(2)),
+        maxDtMs: Number(maxDt.toFixed(2)),
+        loafCount: loafs.length,
+        loafs,
+      };
+    },
+    { label: name, dir: direction, act: action, target: targetScreenId },
   );
 }
 
-test('realtime 1080p walkthrough across all 10 Camp Menu screens & Chrome CDP frame-time trace', async ({
-  page,
+test('real-clock hardware GPU wipe pacing, frame deltas, and LoAF gate (250 ms target)', async ({
+  baseURL,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(120_000);
 
-  const consoleErrors: string[] = [];
-  const pageErrors: string[] = [];
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') {
-      consoleErrors.push(msg.text());
-    }
+  const browser = await chromium.launch({
+    headless: true,
+    args: [
+      '--use-gl=angle',
+      '--use-angle=gl-egl',
+      '--enable-webgl',
+      '--ignore-gpu-blocklist',
+      '--disable-renderer-backgrounding',
+    ],
   });
-  page.on('pageerror', (err) => {
-    pageErrors.push(String(err));
-  });
 
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Performance.enable');
-
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto('/');
-  await page.evaluate(() => window.__P3R__.ready);
-
-  const initial = await page.evaluate(() => window.__P3R__.state());
-  expect(initial.mode).toBe('realtime');
-  expect(initial.screenId).toBe('root');
-
-  await page.evaluate(() => {
-    const w = window as unknown as {
-      __perfStop?: boolean;
-      __perfDeltas?: number[];
-    };
-    w.__perfStop = false;
-    w.__perfDeltas = [];
-    let lastTs = performance.now();
-    const tick = (now: number): void => {
-      const dt = now - lastTs;
-      lastTs = now;
-      if (dt > 0 && dt < 2000) {
-        w.__perfDeltas!.push(dt);
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 1,
+    });
+    await context.addInitScript(() => {
+      const loafs: LoafSummary[] = [];
+      (window as unknown as { __LOAF_LOG__: LoafSummary[] }).__LOAF_LOG__ = loafs;
+      if (
+        typeof PerformanceObserver !== 'undefined' &&
+        PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame')
+      ) {
+        const obs = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            const e = entry as PerformanceEntry & {
+              scripts?: Array<{ sourceURL?: string; invoker?: string }>;
+            };
+            loafs.push({
+              startTime: Number(e.startTime.toFixed(2)),
+              duration: Number(e.duration.toFixed(2)),
+              scripts: (e.scripts ?? []).map((s) => s.invoker || s.sourceURL || 'unknown'),
+            });
+          }
+        });
+        obs.observe({ type: 'long-animation-frame', buffered: true });
       }
-      if (!w.__perfStop) {
-        requestAnimationFrame(tick);
-      }
-    };
-    requestAnimationFrame(tick);
-  });
+    });
 
-  const expectedOrder = [
-    'skill',
-    'item',
-    'equip',
-    'persona',
-    'stats',
-    'quest',
-    'socialLink',
-    'calendar',
-    'system',
-  ] as const;
-  const visitedScreens = new Set<string>(['root']);
+    const page = await context.newPage();
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(String(err)));
 
-  await waitRenderedFrames(page, 20);
-  for (let i = 0; i < expectedOrder.length; i += 1) {
-    if (i > 0) {
-      await page.evaluate(() => {
-        window.__P3R__.input('down');
-      });
-      await waitRenderedFrames(page, 12);
+    await page.goto(baseURL || 'http://127.0.0.1:4191/');
+    await page.waitForFunction(() => window.__P3R__ !== undefined);
+    await page.evaluate(() => window.__P3R__.ready);
+
+    // Inspect actual WebGL renderer
+    const glInfo = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl2');
+      if (!gl) return { renderer: 'no-webgl2', isSoftware: true };
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
+      return {
+        renderer,
+        isSoftware: /swiftshader|llvmpipe|softpipe|microsoft basic render/i.test(renderer),
+      };
+    });
+
+    // Wait for background idle prefetch & sliced texture uploads to complete before measuring warm real-clock wipe pacing
+    await page.waitForFunction(() => window.__P3R__.prefetchDone(), undefined, { timeout: 30_000 });
+    // Real user gesture unlocks WebAudio + decodes BGM/cues before warm menu transitions are measured
+    await page.mouse.click(1500, 500);
+    await page.waitForTimeout(900);
+
+    const transitions: TransitionMeasurement[] = [];
+    // 1. root -> skill -> root
+    transitions.push(await measureTransitionWipe(page, 'root->skill', 'forward', 'confirm', 'skill'));
+    await page.waitForTimeout(250);
+    transitions.push(await measureTransitionWipe(page, 'skill->root', 'return', 'cancel', 'root'));
+    await page.waitForTimeout(250);
+
+    // 2. Move down to item -> root
+    await page.evaluate(() => window.__P3R__.input('down'));
+    await page.waitForTimeout(150);
+    transitions.push(await measureTransitionWipe(page, 'root->item', 'forward', 'confirm', 'item'));
+    await page.waitForTimeout(250);
+    transitions.push(await measureTransitionWipe(page, 'item->root', 'return', 'cancel', 'root'));
+    await page.waitForTimeout(250);
+
+    // 3. Move down to stats (index 4: item->equip->persona->stats = 3 downs)
+    for (let k = 0; k < 3; k += 1) {
+      await page.evaluate(() => window.__P3R__.input('down'));
+      await page.waitForTimeout(80);
     }
-    await page.evaluate(() => {
-      window.__P3R__.input('confirm');
-    });
-    await waitRenderedFrames(page, 24);
-    const snap = await page.evaluate(() => window.__P3R__.state());
-    visitedScreens.add(snap.screenId);
-    expect(snap.screenId).toBe(expectedOrder[i]);
+    transitions.push(await measureTransitionWipe(page, 'root->stats', 'forward', 'confirm', 'stats'));
+    await page.waitForTimeout(250);
+    transitions.push(await measureTransitionWipe(page, 'stats->root', 'return', 'cancel', 'root'));
 
-    await page.evaluate(() => {
-      window.__P3R__.input('down');
-    });
-    await waitRenderedFrames(page, 12);
-
-    await page.evaluate(() => {
-      window.__P3R__.input('cancel');
-    });
-    await waitRenderedFrames(page, 20);
-    const back = await page.evaluate(() => window.__P3R__.state());
-    expect(back.screenId).toBe('root');
-  }
-
-  const deltas = await page.evaluate(() => {
-    const w = window as unknown as {
-      __perfStop?: boolean;
-      __perfDeltas?: number[];
+    const report = {
+      footageId: '4d6x1CIgLSc',
+      mode: 'realtime',
+      gpu: glInfo,
+      transitions,
+      consoleErrors,
+      pageErrors,
     };
-    w.__perfStop = true;
-    return [...(w.__perfDeltas ?? [])];
-  });
 
-  const cdpMetricsRaw = await cdp.send('Performance.getMetrics');
-  const cdpMetrics: Record<string, number> = {};
-  for (const m of cdpMetricsRaw.metrics) {
-    cdpMetrics[m.name] = Number(m.value.toFixed(6));
+    const perfDir = join(resolveExtractDir(), 'reports', 'perf');
+    mkdirSync(perfDir, { recursive: true });
+    writeFileSync(join(perfDir, '4d6x1CIgLSc.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+    expect(glInfo.isSoftware, `Expected hardware GPU, got: ${glInfo.renderer}`).toBe(false);
+
+    for (const tr of transitions) {
+      expect(tr.wallDurationMs, `${tr.name} wallDurationMs`).toBeGreaterThanOrEqual(190);
+      expect(tr.wallDurationMs, `${tr.name} wallDurationMs`).toBeLessThanOrEqual(340);
+      expect(tr.framesRendered, `${tr.name} framesRendered`).toBeGreaterThanOrEqual(10);
+      expect(tr.p95DtMs, `${tr.name} p95DtMs`).toBeLessThanOrEqual(22);
+      expect(tr.maxDtMs, `${tr.name} maxDtMs`).toBeLessThanOrEqual(40);
+      expect(tr.loafCount, `${tr.name} LoAF (>50ms) entries: ${JSON.stringify(tr.loafs)}`).toBe(0);
+    }
+
+    await context.close();
+  } finally {
+    await browser.close();
   }
-
-  const sorted = [...deltas].sort((a, b) => a - b);
-  const sum = deltas.reduce((acc, v) => acc + v, 0);
-  const meanMs = deltas.length > 0 ? Number((sum / deltas.length).toFixed(3)) : 0;
-  const droppedGt16_67ms = deltas.filter((d) => d > 16.67).length;
-  const droppedGt33_33ms = deltas.filter((d) => d > 33.33).length;
-
-  const report = {
-    footageId: '4d6x1CIgLSc',
-    mode: 'realtime',
-    viewport: { width: 1920, height: 1080 },
-    visitedScreens: [...visitedScreens],
-    sampleCount: deltas.length,
-    meanMs,
-    p50Ms: percentile(sorted, 0.5),
-    p95Ms: percentile(sorted, 0.95),
-    p99Ms: percentile(sorted, 0.99),
-    maxMs: sorted.length > 0 ? Number(sorted[sorted.length - 1].toFixed(3)) : 0,
-    droppedGt16_67ms,
-    droppedGt33_33ms,
-    droppedGt16_67Ratio: deltas.length > 0 ? Number((droppedGt16_67ms / deltas.length).toFixed(4)) : 0,
-    cdpMetrics: {
-      ScriptDuration: cdpMetrics.ScriptDuration ?? 0,
-      TaskDuration: cdpMetrics.TaskDuration ?? 0,
-      LayoutCount: cdpMetrics.LayoutCount ?? 0,
-      RecalcStyleCount: cdpMetrics.RecalcStyleCount ?? 0,
-      JSHeapUsedSize: cdpMetrics.JSHeapUsedSize ?? 0,
-      JSHeapTotalSize: cdpMetrics.JSHeapTotalSize ?? 0,
-    },
-    consoleErrors,
-    pageErrors,
-  };
-
-  const perfDir = join(resolveExtractDir(), 'reports', 'perf');
-  mkdirSync(perfDir, { recursive: true });
-  writeFileSync(join(perfDir, '4d6x1CIgLSc.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-
-  expect(consoleErrors).toEqual([]);
-  expect(pageErrors).toEqual([]);
-  expect([...visitedScreens].length).toBe(10);
-  expect(deltas.length).toBeGreaterThanOrEqual(120);
 });

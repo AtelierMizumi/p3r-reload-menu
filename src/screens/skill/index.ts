@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import { createHitRegionRegistry, notifyHoverSelectionChange, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import { isReducedMotion } from '../../engine/motion';
 import {
@@ -358,11 +358,15 @@ void main() {
 
 const CHARA_SILHOUETTE_FRAG = /* glsl */ `
 uniform sampler2D uCharaTex;
+uniform sampler2D uSurfaceMaskTex;
+uniform vec2 uViewportSize;
 uniform vec4 uTint;
 varying vec2 vUv;
 void main() {
   vec4 chara = texture2D(uCharaTex, vUv);
-  gl_FragColor = vec4(uTint.rgb, chara.a * uTint.a);
+  vec4 maskSample = texture2D(uSurfaceMaskTex, gl_FragCoord.xy / uViewportSize);
+  float surfaceMask = maskSample.r * maskSample.a;
+  gl_FragColor = vec4(uTint.rgb, chara.a * uTint.a * surfaceMask);
   #include <colorspace_fragment>
 }
 `;
@@ -658,6 +662,7 @@ export function createSkillScreen(): SkillScreenModule {
   const textTextureCache = new Map<string, { tex: THREE.CanvasTexture; w: number; h: number }>();
 
   const cam = create2DCamera(meta.logicalWidth, meta.logicalHeight);
+  const SKILL_WHITE_MASK_TARGET = 'skill-white-shadow-mask';
   const wedgeScene = create2DScene('skill-wedges');
   const titlePlgScene = create2DScene('skill-title-plg');
   const silhouetteScene = create2DScene('skill-silhouette');
@@ -704,6 +709,8 @@ export function createSkillScreen(): SkillScreenModule {
   const silhouetteMat = new THREE.ShaderMaterial({
     uniforms: {
       uCharaTex: { value: null },
+      uSurfaceMaskTex: { value: null },
+      uViewportSize: { value: new THREE.Vector2(meta.logicalWidth, meta.logicalHeight) },
       uTint: {
         value: new THREE.Vector4(
           LINEAR_SILHOUETTE[0],
@@ -911,6 +918,14 @@ export function createSkillScreen(): SkillScreenModule {
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
         { id: 'skill-wedges', target: null, blendMode: 'normal', scene: wedgeScene, camera: cam },
+        {
+          id: 'skill-white-shadow-mask',
+          target: SKILL_WHITE_MASK_TARGET,
+          clear: true,
+          blendMode: 'normal',
+          scene: wedgeScene,
+          camera: cam,
+        },
         { id: 'skill-title-plg', target: null, blendMode: 'normal', scene: titlePlgScene, camera: cam },
         {
           id: 'skill-silhouette',
@@ -923,6 +938,7 @@ export function createSkillScreen(): SkillScreenModule {
             const charaTex = charaStage.render(ctx.frame);
             charaBlitMat.uniforms.uCharaTex.value = charaTex;
             silhouetteMat.uniforms.uCharaTex.value = charaTex;
+            silhouetteMat.uniforms.uSurfaceMaskTex.value = ctx.getTargetTexture(SKILL_WHITE_MASK_TARGET);
           },
           scene: silhouetteScene,
           camera: cam,
@@ -1096,12 +1112,14 @@ export function createSkillScreen(): SkillScreenModule {
               selectedSkillIndex = 0;
               focusChangeFrame = frame;
               triggerCrosshairSpin(frame);
+              notifyHoverSelectionChange(appRef, frame);
             }
           } else if (focusMode === 'target') {
             if (selectedTargetIndex !== i) {
               selectedTargetIndex = i;
               focusChangeFrame = frame;
               triggerCrosshairSpin(frame);
+              notifyHoverSelectionChange(appRef, frame);
             }
           }
           return true;
@@ -1145,6 +1163,7 @@ export function createSkillScreen(): SkillScreenModule {
                 selectedSkillIndex = i;
                 focusChangeFrame = frame;
                 triggerCrosshairSpin(frame);
+                notifyHoverSelectionChange(appRef, frame);
               }
               return true;
             },

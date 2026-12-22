@@ -150,6 +150,7 @@ describe('audio engine', () => {
     const gainRamps: Array<{ label: string; value: number; endTime: number }> = [];
     const freqRamps: Array<{ value: number; endTime: number }> = [];
     let gainCounter = 0;
+    const seGainValues: number[] = [];
 
     class FullAudioContext {
       state: AudioContextState = 'running';
@@ -177,6 +178,7 @@ describe('audio engine', () => {
           value: 1,
           cancelScheduledValues: vi.fn(),
           setValueAtTime: vi.fn((v: number) => {
+            if (label === 'se') seGainValues.push(v);
             param.value = v;
           }),
           linearRampToValueAtTime: vi.fn((v: number, t: number) => {
@@ -234,6 +236,7 @@ describe('audio engine', () => {
         masterVolume: 0.8,
         bgmVolume: 0.6,
         seVolume: 0.85,
+        seMuted: false,
         bgmMuted: false,
         unfocusedDucking: 0.25,
         bgmTrackId: 'bgm_045',
@@ -271,6 +274,10 @@ describe('audio engine', () => {
         expect(fetchSpy).toHaveBeenCalledWith(bgmMap.bgm_017.ogg);
       });
       engine.updateSettings({ masterVolume: 0.5, seVolume: 0.7 });
+      expect(seGainValues.at(-1)).toBeCloseTo(0.7, 4);
+      engine.updateSettings({ seMuted: true });
+      expect(seGainValues.at(-1)).toBe(0);
+      expect(engine.getSettings().bgmMuted).toBe(true);
       expect(storage.size).toBe(1);
 
       const engineReloaded = createAudio(generatedAudio);
@@ -278,6 +285,16 @@ describe('audio engine', () => {
       expect(engineReloaded.getSettings().seVolume).toBeCloseTo(0.7, 4);
       expect(engineReloaded.getSettings().bgmTrackId).toBe('bgm_017');
       expect(engineReloaded.isMuted()).toBe(true);
+      expect(engineReloaded.getSettings().seMuted).toBe(true);
+      engineReloaded.updateSettings({ seMuted: false });
+      expect(engineReloaded.getSettings().seVolume).toBeCloseTo(0.7, 4);
+
+      const storageKey = [...storage.keys()][0];
+      const { seMuted: _oldField, ...legacy } = JSON.parse(storage.get(storageKey)!);
+      storage.set(storageKey, JSON.stringify({ ...legacy, seVolume: 0 }));
+      const legacyEngine = createAudio(generatedAudio);
+      expect(legacyEngine.getSettings()).toMatchObject({ seMuted: false, seVolume: 0 });
+      legacyEngine.dispose();
 
       engine.dispose();
       engineReloaded.dispose();

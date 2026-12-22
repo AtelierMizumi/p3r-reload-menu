@@ -502,11 +502,53 @@ function applySceneBlendMode(scene: THREE.Scene, mode: BlendMode, stencilRef?: n
   });
 }
 
+/**
+ * Where a screen's final (untargeted) layers land. null = the canvas. Camp wipe transitions point this at an offscreen
+ * target so the outgoing and incoming screens can each render a full frame and be composited through the wipe mask.
+ */
+let screenOutputTarget: THREE.WebGLRenderTarget | null = null;
+
+export function setScreenOutputTarget(target: THREE.WebGLRenderTarget | null): void {
+  screenOutputTarget = target;
+}
+
+export function getScreenOutputTarget(): THREE.WebGLRenderTarget | null {
+  return screenOutputTarget;
+}
+
+/** Query parameter listing compositor layer ids to skip, for isolating one layer's contribution. */
+const HIDE_LAYERS_PARAM = 'hideLayers';
+
+/** Parse `?hideLayers=id1,id2` into a set of layer ids (debug layer isolation). */
+export function parseHiddenLayerIds(search: string): ReadonlySet<string> {
+  const raw = new URLSearchParams(search).get(HIDE_LAYERS_PARAM) ?? '';
+  return new Set(
+    raw
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => id.length > 0),
+  );
+}
+
+function hiddenLayerIdsFromLocation(): ReadonlySet<string> {
+  return typeof window === 'undefined' ? new Set() : parseHiddenLayerIds(window.location.search);
+}
+
+export interface CompositorOptions {
+  /**
+   * Debug layer isolation: these layers still clear their target but draw nothing, so their
+   * contribution can be measured against footage. Defaults to `?hideLayers=` in the page URL.
+   */
+  readonly hiddenLayerIds?: ReadonlySet<string>;
+}
+
 /** Create an ordered 2D layer compositor with named render targets and blend/stencil passes. */
 export function createCompositor(
   renderer: CompositorRenderer,
   layers: LayerDef[],
+  options: CompositorOptions = {},
 ): Compositor {
+  const hiddenLayerIds = options.hiddenLayerIds ?? hiddenLayerIdsFromLocation();
   const orderedLayers = [...layers];
   const targets = new Map<string, THREE.WebGLRenderTarget>();
   const sizeVec = new THREE.Vector2();
@@ -541,12 +583,14 @@ export function createCompositor(
     for (const layer of orderedLayers) {
       if (layer.visible === false) continue;
 
-      const rt = layer.target ? ensureTarget(layer.target) : null;
+      const rt = layer.target ? ensureTarget(layer.target) : screenOutputTarget;
       renderer.setRenderTarget(rt);
 
       if (layer.clear) {
         renderer.clear(true, true, true);
       }
+
+      if (hiddenLayerIds.has(layer.id)) continue;
 
       if (layer.render) {
         layer.render({
@@ -566,7 +610,7 @@ export function createCompositor(
       }
     }
 
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(screenOutputTarget);
   }
 
   function dispose(): void {
@@ -627,10 +671,23 @@ const pendingTextureUploads = new Set<THREE.Texture>();
  * with `renderer.initTexture` behind the loading badge or in idle time, so a screen's first frame
  * does not pay for the upload in the middle of its enter animation.
  */
-export function takePendingTextureUploads(): THREE.Texture[] {
-  const out = [...pendingTextureUploads];
-  pendingTextureUploads.clear();
+export function takePendingTextureUploads(maxCount?: number): THREE.Texture[] {
+  if (typeof maxCount !== 'number' || maxCount < 0) {
+    const out = [...pendingTextureUploads];
+    pendingTextureUploads.clear();
+    return out;
+  }
+  const out: THREE.Texture[] = [];
+  for (const tex of pendingTextureUploads) {
+    if (out.length >= maxCount) break;
+    out.push(tex);
+    pendingTextureUploads.delete(tex);
+  }
   return out;
+}
+
+export function hasPendingTextureUploads(): boolean {
+  return pendingTextureUploads.size > 0;
 }
 
 /**

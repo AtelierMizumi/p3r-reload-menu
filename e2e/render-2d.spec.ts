@@ -10,6 +10,7 @@ test.describe('2D render primitives visual smoke', () => {
   }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.goto('/?replay=4d6x1CIgLSc&frame=200');
+    await page.waitForFunction(() => window.__P3R__ !== undefined);
     await page.evaluate(() => window.__P3R__.ready);
 
     const summary = await page.evaluate(async () => {

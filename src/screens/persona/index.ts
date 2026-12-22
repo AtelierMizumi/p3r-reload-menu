@@ -3,7 +3,7 @@ import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
 import { cssFontFamily } from '../../render/fontCss';
 import type { MenuState, SubStateId } from '../../engine/fsm';
-import { createHitRegionRegistry, triggerScreenAction } from '../../engine/hitTest';
+import { createHitRegionRegistry, notifyHoverSelectionChange, triggerScreenAction } from '../../engine/hitTest';
 import type { Action, PointerInput } from '../../engine/input';
 import { characters, meta, params, plg, sprites } from '../../generated';
 import { createCharaStage, type CharacterId, type CharaStage } from '../../render/chara3d';
@@ -1573,6 +1573,7 @@ export function createPersonaScreen(): PersonaScreenApi {
                 clearReleaseBlockedNotice();
                 const cur = getCurrentPersona();
                 if (cur) void syncPersonaModel(cur.personaId, frame);
+                notifyHoverSelectionChange(appRef, frame);
               }
               return true;
             },
@@ -1626,7 +1627,10 @@ export function createPersonaScreen(): PersonaScreenApi {
       for (let i = 0; i < optX.length; i += 1) {
         hitRegions.addRect(`persona-release-${i}`, optX[i], rc.optionY, rc.optionWidth, rc.optionHeight, {
           onHover: () => {
-            confirmChoice = i;
+            if (confirmChoice !== i) {
+              confirmChoice = i;
+              notifyHoverSelectionChange(appRef, frame);
+            }
             return true;
           },
           onClick: () => {

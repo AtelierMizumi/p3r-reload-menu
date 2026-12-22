@@ -31,7 +31,7 @@ export function mountPlaygroundDrawer(
   onChanged?: () => void,
   audio?: Pick<
     AudioEngine,
-    'isMuted' | 'setMuted' | 'unlock' | 'subscribeSettings' | 'getSettings' | 'getBgmTracks' | 'setBgmTrack'
+    'isMuted' | 'setMuted' | 'unlock' | 'subscribeSettings' | 'getSettings' | 'updateSettings' | 'getBgmTracks' | 'setBgmTrack'
   >,
 ): () => void {
   const m = getPlaygroundMeasurements().drawer;
@@ -167,9 +167,16 @@ export function mountPlaygroundDrawer(
     audio.setMuted(!audio.isMuted());
     syncUi();
   });
+  const sfxBtn = makeChoiceButton('Sound Effects: ON', () => {
+    if (!audio) return;
+    audio.unlock();
+    audio.updateSettings({ seMuted: !audio.getSettings().seMuted });
+    syncUi();
+  });
+  sfxBtn.setAttribute('aria-label', 'Sound effects');
   let bgmSelect: HTMLSelectElement | null = null;
   if (audio) {
-    body.append(makeSectionLabel('Audio'), muteBtn);
+    body.append(makeSectionLabel('Audio'), sfxBtn, muteBtn);
     const tracks = audio.getBgmTracks?.() ?? [];
     if (tracks.length > 0) {
       const select = document.createElement('select');
@@ -238,8 +245,13 @@ export function mountPlaygroundDrawer(
       muteBtn.textContent = muted ? 'Camp Audio BGM: MUTED' : 'Camp Audio BGM: ON';
       muteBtn.style.background = muted ? 'transparent' : m.activeBgCss;
       muteBtn.style.color = muted ? m.mutedCss : m.activeTextCss;
+      const settings = audio.getSettings();
+      sfxBtn.textContent = settings.seMuted ? 'Sound Effects: OFF' : 'Sound Effects: ON';
+      sfxBtn.setAttribute('aria-pressed', String(!settings.seMuted));
+      sfxBtn.style.background = settings.seMuted ? 'transparent' : m.activeBgCss;
+      sfxBtn.style.color = settings.seMuted ? m.mutedCss : m.activeTextCss;
       if (bgmSelect) {
-        const curTrack = audio.getSettings().bgmTrackId;
+        const curTrack = settings.bgmTrackId;
         if (bgmSelect.value !== curTrack) {
           bgmSelect.value = curTrack;
         }

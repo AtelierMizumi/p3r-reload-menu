@@ -215,6 +215,7 @@ test.describe('P3R 60FPS Zero-Churn, Asset Pool, Canvas Isolation & Audio Diagno
     });
 
     await page.goto('/');
+    await page.waitForFunction(() => window.__P3R__ !== undefined);
     await page.evaluate(() => window.__P3R__.ready);
 
     // Realtime backbuffer invariants: preserveDrawingBuffer === false & native 1920x1080 DPR 1 even on DPR 2 display
@@ -322,6 +323,7 @@ test.describe('P3R 60FPS Zero-Churn, Asset Pool, Canvas Isolation & Audio Diagno
     await installDiagnosticsInitScript(ctxReplay);
     const pageReplay = await ctxReplay.newPage();
     await pageReplay.goto('/?replay=4d6x1CIgLSc&frame=200');
+    await pageReplay.waitForFunction(() => window.__P3R__ !== undefined);
     await pageReplay.evaluate(() => window.__P3R__.ready);
     const replayPb = await pageReplay.evaluate(
       () => window.__DIAG_GL__.contextAttrs?.preserveDrawingBuffer,
@@ -336,6 +338,7 @@ test.describe('P3R 60FPS Zero-Churn, Asset Pool, Canvas Isolation & Audio Diagno
     await installDiagnosticsInitScript(ctxPg);
     const pagePg = await ctxPg.newPage();
     await pagePg.goto('/?mode=playground');
+    await pagePg.waitForFunction(() => window.__P3R__ !== undefined);
     await pagePg.evaluate(() => window.__P3R__.ready);
     await waitRenderedFrames(pagePg, 15);
 
