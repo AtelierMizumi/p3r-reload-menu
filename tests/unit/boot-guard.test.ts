@@ -23,16 +23,16 @@ function runGuard(stored: Record<string, string> = {}) {
       delays.push(ms);
       fn();
     },
-    location: { reload: () => (reloads += 1) },
+    location: { origin: 'https://menu.test', reload: () => (reloads += 1) },
   });
   return { fail: (target: unknown) => onError?.({ target }), delays, reloads: () => reloads };
 }
 
 describe('boot guard inside index.html', () => {
-  const entry = { tagName: 'SCRIPT', type: 'module' };
+  const entry = { tagName: 'SCRIPT', type: 'module', src: 'https://menu.test/assets/index-abc.js' };
 
-  it('comes before the entry script', () => {
-    expect(html.indexOf('p3r-boot-guard')).toBeLessThan(html.indexOf('<script type="module"'));
+  it('sits at the top of the head, ahead of the entry script that the build moves there', () => {
+    expect(html.indexOf('p3r-boot-guard')).toBeLessThan(html.indexOf('<title>'));
   });
 
   it('loads the page again later each time, and gives up after four tries', () => {
@@ -40,6 +40,12 @@ describe('boot guard inside index.html', () => {
     for (let i = 0; i < 6; i += 1) guard.fail(entry);
     expect(guard.delays).toEqual([2000, 4000, 6000, 8000]);
     expect(guard.reloads()).toBe(4);
+  });
+
+  it('ignores a blocked analytics script that the host adds to the page', () => {
+    const guard = runGuard();
+    guard.fail({ tagName: 'SCRIPT', type: 'module', src: 'https://static.cloudflareinsights.com/beacon.min.js/v1' });
+    expect(guard.reloads()).toBe(0);
   });
 
   it('ignores a missing picture', () => {
