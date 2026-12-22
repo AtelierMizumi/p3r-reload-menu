@@ -526,6 +526,7 @@ interface CampShaderConfig {
   readonly sphereFlattenBias: number;
   /** `Max(ToonSoftness_TS, 0.0001)` / `Max(Toon2Softness_TS, 0.0001)` in the MB_CH_CaBaOp preshader. */
   readonly preshaderSoftnessFloor: number;
+  readonly rawDisplayFillMaterials: readonly string[];
   /** MB_CH_CaBaOp preshader slot 10.w = `DownwardVectorOffset_SpN * 0.5`. */
   readonly downwardOffsetScale: number;
   /**
@@ -560,6 +561,10 @@ interface ItemSilhouetteShaderConfig {
   readonly hairCobalt: RgbTuple;
   readonly outlineCobalt: RgbTuple;
   readonly backdropMix: number;
+  /** Drawn ink: eyes, mouth and the near-black ribbon. */
+  readonly inkCobalt: RgbTuple;
+  /** Darkening of the skin tier, which stays lighter than hair and jacket near the bottom. */
+  readonly skinFall: RgbTuple;
   readonly inkThresholdLow: number;
   readonly inkThresholdHigh: number;
 }
@@ -859,6 +864,8 @@ uniform vec3 uItemSkinCobalt;
 uniform vec3 uItemHairCobalt;
 uniform vec3 uItemOutlineCobalt;
 uniform vec3 uItemFall;
+uniform vec3 uItemSkinFall;
+uniform vec3 uItemInkCobalt;
 uniform float uItemBackdropMix;
 uniform float uItemInkLow;
 uniform float uItemInkHigh;
@@ -955,10 +962,12 @@ void main() {
       gl_FragColor = vec4(clamp(hairTier * itemFall, 0.0, 1.0), 1.0);
       return;
     }
-    float inkMask = smoothstep(uItemInkLow, uItemInkHigh, lumSrgb);
-    float celLift = mix(0.82, 1.0, crispBand);
-    vec3 skinTier = mix(uItemOutlineCobalt, uItemSkinCobalt * celLift, inkMask);
-    gl_FragColor = vec4(clamp(skinTier * itemFall, 0.0, 1.0), 1.0);
+    float tierLum = uIsFillOnly > 0.5
+      ? dot(linearToSrgbSafe(uFillColor), vec3(0.299, 0.587, 0.114))
+      : lumSrgb;
+    float inkMask = smoothstep(uItemInkLow, uItemInkHigh, tierLum);
+    vec3 skinTier = uItemSkinCobalt * exp(-uItemSkinFall * (1.0 - screenUv.y));
+    gl_FragColor = vec4(clamp(mix(uItemInkCobalt, skinTier, inkMask), 0.0, 1.0), 1.0);
     return;
   }
 
@@ -1116,6 +1125,8 @@ const OUTLINE_FRAGMENT_SHADER = /* glsl */ `
 uniform vec3 uLineColor;
 uniform float uLineExact;
 uniform vec3 uItemOutlineCobalt;
+uniform vec3 uItemFall;
+uniform vec2 uViewportSize;
 uniform float uItemSilMode;
 uniform float uFgMaskOnly;
 uniform float uSuppressCollarOutline;
@@ -1127,7 +1138,7 @@ void main() {
   if (uFgMaskOnly > 0.5 && vFgBoneMask < 0.5) discard;
   if (uSuppressCollarOutline > 0.5 && vCollarOutlineMask > 0.5) discard;
   vec3 col = uItemSilMode > 0.5
-    ? uItemOutlineCobalt
+    ? uItemOutlineCobalt * exp(-uItemFall * (1.0 - gl_FragCoord.y / max(uViewportSize.y, 1.0)))
     : uLineExact > 0.5
     ? uLineColor
     : mix(uLineColor * 0.14, vec3(0.009, 0.016, 0.052), 0.5);
@@ -1651,6 +1662,8 @@ export function createCharaStage(
           uLineExact: { value: 0 },
           uBaseLineColor: { value: getColorFromParams(oColors, 'FillColor', darkLineColor) },
           uItemOutlineCobalt: { value: new THREE.Color(...itemSilCfg.outlineCobalt) },
+          uItemFall: { value: new THREE.Vector3(...itemSilCfg.fall) },
+          uViewportSize: { value: viewportSizeVec },
           uItemSilMode: { value: renderMode === 'itemSilhouette' ? 1 : 0 },
           uFgMaskOnly: { value: 0 },
           uSuppressCollarOutline: { value: currentScreenId === 'stats' ? 1 : 0 },
@@ -1710,6 +1723,8 @@ export function createCharaStage(
     }
 
     const fillColor = getColorFromParams(colors, 'FillColor', whiteColor);
+    // Footage shows the evoker with its raw FillColor values on screen, i.e. without the usual sRGB encode.
+    if (campShaderCfg.rawDisplayFillMaterials.includes(matName)) fillColor.convertSRGBToLinear();
     const shadowDesat = getScalarFromParams(
       scalars,
       'ShadowColorDesaturation',
@@ -1770,6 +1785,8 @@ export function createCharaStage(
         uItemHairCobalt: { value: new THREE.Color(...itemSilCfg.hairCobalt) },
         uItemOutlineCobalt: { value: new THREE.Color(...itemSilCfg.outlineCobalt) },
         uItemFall: { value: new THREE.Vector3(...itemSilCfg.fall) },
+        uItemSkinFall: { value: new THREE.Vector3(...itemSilCfg.skinFall) },
+        uItemInkCobalt: { value: new THREE.Color(...itemSilCfg.inkCobalt) },
         uItemBackdropMix: { value: itemSilCfg.backdropMix },
         uItemInkLow: { value: itemSilCfg.inkThresholdLow },
         uItemInkHigh: { value: itemSilCfg.inkThresholdHigh },

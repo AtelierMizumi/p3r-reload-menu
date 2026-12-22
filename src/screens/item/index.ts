@@ -1112,7 +1112,8 @@ export function createItemScreen(): ItemScreenModule {
       );
 
       const innerH = l.scrollbarHeight - l.scrollbarBorderPx * 2;
-      const visFrac = Math.min(1, l.visibleRows / list.length);
+      const listTotal = Math.max(list.length, l.scrollbarListTotals[ITEM_TAB_DEFS[activeTabIndex].id] ?? 0);
+      const visFrac = Math.min(1, l.visibleRows / listTotal);
       const thumbH = Math.max(TEN, innerH * visFrac);
       const maxScroll = Math.max(1, list.length - l.visibleRows);
       const frac = list.length > l.visibleRows ? scrollOffset / maxScroll : 0;

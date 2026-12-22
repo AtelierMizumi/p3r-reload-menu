@@ -104,6 +104,8 @@ export interface ItemLayoutMeasurement {
   };
   readonly list: {
     readonly visibleRows: number;
+    /** Entries the footage's scrollbar implies; the video never shows the names of the remaining ones. */
+    readonly scrollbarListTotals: Readonly<Partial<Record<string, number>>>;
     readonly startY: number;
     readonly rowPitchY: number;
     readonly rowHeight: number;

@@ -32,7 +32,7 @@ import {
   type LayerDef,
 } from '../../render/compositor';
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
-import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
+import { createSpriteBatch, drawSprite, drawSpriteSlantedEnd, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import {
   buildTextRun,
   glyphRunCanvasHeight,
@@ -232,11 +232,8 @@ interface SkillLayoutMeasurement {
     readonly costPillX: number;
     readonly costPillY: number;
     readonly costPillSpriteIndex: number;
-    readonly costWedgeSpriteIndex: number;
-    readonly costWedgeOffsetX: number;
-    readonly costWedgeOffsetY: number;
-    readonly costWedgeScaleX: number;
-    readonly costWedgeScaleY: number;
+    readonly costWedgeTopX: number;
+    readonly costWedgeBottomX: number;
     readonly costSpSpriteIndex: number;
     readonly costSpOffsetX: number;
     readonly costSpOffsetY: number;
@@ -1553,21 +1550,19 @@ export function createSkillScreen(): SkillScreenModule {
           ry + sl.nameOffsetY,
         );
 
-        // Cost black pill + yellow SP corner wedge + digits + SP label
+        // Cost black pill + its yellow slanted end + digits + SP label
         const px = rx + sl.costPillX;
         const py = ry + sl.costPillY;
         const pillSpr = campFrames[sl.costPillSpriteIndex];
-        if (pillSpr) drawSprite(listBatch, pillSpr, { x: px, y: py, color: SKILL_MEAS.colors.black });
-
-        const wedgeSpr = campFrames[sl.costWedgeSpriteIndex];
-        if (wedgeSpr) {
-          drawSprite(listBatch, wedgeSpr, {
-            x: px + sl.costWedgeOffsetX,
-            y: py + sl.costWedgeOffsetY,
-            scaleX: sl.costWedgeScaleX,
-            scaleY: sl.costWedgeScaleY,
-            color: LINEAR_COST_WEDGE,
-          });
+        if (pillSpr) {
+          drawSprite(listBatch, pillSpr, { x: px, y: py, color: SKILL_MEAS.colors.black });
+          drawSpriteSlantedEnd(
+            listBatch,
+            pillSpr,
+            { x: px, y: py, color: LINEAR_COST_WEDGE },
+            sl.costWedgeTopX,
+            sl.costWedgeBottomX,
+          );
         }
 
         const spLabelSpr = campFrames[sl.costSpSpriteIndex];

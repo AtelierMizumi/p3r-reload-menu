@@ -154,7 +154,7 @@ describe('screen/item (item.list, item.targetSelect, item.confirmDialog)', () =>
         shards: readonly unknown[];
         silhouetteShader: { fall: readonly number[] };
       };
-      list: { qtyPillWidth: number; qtyPillHeight: number };
+      list: { qtyPillWidth: number; qtyPillHeight: number; scrollbarListTotals: Record<string, number> };
     };
     const { partyRow } = measurements['camp-common'] as {
       partyRow: { barRightTopX: number; portraitSprites: Record<string, number> };
@@ -166,6 +166,8 @@ describe('screen/item (item.list, item.targetSelect, item.confirmDialog)', () =>
     expect(partyRow.barRightTopX).toBeGreaterThan(800);
     expect(partyRow.portraitSprites.PC0001).toBe(200);
     expect(itemMeas.list.qtyPillWidth).toBeGreaterThan(itemMeas.list.qtyPillHeight * 2);
+    // Footage: the thumb is 8 rows of 23 (Order Obtained) and of 31 (Consumable Items).
+    expect(itemMeas.list.scrollbarListTotals).toEqual({ orderObtained: 23, consumableItems: 31 });
     clock.dispose();
   });
 

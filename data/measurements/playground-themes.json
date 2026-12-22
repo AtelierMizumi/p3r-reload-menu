@@ -32,6 +32,7 @@
     "shadeAlphaCeil": 1.01,
     "sphereFlattenBias": 0.3,
     "preshaderSoftnessFloor": 0.0001,
+    "rawDisplayFillMaterials": ["MI_PC0051_C002_03_CaFiOp"],
     "downwardOffsetScale": 0.5,
     "lightOffsetSource": "lookAdjust",
     "gradStrength": 0.16,
