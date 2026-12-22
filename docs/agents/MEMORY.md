@@ -61,3 +61,9 @@ pnpm run deploy           # Build + incremental R2 sync + wrangler deploy
 - **Motion check:** `p3r verify motion` + `data/motion-windows.json`. Item PASS, Skill FAIL (arm swing 2-4 frames late), close wipe not analysed.
 - **Performance rules:** images go through `render/textureUpload.ts` (three.js r170 internals); flat 2D materials need `forceSinglePass`; layers that rarely change use `LayerDef.contentKey`; never toggle `needsUpdate` per frame.
 - **Never benchmark on the NVIDIA card while a game runs** (driver deadlock, forced reboot).
+- **Bone scale:** Unreal multiplies parent and child scale axis by axis; three.js shears. Camp clips shorten the upper arm (0.923) and undo it on the forearm (1.084), so every pose goes through `render/boneScale.ts`. Without it hands and the Evoker sit 25-40 px off and too large.
+- **Skill light streaks:** native sprites `SPR_UI_Camp` 171/172/173 about one centre at the gun hand (173 is the long lower-left arm). `UIM_UI_Camp_Skill_Gun_L_In`/`_S_In` are empty in the game's own files. Opening: 150 deg back (`GunRefOffset`), every input: 90 deg back, always easing to the same rest angle.
+- **Root cursor:** `screens/root/cursorMotion.ts`. Triangles keep 1/3 of the distance per frame (no overshoot), label pops 1/1.2/1.05/1, pink pulses every 48 frames. `UIM_UI_Camp_Cursor_In_Bounce` is NOT used on item changes. Label tones depend on the selected item (`menuItemTones`).
+- **Project a bone with its frame** (`projectBoneToCanvas(bones, frame)`), or the point belongs to the previous frame.
+- **Audio:** every song is levelled to -18 LUFS before the volume settings and fades in over 3 s; opening song `bgm_037`. A new song needs its measured `lufs` in `root-layout.json`.
+- **Known gaps:** the shared `anim-easeinout` fit came from a wrong reading of the Skill streaks (they ease symmetrically); Makoto on Equip sits some 10-25 px off as a whole.
