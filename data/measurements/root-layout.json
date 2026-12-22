@@ -4,6 +4,22 @@
   "frames": [138, 8796],
   "notes": "Footage-measured Root screen anchor coordinates, sprite indices, colors, and KeyHelp metrics in 1920x1080 logical space.",
   "menuGroupOrigin": { "x": 898, "y": 396 },
+  "menuItemTones": {
+    "notes": "Footage, most frequent colour of each label with every item selected (f240, f580, f850, f1370, f2040, f4350, f5070, f6650, f7058, f8795; EQUIP seen twice, same result). Row = selected item, column = item, SKILL to SYSTEM; '-' is the selected label itself.",
+    "tones": {
+      "A": [0.408, 0.984, 0.99, 1.0],
+      "B": [0.42, 0.898, 0.992, 1.0],
+      "C": [0.047, 0.788, 0.992, 1.0]
+    },
+    "bySelection": ["-CBACBAAC", "A-BACBABC", "AC-ACBAAC", "ABB-CBABC", "ABBA-BABC", "ABBAC-ABC", "ACBACB-BC", "ABBACBA-C", "ABBABBAB-"]
+  },
+  "cursorMotion": {
+    "notes": "Footage f564, f842, f2006: triangle corners keep 1/3 of the distance per 60 fps frame (left after frames 0-3: .34 .11 .03 .01), no overshoot. Label bbox 254 px x 1.2 x 1.05 x 1, two frames each, equals UIM_UI_Camp_Txt_Cursor_On at 30 fps. Pink corner at rest 1157, +6 +10 +15 +17 +12 px from 8 frames after the move, equals UIM_UI_Camp_Cursor_On about the centroid, repeating every 48 frames (skill f181, f229). First pulse 86 frames after the menu opens. UIM_UI_Camp_Cursor_In_Bounce is not visible on item changes.",
+    "followRemaining": 0.3333,
+    "framesPerNativeFrame": 2,
+    "pulseDelayFrames": 8,
+    "openPulseDelayFrames": 86
+  },
   "menuSelectedScale": 1.0,
   "menuItemSprites": {
     "SKILL": 15,
@@ -32,7 +48,7 @@
     "black": [0.0, 0.0, 0.0, 1.0],
     "unselectedCyan": [0.459, 0.902, 1.0, 1.0],
     "selectedRed": [0.99, 0.0, 0.0, 1.0],
-    "cursorPink": [0.976, 0.176, 0.706, 1.0],
+    "cursorPink": [0.996, 0.525, 0.886, 1.0],
     "topNumGrey": [0.455, 0.455, 0.455, 1.0],
     "helpShadow": [0.0, 0.04, 0.16, 0.65]
   },
