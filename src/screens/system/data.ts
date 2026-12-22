@@ -497,7 +497,7 @@ export function getDefaultBgmTrackId(): string {
       readonly audio?: { readonly defaultBgmTrackId?: string };
     };
   };
-  return rootMeas.runtime?.audio?.defaultBgmTrackId ?? rootMeas.runtime?.campBgmTrackId ?? 'bgm_045';
+  return rootMeas.runtime?.audio?.defaultBgmTrackId ?? rootMeas.runtime?.campBgmTrackId ?? '';
 }
 
 function buildPercentageOptions(): readonly string[] {
