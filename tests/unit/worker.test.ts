@@ -120,6 +120,26 @@ describe('cloudflare worker /@p3r/ handler & edge cache', () => {
     }
   });
 
+  it('sends models compressed to browsers that accept it and keeps the cached copy plain', async () => {
+    const { env } = createMockEnv();
+    const { cache, store } = createMemoryCache();
+    const origCaches = (globalThis as { caches?: unknown }).caches;
+    (globalThis as { caches?: unknown }).caches = { default: cache };
+    try {
+      const url = 'https://p3r-menu.minhthuan.dev/@p3r/raw/props/test.glb';
+      for (let i = 0; i < 2; i += 1) {
+        const res = await worker.fetch(new Request(url, { headers: { 'Accept-Encoding': 'gzip, br' } }), env);
+        expect(res.headers.get('Content-Encoding')).toBe('gzip');
+        expect(res.headers.get('Vary')).toBe('Accept-Encoding');
+      }
+      expect(store.get(url)!.headers.get('Content-Encoding')).toBeNull();
+      const plain = await worker.fetch(new Request(url, { headers: { 'Accept-Encoding': 'identity' } }), env);
+      expect(plain.headers.get('Content-Encoding')).toBeNull();
+    } finally {
+      (globalThis as { caches?: unknown }).caches = origCaches;
+    }
+  });
+
   it('handles HEAD /@p3r/* cleanly without throwing on Cache API put', async () => {
     const { env, head } = createMockEnv();
     const { cache } = createMemoryCache();

@@ -111,5 +111,7 @@ export async function preloadState(id: SubStateId): Promise<void> {
     }
   }
 
-  await Promise.all([loadBootFonts(), ...texturePromises]);
+  // The root menu is all sprites; 10 MB of fonts must not hold back the first picture.
+  if (!id.startsWith('root.')) texturePromises.push(loadBootFonts());
+  await Promise.all(texturePromises);
 }

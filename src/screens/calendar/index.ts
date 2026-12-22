@@ -33,8 +33,14 @@ import { createMaterial, getMaterialTextureBindings } from '../../render/materia
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { buildTextRun, renderGlyphRunToTexture, type FontId } from '../../render/text';
-import { createUimPlayer, type UimDef, type UimPlayer } from '../../render/uim';
-import { createCampBackdrop, waterLightFrameIndex, type CampBackdrop } from '../shared/backdrop';
+import { createUimPlayer, type UimDef } from '../../render/uim';
+import {
+  collectWaterLightDefs,
+  createCampBackdrop,
+  loadRippleDefs,
+  waterLightFrameIndex,
+  type CampBackdrop,
+} from '../shared/backdrop';
 import { CAMP_COMMON, type CampTextStyle } from '../shared/campCommon';
 import { evaluateAnimFrames } from '../shared/easing';
 import { createGuidePrompt } from '../shared/guidePrompt';
@@ -389,18 +395,13 @@ class CalendarTextDrawer {
   }
 }
 
-function buildWaterLightPlayers(prefix: string, count: number): UimPlayer[] {
-  const m = getCalendarLayout();
-  const uimMap = uim as Record<string, UimDef>;
-  const players: UimPlayer[] = [];
-  for (let i = 0; i < count; i++) {
-    const key = `${prefix}_${String(i).padStart(m.constants.padWidth, '0')}`;
-    const def = uimMap[key];
-    if (def) {
-      players.push(createUimPlayer(def));
-    }
-  }
-  return players;
+/** One mesh per ripple shape; they live as long as the screen. */
+function buildWaterLightGeometries(defs: Record<string, UimDef>, prefix: string, count: number): THREE.BufferGeometry[] {
+  return collectWaterLightDefs(defs, prefix, count).map((def) => {
+    const geometry = createUimPlayer(def).geometryAt(0);
+    guardPooledDispose(geometry);
+    return geometry;
+  });
 }
 
 /** Textures sampled by MI_UI_Camp_Calendar_BG, which does its own gamma; every other URL is an sRGB sprite sheet. */
@@ -497,6 +498,10 @@ export function createCalendarScreen(): CalendarScreenModule {
     if (backdrop) {
       await backdrop.preload();
     }
+    const rippleDefs = await loadRippleDefs(WATER_LIGHT_PREFIX);
+    const rippleCount = (measurements['root-layout'] as RootLayoutWaterCount).backdrop.waterLightFrameCount;
+    waterAGeoms = buildWaterLightGeometries(rippleDefs, `${WATER_LIGHT_PREFIX}_a`, rippleCount);
+    waterBGeoms = buildWaterLightGeometries(rippleDefs, `${WATER_LIGHT_PREFIX}_b`, rippleCount);
     const shaderInputUrls = collectShaderInputUrls();
     const urls = collectCalendarTextureUrls();
     const failed: string[] = [];
@@ -558,8 +563,6 @@ export function createCalendarScreen(): CalendarScreenModule {
   let bgQuadGeom: THREE.BufferGeometry | null = null;
 
   let waterScene: THREE.Scene | null = null;
-  let waterAPlayers: UimPlayer[] = [];
-  let waterBPlayers: UimPlayer[] = [];
   let waterAGeoms: THREE.BufferGeometry[] = [];
   let waterBGeoms: THREE.BufferGeometry[] = [];
   let waterAMesh: THREE.Mesh | null = null;
@@ -659,8 +662,6 @@ export function createCalendarScreen(): CalendarScreenModule {
     bgShaderScene.add(createMesh2D(bgQuadGeom, bgShaderMat, 0, 0, 0));
 
     waterScene = create2DScene('calendar-waterlight');
-    waterAPlayers = buildWaterLightPlayers(`${WATER_LIGHT_PREFIX}_a`, wlCount);
-    waterBPlayers = buildWaterLightPlayers(`${WATER_LIGHT_PREFIX}_b`, wlCount);
     const colA = common.NamiCalendarAColor as ParamColor;
     const ofsA = common.NamiCalendarAOfsPos as ParamVec2;
     const scaleA = common.NamiCalendarAScale as ParamVec2;
@@ -691,16 +692,6 @@ export function createCalendarScreen(): CalendarScreenModule {
       depthTest: false,
       depthWrite: false,
       side: THREE.DoubleSide,
-    });
-    waterAGeoms = waterAPlayers.map((p) => {
-      const g = p.geometryAt(0);
-      guardPooledDispose(g);
-      return g;
-    });
-    waterBGeoms = waterBPlayers.map((p) => {
-      const g = p.geometryAt(0);
-      guardPooledDispose(g);
-      return g;
     });
     const firstWaterAGeom = waterAGeoms[0] ?? new THREE.BufferGeometry();
     const firstWaterBGeom = waterBGeoms[0] ?? new THREE.BufferGeometry();

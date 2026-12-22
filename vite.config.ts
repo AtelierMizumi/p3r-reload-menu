@@ -73,6 +73,8 @@ export default defineConfig(({ mode }) => {
           manualChunks(id) {
             if (id.includes('/node_modules/three/')) return 'vendor-three';
             if (id.endsWith('/src/generated/uim.ts')) return 'gen-uim';
+            // Ripple shapes of the other screens stay separate downloads.
+            if (/\/src\/generated\/uimRipple\d+\.ts$/.test(id)) return undefined;
             if (id.endsWith('/src/generated/plg.ts')) return 'gen-plg';
             if (id.endsWith('/src/generated/materials.ts')) return 'gen-materials';
             if (id.endsWith('/src/generated/text.ts')) return 'gen-text';

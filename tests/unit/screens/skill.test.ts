@@ -1,3 +1,4 @@
+import { loadRippleDefs } from '../../../src/screens/shared/backdrop';
 import { describe, expect, it } from 'vitest';
 import { createClock } from '../../../src/engine/clock';
 import { createMenuMachine } from '../../../src/engine/fsm';
@@ -20,7 +21,7 @@ import {
 } from '../../../src/screens/skill';
 
 describe('screen/skill (skill.partySelect & UNVERIFIED-VISUAL skill.targetSelect)', () => {
-  it('exposes skill.partySelect and skill.targetSelect subStates and verifies required generated assets', () => {
+  it('exposes skill.partySelect and skill.targetSelect subStates and verifies required generated assets', async () => {
     const skill = createSkillScreen();
     expect(skill.id).toBe('skill');
     expect(skill.subStates).toEqual(['skill.partySelect', 'skill.targetSelect']);
@@ -36,7 +37,8 @@ describe('screen/skill (skill.partySelect & UNVERIFIED-VISUAL skill.targetSelect
     expect(layout.DT_UILayout_PartyPanel).toBeDefined();
     expect(plg.PLG_UI_Camp.shapes.some((s) => s.name === 'Skill')).toBe(true);
     expect(uim.UIM_UI_Camp_Skill_Gun_Loop).toBeDefined();
-    expect(uim.UIM_UI_Camp_Skill_WaterLight_a_00).toBeDefined();
+    const ripples = await loadRippleDefs('UIM_UI_Camp_Skill_WaterLight');
+    expect(ripples.UIM_UI_Camp_Skill_WaterLight_a_00).toBeDefined();
     expect(measurements['skill-layout']).toBeDefined();
     expect(sprites.SPR_UI_Camp.frames['0'][178]).toBeDefined();
     expect(sprites.SPR_UI_Camp.frames['0'][560]).toBeDefined();

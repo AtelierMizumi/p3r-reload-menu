@@ -1,5 +1,6 @@
 import { HOLOGRAM_CURVE_WRAP, HOLOGRAM_MASK_WRAP, hologramRate, type HologTiming } from './hologram';
 import * as THREE from 'three';
+import { uimRipples } from '../../generated/uimRipples';
 import { loadTextureImage } from '../../engine/assets';
 import {
   assets,
@@ -20,6 +21,7 @@ import {
 import { createMaterial } from '../../render/materials';
 import {
   createPooledUimGeometry,
+  type PooledUimGeometry,
   createUimPlayer,
   type UimDef,
 } from '../../render/uim';
@@ -210,8 +212,7 @@ export function waterLightFrameIndex(elapsed: number, count: number): number {
   return Math.floor((elapsed + waterPhaseFrames) / holdFrames) % Math.max(1, count);
 }
 
-function collectWaterLightDefs(prefix: string, count: number): UimDef[] {
-  const uimMap = uim as Record<string, UimDef>;
+export function collectWaterLightDefs(uimMap: Record<string, UimDef>, prefix: string, count: number): UimDef[] {
   const defs: UimDef[] = [];
   for (let i = 0; i < count; i++) {
     const key = `${prefix}_${String(i).padStart(PAD_WIDTH, '0')}`;
@@ -221,6 +222,11 @@ function collectWaterLightDefs(prefix: string, count: number): UimDef[] {
     }
   }
   return defs;
+}
+
+/** Ripple shapes of one screen. The root's ship with the menu; every other set is a separate download. */
+export function loadRippleDefs(prefix: string): Promise<Record<string, UimDef>> {
+  return uimRipples[prefix]?.() ?? Promise.resolve(uim);
 }
 
 /** Create the shared Camp backdrop pipeline: Monochrome field -> GradB -> GradA -> Wave -> WaterLight_a/b -> Hologram. */
@@ -337,8 +343,10 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
   waveScene.add(waveMesh);
 
   const wlCount = rootMeas.backdrop.waterLightFrameCount;
-  const waterAPool = createPooledUimGeometry(collectWaterLightDefs(`${config.waterLightPrefix}_a`, wlCount));
-  const waterBPool = createPooledUimGeometry(collectWaterLightDefs(`${config.waterLightPrefix}_b`, wlCount));
+  const createWaterPool = (defs: Record<string, UimDef>, side: 'a' | 'b'): PooledUimGeometry =>
+    createPooledUimGeometry(collectWaterLightDefs(defs, `${config.waterLightPrefix}_${side}`, wlCount));
+  let waterAPool = createWaterPool(uim, 'a');
+  let waterBPool = createWaterPool(uim, 'b');
 
   const colA = common[`Nami${config.screenKey}AColor`] as ParamColor;
   const ofsA = common[`Nami${config.screenKey}AOfsPos`] as ParamVec2;
@@ -577,6 +585,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
         holoCTex,
         holoDTex,
         holoCurveTex,
+        rippleDefs,
       ] = await Promise.all([
         loadTex(fieldMeas.url, THREE.ClampToEdgeWrapping, false),
         curveUrl ? loadTex(curveUrl, THREE.ClampToEdgeWrapping, false) : Promise.resolve(null),
@@ -589,7 +598,19 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
         loadTex(assets[TEX_KEYS.holoC], HOLOGRAM_MASK_WRAP),
         loadTex(assets[TEX_KEYS.holoD], HOLOGRAM_MASK_WRAP),
         curveUrl ? loadTex(curveUrl, HOLOGRAM_CURVE_WRAP, false) : Promise.resolve(null),
+        loadRippleDefs(config.waterLightPrefix),
       ]);
+
+      if (rippleDefs !== uim) {
+        waterAPool.geometry.dispose();
+        waterBPool.geometry.dispose();
+        waterAPool = createWaterPool(rippleDefs, 'a');
+        waterBPool = createWaterPool(rippleDefs, 'b');
+        waterAMesh.geometry = waterAPool.geometry;
+        waterBMesh.geometry = waterBPool.geometry;
+        waterAPool.setDefAndFrame(waterIndex, 0);
+        waterBPool.setDefAndFrame(waterIndex, 0);
+      }
 
       monoMat.uniforms.u_RT_Temp1.value = fieldTex;
       monoMat.uniforms.u_CA_UI_CampColorCurve.value = curveTex;
