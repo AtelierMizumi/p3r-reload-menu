@@ -3,7 +3,10 @@
   "footageId": "4d6x1CIgLSc",
   "frames": [138, 8796],
   "notes": "Footage-measured Root screen anchor coordinates, sprite indices, colors, and KeyHelp metrics in 1920x1080 logical space.",
-  "menuGroupOrigin": { "x": 898, "y": 396 },
+  "menuGroupOrigin": {
+    "x": 898,
+    "y": 396
+  },
   "menuItemTones": {
     "notes": "Footage, most frequent colour of each label with every item selected (f240, f580, f850, f1370, f2040, f4350, f5070, f6650, f7058, f8795; EQUIP seen twice, same result). Row = selected item, column = item, SKILL to SYSTEM; '-' is the selected label itself.",
     "tones": {
@@ -33,15 +36,42 @@
     "SYSTEM": 23
   },
   "menuHelpSprites": {
-    "SKILL": { "fg": 32, "bg": 33 },
-    "ITEM": { "fg": 34, "bg": 35 },
-    "EQUIP": { "fg": 36, "bg": 37 },
-    "PERSONA": { "fg": 38, "bg": 39 },
-    "STATS": { "fg": 40, "bg": 41 },
-    "QUEST": { "fg": 42, "bg": 43 },
-    "COMMU": { "fg": 44, "bg": 45 },
-    "CALENDAR": { "fg": 46, "bg": 47 },
-    "SYSTEM": { "fg": 48, "bg": 49 }
+    "SKILL": {
+      "fg": 32,
+      "bg": 33
+    },
+    "ITEM": {
+      "fg": 34,
+      "bg": 35
+    },
+    "EQUIP": {
+      "fg": 36,
+      "bg": 37
+    },
+    "PERSONA": {
+      "fg": 38,
+      "bg": 39
+    },
+    "STATS": {
+      "fg": 40,
+      "bg": 41
+    },
+    "QUEST": {
+      "fg": 42,
+      "bg": 43
+    },
+    "COMMU": {
+      "fg": 44,
+      "bg": 45
+    },
+    "CALENDAR": {
+      "fg": 46,
+      "bg": 47
+    },
+    "SYSTEM": {
+      "fg": 48,
+      "bg": 49
+    }
   },
   "colors": {
     "white": [1.0, 1.0, 1.0, 1.0],
@@ -168,7 +198,9 @@
       "mouseLeftIndex": 583,
       "mouseRightIndex": 584
     },
-    "checkJobsSpriteIndex": 106
+    "checkJobsSpriteIndex": 106,
+    "socialStatsSpriteIndex": 73,
+    "dimmedAlpha": 0.45
   },
   "runtime": {
     "pointerDeadzonePx": 4,
@@ -189,16 +221,56 @@
       "bgmFadeOutSec": 0.6,
       "defaultUnfocusedDucking": 0.25,
       "bgmTracks": [
-        { "id": "bgm_017", "title": "It's Going Down Now", "lufs": -9.7 },
-        { "id": "bgm_037", "title": "Color Your Night", "lufs": -9.2 },
-        { "id": "bgm_045", "title": "Changing Seasons -Reload-", "lufs": -9.6 },
-        { "id": "bgm_060", "title": "When The Moon's Reaching Out Stars -Reload-", "lufs": -10.2 },
-        { "id": "bgm_020", "title": "Iwatodai Dorm -Reload-", "lufs": -10.7 },
-        { "id": "bgm_005", "title": "Mass Destruction -Reload-", "lufs": -9.9 },
-        { "id": "bgm_044", "title": "Want to Be Close -Reload-", "lufs": -9.9 },
-        { "id": "bgm_047", "title": "Paulownia Mall -Reload-", "lufs": -11.4 },
-        { "id": "bgm_061", "title": "Aria of the Soul", "lufs": -11.0 },
-        { "id": "bgm_046", "title": "Memories of the School", "lufs": -13.8 }
+        {
+          "id": "bgm_017",
+          "title": "It's Going Down Now",
+          "lufs": -9.7
+        },
+        {
+          "id": "bgm_037",
+          "title": "Color Your Night",
+          "lufs": -9.2
+        },
+        {
+          "id": "bgm_045",
+          "title": "Changing Seasons -Reload-",
+          "lufs": -9.6
+        },
+        {
+          "id": "bgm_060",
+          "title": "When The Moon's Reaching Out Stars -Reload-",
+          "lufs": -10.2
+        },
+        {
+          "id": "bgm_020",
+          "title": "Iwatodai Dorm -Reload-",
+          "lufs": -10.7
+        },
+        {
+          "id": "bgm_005",
+          "title": "Mass Destruction -Reload-",
+          "lufs": -9.9
+        },
+        {
+          "id": "bgm_044",
+          "title": "Want to Be Close -Reload-",
+          "lufs": -9.9
+        },
+        {
+          "id": "bgm_047",
+          "title": "Paulownia Mall -Reload-",
+          "lufs": -11.4
+        },
+        {
+          "id": "bgm_061",
+          "title": "Aria of the Soul",
+          "lufs": -11.0
+        },
+        {
+          "id": "bgm_046",
+          "title": "Memories of the School",
+          "lufs": -13.8
+        }
       ],
       "focusLowpassHz": 20000,
       "unfocusedLowpassHz": 900,
@@ -237,13 +309,21 @@
     "waterLightFrameCount": 30,
     "defaultFovDeg": 37.35,
     "hologramAlpha": 0.35,
-    "hologramColorOffsets": { "Top": 0.12, "Skill": 0.5, "System": 0.051 },
+    "hologramColorOffsets": {
+      "Top": 0.12,
+      "Skill": 0.5,
+      "System": 0.051
+    },
     "monochromeRampScale": 1.08,
     "monochromeInputScale": 0.55,
     "monochromeInputMin": 0.141,
     "monochromeInputMax": 0.399,
     "monochromeInputNote": "FOOTAGE-FIT. Input is the red channel of field frame 137 as stored. After alignment the footage classroom has two levels that split near stored red 0.67 and differ by about 25/27/30 RGB once divided by the GradA cover, which is band B/C against band E of CRV_UI_Monochrome_00.",
-    "fieldOffsetV": { "centre": 0.02431, "perU": -0.02631, "perV": 0.0788 },
+    "fieldOffsetV": {
+      "centre": 0.02431,
+      "perU": -0.02631,
+      "perV": 0.0788
+    },
     "fieldOffsetNote": "Block matching of field frame 137 against the mean of root frames 200-250, 48 blocks over x 790-1190 y 200-550 at 1280x720: dy = -0.0148 (x-640) + 0.0788 (y-360) + 17.5 px, dx = 0, median residual 1.8 px.",
     "monochromeContrast": 0,
     "waterBlurRadiusPx": 0.92,

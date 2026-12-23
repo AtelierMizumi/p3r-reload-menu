@@ -1,3 +1,4 @@
+import type { StockPersona } from '../persona/data';
 import { camera, fixture, measurements, text } from '../../generated';
 
 export type StatsSubState =
@@ -281,12 +282,15 @@ export function resolvePersonaSnapshot(
   member: StatsPartyMember,
   showBackground: boolean,
   viewAffinities: boolean,
+  stock: StockPersona | null = null,
 ): StatsPersonaSnapshot {
   const fixMember = fixture.party.find((p) => p.characterId === member.characterId);
-  const detail =
+  const fixtureDetail =
     fixMember && 'personaDetail' in fixMember && fixMember.personaDetail
       ? fixMember.personaDetail
       : undefined;
+  const [st = 1, ma = 1, en = 1, ag = 1, lu = 1] = stock?.stats ?? [];
+  const detail = stock ? { ...stock, stats: { st, ma, en, ag, lu } } : fixtureDetail;
 
   const personaId = detail?.personaId ?? member.equippedPersonaId;
   const pid = Number(personaId.slice(2));

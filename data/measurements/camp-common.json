@@ -118,5 +118,25 @@
     "lineSpriteIndex": 26,
     "lineDx": 50,
     "lineDy": 46
+  },
+  "tilt": {
+    "note": "Detail pages (persona.status, stats.characterDetail). Angle is StatDetailRotation; positions were found by template match of native sprites in footage turned level (f1700, f2500).",
+    "originX": 960,
+    "originY": 540,
+    "angleDeg": -11.45,
+    "textFontId": "Font_FOT-SkipPro-E",
+    "letterScale": 3,
+    "letters": {
+      "L": {
+        "width": 80,
+        "height": 74,
+        "path": "M0 74 L31 0 L64 0 L39 56 L80 56 L72 74 Z"
+      },
+      "R": {
+        "width": 102,
+        "height": 74,
+        "path": "M0 74 L33 0 L82 0 C96 0 104 8 101 21 C98 33 91 40 80 44 L85 74 L50 74 L47 47 L41 47 L29 74 Z M55 17 L48 32 L62 32 C69 32 74 28 74 23 C74 19 71 17 66 17 Z"
+      }
+    }
   }
 }
