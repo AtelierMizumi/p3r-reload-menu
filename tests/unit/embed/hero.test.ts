@@ -88,9 +88,9 @@ describe('embed hero mode v2', () => {
   });
 
   it('computes authentic start animation frame durations from generated PC0051 metadata', () => {
-    expect(getStartAnimFrames('A_PC0051_UIA0001_BASE_CampTopStart')).toBe(100);
-    expect(getStartAnimFrames('A_PC0051_UIA0011_BASE_CampQUEST')).toBe(20);
-    expect(getStartAnimFrames('A_PC0051_UIA0015_BASE_CommuListStart')).toBe(15);
+    expect(getStartAnimFrames('A_PC0051_UIA0001_BASE_CampTopStart')).toBe(200);
+    expect(getStartAnimFrames('A_PC0051_UIA0011_BASE_CampQUEST')).toBe(40);
+    expect(getStartAnimFrames('A_PC0051_UIA0015_BASE_CommuListStart')).toBe(30);
     expect(getStartAnimFrames(null)).toBe(0);
   });
 

@@ -73,6 +73,25 @@ function getDefaultCache(): CacheLike | undefined {
   return cachesObj?.default;
 }
 
+/** Models and clips are mostly text and repeated floats: gzip makes them 4 to 13 times smaller. */
+const GZIP_EXT = new Set(['.glb', '.gltf', '.bin']);
+
+/**
+ * Cloudflare does not compress glTF on its own. The runtime encodes the body when this header is set, so the edge
+ * cache keeps the plain file and only the copy sent to the browser is compressed.
+ */
+function compressForClient(response: Response, key: string, request: Request): Response {
+  const ext = key.slice(key.lastIndexOf('.')).toLowerCase();
+  if (!GZIP_EXT.has(ext)) return response;
+  const headers = new Headers(response.headers);
+  headers.set('Vary', 'Accept-Encoding');
+  if (/\bgzip\b/.test(request.headers.get('Accept-Encoding') ?? '')) {
+    headers.set('Content-Encoding', 'gzip');
+    headers.delete('Content-Length');
+  }
+  return new Response(response.body, { status: response.status, headers });
+}
+
 function buildAssetHeaders(
   obj: Omit<R2ObjectBodyLike, 'body'>,
   key: string,
@@ -110,7 +129,7 @@ export default {
           if (request.method === 'HEAD') {
             return new Response(null, { status: cached.status, headers: cached.headers });
           }
-          return cached;
+          return compressForClient(cached, key, request);
         }
       }
 
@@ -136,9 +155,15 @@ export default {
           await putPromise;
         }
       }
-      return response;
+      return compressForClient(response, key, request);
     }
 
-    return env.ASSETS.fetch(request);
+    const response = await env.ASSETS.fetch(request);
+    // A build file that is not there falls back to index.html with status 200. While a deploy spreads, a browser would
+    // take that page for the script and keep it, so say plainly that the file is missing.
+    if (url.pathname.startsWith('/assets/') && response.headers.get('Content-Type')?.startsWith('text/html')) {
+      return new Response('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
+    return response;
   },
 };

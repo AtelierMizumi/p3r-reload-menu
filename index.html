@@ -3,6 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script id="p3r-boot-guard">
+      // While a new version spreads, the page's own script or a file it needs can be missing, and then none of our code
+      // runs. This part is inside the page, so it can always load it again: after 2, 4, 6 and 8 seconds, then it stops.
+      // src/main.ts shares the counter and clears it once the menu has started.
+      addEventListener(
+        'error',
+        function (event) {
+          var el = event.target;
+          // Only our own scripts count: the host adds an analytics script that ad blockers stop.
+          if (!el || el.tagName !== 'SCRIPT' || el.src.indexOf(location.origin + '/assets/') !== 0) return;
+          var tries = Number(sessionStorage.getItem('p3r-boot-retries') || 0);
+          if (tries >= 4) return;
+          sessionStorage.setItem('p3r-boot-retries', String(tries + 1));
+          setTimeout(function () {
+            location.reload();
+          }, (tries + 1) * 2000);
+        },
+        true,
+      );
+    </script>
     <title>Persona 3 Reload — Interactive 3D Camp Menu (WebGL2)</title>
     <meta
       name="description"

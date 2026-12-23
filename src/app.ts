@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { createAudio, type AudioEngine } from './audio/engine';
-import { preloadState } from './engine/assets';
+import { loadBootFonts, preloadState } from './engine/assets';
 import { createClock, type Clock, type ClockMode } from './engine/clock';
 import {
   hasPendingTextureUploads,
   setScreenOutputTarget,
   takePendingTextureUploads,
 } from './render/compositor';
+import { setLiveSubframe } from './render/liveTime';
+import { compileInsteadOfDraw, programsLinked } from './render/precompile';
+import { predecodeTexture, uploadTextureSliced } from './render/textureUpload';
 import { createScreenSurfaces } from './render/screenSurface';
-import { campWipeHole, campWipeTracker, createCampWipeRenderer } from './screens/shared/campWipe';
+import { campWipeTracker, createCampWipeRenderer } from './screens/shared/campWipe';
 import {
   createMenuMachine,
   type MenuMachine,
@@ -86,6 +89,8 @@ interface RuntimeConfigMeasurement {
   readonly loadingIndicatorDelayMs: number;
   readonly prefetchInitialDelayMs: number;
   readonly prefetchStepDelayMs: number;
+  /** Longest wait for an idle moment before the next texture slice goes up anyway (two 60 fps frames). */
+  readonly prefetchIdleTimeoutMs: number;
   readonly campBgmTrackId: string;
   readonly loadingBadge: {
     readonly rightPx: number;
@@ -101,6 +106,9 @@ interface RuntimeConfigMeasurement {
     readonly textCss: string;
   };
 }
+
+/** Textures decoded at once while other screens load in the background. */
+const DECODE_AHEAD = 3;
 
 const TARGET_ASPECT = meta.logicalWidth / meta.logicalHeight;
 
@@ -138,6 +146,8 @@ function createWebGL2Renderer(canvas: HTMLCanvasElement, mode: ClockMode): THREE
         powerPreference: 'high-performance',
       });
   renderer.autoClear = false;
+  // Reading link logs waits for the driver on every new program; the deterministic mode keeps the check.
+  renderer.debug.checkShaderErrors = mode === 'deterministic';
   return renderer;
 }
 
@@ -212,6 +222,7 @@ export function createApp(config: AppConfig): P3RApp {
 
   if (mode === 'realtime') {
     audio.startBgm(audio.getSettings().bgmTrackId || runtimeMeas.campBgmTrackId);
+    audio.prepare();
   }
 
   const renderer = createWebGL2Renderer(canvas, mode);
@@ -250,17 +261,30 @@ export function createApp(config: AppConfig): P3RApp {
   /** Upload textures created by preloads now, while the previous frame is held, not on the next screen's first frame. */
   const warmedScreens = new Set<ScreenId>(['root']);
 
-  function warmScreenRender(screenId: ScreenId): void {
+  async function warmScreenRender(screenId: ScreenId): Promise<void> {
     const mod = screens.get(screenId);
     if (!mod || warmedScreens.has(screenId)) return;
     warmedScreens.add(screenId);
     const warmSurface = surfaces.surface('wipe-new');
-    setScreenOutputTarget(warmSurface);
-    try {
-      mod.render(clock.frame);
-    } finally {
-      setScreenOutputTarget(null);
-    }
+    const drawOffScreen = (): void => {
+      setScreenOutputTarget(warmSurface);
+      try {
+        mod.render(clock.frame);
+      } finally {
+        setScreenOutputTarget(null);
+      }
+    };
+    compileInsteadOfDraw(renderer, drawOffScreen);
+    await programsLinked(renderer, nextFrame);
+    await nextIdle();
+    // The visitor may have opened this very screen meanwhile; drawing it again would only cost a frame.
+    if (!disposed && fsm.state().screenId !== screenId) drawOffScreen();
+  }
+
+  function nextFrame(): Promise<void> {
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
   }
 
   let isPrefetchDone = mode !== 'realtime';
@@ -268,6 +292,39 @@ export function createApp(config: AppConfig): P3RApp {
   function uploadPendingTextures(maxCount?: number): void {
     for (const tex of takePendingTextureUploads(maxCount)) {
       renderer.initTexture(tex);
+    }
+  }
+
+  /** Next idle moment, but never while a screen change or its loading hold needs the main thread. */
+  function nextIdle(): Promise<void> {
+    return new Promise((resolve) => {
+      const attempt = (): void => {
+        const busy = awaitingPreloadFor !== null || campWipe.active(fsm.state().screenId, clock.frame) !== null;
+        if (busy && !disposed) {
+          setTimeout(attempt, runtimeMeas.loadingIndicatorDelayMs);
+          return;
+        }
+        resolve();
+      };
+      if (window.requestIdleCallback) {
+        window.requestIdleCallback(attempt, { timeout: runtimeMeas.prefetchIdleTimeoutMs });
+      } else {
+        window.setTimeout(attempt, 1);
+      }
+    });
+  }
+
+  /** Decode off-thread and upload in slices; a short decode-ahead keeps few decoded copies in memory. */
+  async function uploadPendingInBackground(): Promise<void> {
+    const inFlight: THREE.Texture[] = [];
+    while (!disposed) {
+      for (const tex of takePendingTextureUploads(DECODE_AHEAD - inFlight.length)) {
+        predecodeTexture(tex);
+        inFlight.push(tex);
+      }
+      const next = inFlight.shift();
+      if (!next) return;
+      await uploadTextureSliced(renderer, next, nextIdle);
     }
   }
 
@@ -368,6 +425,7 @@ export function createApp(config: AppConfig): P3RApp {
   function renderFrame(frame = clock.frame): void {
     // Realtime only: keep the previous frame on canvas while the target sub-state's textures load (no blank/flat boxes).
     if (awaitingPreloadFor !== null) return;
+    setLiveSubframe(clock.subframe);
     const current = fsm.state().screenId;
     const active = screens.get(current);
     const wipe = campWipe.active(current, frame);
@@ -377,11 +435,13 @@ export function createApp(config: AppConfig): P3RApp {
       const oldSurface = surfaces.surface('wipe-old');
       const newSurface = surfaces.surface('wipe-new');
       const activeWipeKey = `${wipeSeq}:${wipe.from}->${current}`;
+      const freezeOutgoing = wipe.from === 'root' && mode !== 'realtime';
       const needOldRender = mode !== 'realtime' || capturedWipeKey !== activeWipeKey;
       try {
         if (needOldRender) {
           setScreenOutputTarget(oldSurface);
-          outgoing.render(frame);
+          // The game freezes the root when it leaves; the return wipe keeps the sub-screen running.
+          outgoing.render(freezeOutgoing ? frame - wipe.elapsed : frame);
           capturedWipeKey = activeWipeKey;
         }
         setScreenOutputTarget(newSurface);
@@ -391,7 +451,7 @@ export function createApp(config: AppConfig): P3RApp {
       }
       campWipeRenderer ??= createCampWipeRenderer(renderer);
       if (wipe.from === 'root') {
-        campWipeRenderer.render(oldSurface.texture, newSurface.texture, campWipeHole(wipe.from, wipe.elapsed));
+        campWipeRenderer.render(oldSurface.texture, newSurface.texture, wipe.elapsed);
       } else {
         campWipeRenderer.renderClose(oldSurface.texture, newSurface.texture, wipe.elapsed);
       }
@@ -540,6 +600,13 @@ export function createApp(config: AppConfig): P3RApp {
       { screenId: 'socialLink', subStateId: 'socialLink.list' },
       { screenId: 'persona', subStateId: 'persona.list' },
     ];
+    /** Image files come down in their own chain, so the network never waits for the GPU uploads below. */
+    const downloadScreenImages = async (ids: readonly SubStateId[]): Promise<void> => {
+      for (const id of ids) {
+        if (disposed) return;
+        await preloadState(id).catch(() => undefined);
+      }
+    };
     let pendingWarmScreen: ScreenId | null = null;
     const warmStepDelayMs = runtimeMeas.loadingIndicatorDelayMs;
     const drainStepDelayMs = runtimeMeas.prefetchStepDelayMs / runtimeMeas.loadingIndicatorDelayMs > 0
@@ -560,20 +627,22 @@ export function createApp(config: AppConfig): P3RApp {
       idle(() => {
         if (disposed) return;
         const curScreen = fsm.state().screenId;
-        if (awaitingPreloadFor !== null || campWipe.active(curScreen, clock.frame) !== null || curScreen !== 'root') {
+        if (awaitingPreloadFor !== null || campWipe.active(curScreen, clock.frame) !== null) {
           idlePrefetchTimer = setTimeout(runNext, warmStepDelayMs);
           return;
         }
         if (hasPendingTextureUploads()) {
-          uploadPendingTextures(2);
-          idlePrefetchTimer = setTimeout(runNext, 1);
+          void uploadPendingInBackground().then(() => {
+            if (!disposed) idlePrefetchTimer = setTimeout(runNext, 1);
+          });
           return;
         }
         if (pendingWarmScreen !== null) {
           const targetId = pendingWarmScreen;
           pendingWarmScreen = null;
-          warmScreenRender(targetId);
-          idlePrefetchTimer = setTimeout(runNext, 1);
+          void warmScreenRender(targetId).then(() => {
+            if (!disposed) idlePrefetchTimer = setTimeout(runNext, 1);
+          });
           return;
         }
         const next = queue.shift();
@@ -598,15 +667,24 @@ export function createApp(config: AppConfig): P3RApp {
     idlePrefetchTimer = setTimeout(() => {
       const targetCharId = getPlaygroundState().characterId;
       void characterAssetPool.prefetchCharacter(targetCharId).catch(() => undefined);
+      void downloadScreenImages(queue.map((entry) => entry.subStateId));
       runNext();
     }, runtimeMeas.prefetchInitialDelayMs);
   }
 
+  if (loadingBadgeEl) loadingBadgeEl.style.display = 'block';
   const rootScreen = screens.get('root');
   const ready = Promise.all([
     preloadState('root.idle'),
+    // A replay may jump to any screen as soon as it is ready, so it waits for the fonts the root does not need.
+    mode === 'deterministic' ? loadBootFonts() : Promise.resolve(),
     rootScreen?.preload?.('root.idle') ?? Promise.resolve(),
-  ]).then(() => {
+  ]).then(async () => {
+    if (mode === 'realtime') {
+      const immediately = (): Promise<void> => Promise.resolve();
+      await Promise.all(takePendingTextureUploads().map((tex) => uploadTextureSliced(renderer, tex, immediately)));
+    }
+  }).then(() => {
     if (mode === 'realtime') {
       uploadPendingTextures();
       const warmOld = surfaces.surface('wipe-old');
@@ -618,8 +696,13 @@ export function createApp(config: AppConfig): P3RApp {
         setScreenOutputTarget(null);
       }
       campWipeRenderer ??= createCampWipeRenderer(renderer);
-      campWipeRenderer.render(warmOld.texture, warmNew.texture, campWipeHole('root', 1));
+      campWipeRenderer.render(warmOld.texture, warmNew.texture, 1);
       campWipeRenderer.renderClose(warmOld.texture, warmNew.texture, 1);
+    }
+    if (mode === 'realtime') {
+      if (loadingBadgeEl) loadingBadgeEl.style.display = 'none';
+      // The clock ran while files loaded; without this the opening would start somewhere in its middle.
+      if (fsm.state().screenId === 'root' && fsm.state().enteredAt === 0) clock.reset(0);
     }
     isReady = true;
     renderFrame(clock.frame);

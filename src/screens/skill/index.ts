@@ -15,7 +15,6 @@ import {
   plg,
   sprites,
   text,
-  uim,
 } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
 import type { RgbaTuple } from '../../render/color';
@@ -32,15 +31,21 @@ import {
   type LayerDef,
 } from '../../render/compositor';
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
-import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
+import { createSpriteBatch, drawSprite, drawSpriteSlantedEnd, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import {
+  buildTextRun,
+  glyphRunCanvasHeight,
   layoutText,
   renderGlyphRunToTexture,
+  type RenderTextOptions,
   type GlyphPosition,
   type GlyphRun,
 } from '../../render/text';
-import { createUimPlayer } from '../../render/uim';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { CAMP_COMMON } from '../shared/campCommon';
+import { createGuidePrompt } from '../shared/guidePrompt';
+import { drawPartyRow, partyRowDropFrames, partyRowDropY, partyRowPolygons } from '../shared/partyPanel';
+import { charaShadowOffset } from '../shared/charaShadow';
 import { evaluateAnimFrames, evaluateEasing } from '../shared/easing';
 import {
   clearKeyHelpHitRegions,
@@ -115,7 +120,6 @@ interface SkillLayoutMeasurement {
     readonly costWedgeYellow: RgbaTuple;
     readonly silhouetteGrey: RgbaTuple;
     readonly helpShadow: RgbaTuple;
-    readonly guideBacking: RgbaTuple;
     readonly guideNavy: RgbaTuple;
     readonly charaShadowNavy: RgbaTuple;
     readonly charaHighlightTint: RgbaTuple;
@@ -165,10 +169,10 @@ interface SkillLayoutMeasurement {
     readonly badgeBoxBotX: number;
     readonly redCursorDx: number;
     readonly redCursorDy: number;
+    readonly redCursorDelayFrames: number;
     readonly redCursorLeftX: number;
     readonly nameX: number;
     readonly nameY: number;
-    readonly nameFontSize: number;
     readonly slashSpriteIndex: number;
     readonly slashX: number;
     readonly slashY: number;
@@ -205,6 +209,7 @@ interface SkillLayoutMeasurement {
   };
   readonly skillList: {
     readonly startX: number;
+    readonly partyFocusShiftX: number;
     readonly startY: number;
     readonly rowPitchX: number;
     readonly rowPitchY: number;
@@ -214,7 +219,6 @@ interface SkillLayoutMeasurement {
     readonly attrIconSprites: Record<string, number>;
     readonly nameOffsetX: number;
     readonly nameOffsetY: number;
-    readonly nameFontSize: number;
     readonly highlightLeftTopX: number;
     readonly highlightLeftBotX: number;
     readonly highlightRightX: number;
@@ -228,20 +232,15 @@ interface SkillLayoutMeasurement {
     readonly costHeaderScale: number;
     readonly costPillX: number;
     readonly costPillY: number;
-    readonly costPillWidth: number;
-    readonly costPillHeight: number;
-    readonly costPillSlant: number;
-    readonly costWedgeSpriteIndex: number;
-    readonly costWedgeOffsetX: number;
-    readonly costWedgeOffsetY: number;
-    readonly costWedgeScaleX: number;
-    readonly costWedgeScaleY: number;
+    readonly costPillSpriteIndex: number;
+    readonly costWedgeTopX: number;
+    readonly costWedgeBottomX: number;
     readonly costSpSpriteIndex: number;
     readonly costSpOffsetX: number;
     readonly costSpOffsetY: number;
     readonly costSpScale: number;
     readonly costDigitStartIndex: number;
-    readonly costDigitRightX: number;
+    readonly costDigitCentreX: number;
     readonly costDigitOffsetY: number;
     readonly costDigitScale: number;
     readonly costDigitAdvance: number;
@@ -257,84 +256,76 @@ interface SkillLayoutMeasurement {
     readonly infoScale: number;
     readonly descX: number;
     readonly descY: number;
-    readonly descFontSize: number;
+    readonly descLineShiftX: number;
     readonly descMaxWidth: number;
     readonly descLineHeight: number;
   };
   readonly guide: {
-    readonly labelSpriteIndex: number;
-    readonly labelX: number;
-    readonly labelY: number;
-    readonly labelScale: number;
-    readonly lineSpriteIndex: number;
-    readonly lineX: number;
-    readonly lineY: number;
-    readonly lineScaleX: number;
-    readonly lineScaleY: number;
-    readonly promptX: number;
-    readonly promptY: number;
-    readonly promptScale: number;
     readonly partyPromptSpriteIndex: number;
     readonly skillPromptSpriteIndex: number;
     readonly targetPromptSpriteIndex: number;
-    readonly shadowOffsetX: number;
-    readonly shadowOffsetY: number;
-    readonly backingPolygon: readonly number[];
+    readonly promptX: number;
+    readonly promptY: number;
   };
   readonly timing: {
     readonly enterMaskFrames: number;
     readonly focusFadeFrames: number;
+    readonly listFocusSlideFrames: number;
+    readonly listFocusSlideExponent: number;
   };
   readonly evokerCrosshair: {
     readonly bones: readonly string[];
     readonly fallbackAnchorX: number;
     readonly fallbackAnchorY: number;
-    readonly unitRadius: number;
-    readonly spinStepDeg: number;
+    readonly offsetX: number;
+    readonly offsetY: number;
+    readonly restAngleDeg: number;
+    readonly entryOffsetDeg: number;
+    readonly entryWaitFrames: number;
+    readonly entryFrames: number;
+    readonly spinOffsetDeg: number;
     readonly spinDurationFrames: number;
-    readonly opacity: number;
-    readonly color: RgbaTuple;
+    readonly streaks: readonly StreakSprite[];
   };
 }
 
-export interface CrosshairSpinState {
-  readonly fromRad: number;
-  readonly targetRad: number;
-  readonly startFrame: number;
+/** One light streak sprite; the pivot (sprite pixels) sits on the shared centre at the gun. */
+interface StreakSprite {
+  readonly spriteIndex: number;
+  readonly pivotX: number;
+  readonly pivotY: number;
+  /** Turn against the upper-left to lower-right streak. */
+  readonly angleDeg: number;
 }
 
-export function createCrosshairSpinState(): CrosshairSpinState {
-  return { fromRad: 0, targetRad: 0, startFrame: 0 };
+/** Progress of the skill list slide `elapsed` frames after the focus left (or came back to) the party panel. */
+export function partyFocusSlide(elapsed: number, frames: number): number {
+  const remaining = 1 - Math.min(1, Math.max(0, (elapsed + 1) / frames));
+  return 1 - Math.pow(remaining, SKILL_MEAS.timing.listFocusSlideExponent);
 }
 
-export function evalCrosshairAngleRad(
-  spin: CrosshairSpinState,
-  frame: number,
-  durationFrames: number,
-  _stepDeg: number,
-  reducedMotion: boolean,
-): number {
-  if (reducedMotion || durationFrames <= 0) return spin.targetRad;
-  const t = Math.min(1, Math.max(0, (frame - spin.startFrame) / durationFrames));
-  if (t >= 1) return spin.targetRad;
-  const eased = evaluateEasing('EaseInOut', t);
-  return spin.fromRad + (spin.targetRad - spin.fromRad) * eased;
+/** Symmetric ease in and out: the measured streak angles follow it, unlike the shared EaseInOut fit. */
+function easeInOutQuad(progress: number): number {
+  const t = THREE.MathUtils.clamp(progress, 0, 1);
+  return t < HALF ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
 }
 
-export function advanceCrosshairSpin(
-  spin: CrosshairSpinState,
-  frame: number,
-  durationFrames: number,
-  stepDeg: number,
-  reducedMotion: boolean,
-): CrosshairSpinState {
-  const currentRad = evalCrosshairAngleRad(spin, frame, durationFrames, stepDeg, reducedMotion);
-  const nextTarget = spin.targetRad + THREE.MathUtils.degToRad(stepDeg);
-  return {
-    fromRad: reducedMotion ? nextTarget : currentRad,
-    targetRad: nextTarget,
-    startFrame: frame,
-  };
+/** Streaks jump `offsetDeg` back, then ease to the rest angle (GunRefRotAnimType EaseInOut). */
+function streakAngleRad(offsetDeg: number, progress: number): number {
+  const rest = SKILL_MEAS.evokerCrosshair.restAngleDeg;
+  return THREE.MathUtils.degToRad(rest - offsetDeg * (1 - easeInOutQuad(progress)));
+}
+
+/** Streak angle `elapsed` frames after the screen opened. */
+export function streakEntryAngleRad(elapsed: number): number {
+  const ec = SKILL_MEAS.evokerCrosshair;
+  return streakAngleRad(ec.entryOffsetDeg, (elapsed - ec.entryWaitFrames) / ec.entryFrames);
+}
+
+/** Streak angle `elapsed` frames after a selection input; always ends with the long arm at the lower left. */
+export function streakSpinAngleRad(elapsed: number): number {
+  const ec = SKILL_MEAS.evokerCrosshair;
+  return streakAngleRad(ec.spinOffsetDeg, elapsed / ec.spinDurationFrames);
 }
 
 const SKILL_MEAS = measurements['skill-layout'] as SkillLayoutMeasurement;
@@ -506,11 +497,8 @@ function createPolygonGeometry(verts: readonly number[]): THREE.BufferGeometry {
     positions[dst + 2] = 0;
   }
   geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  if (vertCount === 3) {
-    geom.setIndex([0, 1, 2]);
-  } else {
-    geom.setIndex([0, 1, 2, 0, 2, 3]);
-  }
+  const outline = Array.from({ length: vertCount }, (_, i) => new THREE.Vector2(verts[i * 2], verts[i * 2 + 1]));
+  geom.setIndex(THREE.ShapeUtils.triangulateShape(outline, []).flat());
   return geom;
 }
 
@@ -534,7 +522,8 @@ function createTopDownQuad(width: number, height: number): THREE.BufferGeometry 
   return geom;
 }
 
-function wrapGlyphRun(run: GlyphRun, maxWidth: number, lineHeight: number): GlyphRun {
+function wrapGlyphRun(run: GlyphRun, maxWidth: number, lineHeight: number, lineShiftX: number): GlyphRun {
+  const originX = Math.max(0, -lineShiftX);
   const words: GlyphPosition[][] = [];
   let currentWord: GlyphPosition[] = [];
   for (const g of run.glyphs) {
@@ -569,7 +558,7 @@ function wrapGlyphRun(run: GlyphRun, maxWidth: number, lineHeight: number): Glyp
     for (const g of word) {
       outGlyphs.push({
         ...g,
-        x: cursorX + g.leftAdjustment,
+        x: originX + line * lineShiftX + cursorX + g.leftAdjustment,
         y: line * lineHeight,
         line,
       });
@@ -581,57 +570,9 @@ function wrapGlyphRun(run: GlyphRun, maxWidth: number, lineHeight: number): Glyp
   return {
     ...run,
     lineCount: line + 1,
-    width: Math.max(1, maxLineW + run.italicOffset),
+    width: Math.max(1, originX + maxLineW + run.italicOffset),
     height: Math.max(run.fontSize, line * lineHeight + run.fontSize),
     glyphs: outGlyphs,
-  };
-}
-
-function buildDirectTextRun(
-  label: string,
-  fontId: string,
-  fontSize: number,
-): GlyphRun {
-  const faceKey = fontId.replace(/^Font_/, '').replace(/_Font$/, '');
-  const faces = fonts.faces as Record<string, { family: string }>;
-  const family = faces[faceKey]?.family ?? faceKey;
-  const ctx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
-  if (ctx) {
-    ctx.font = `${fontSize}px "${family}"`;
-  }
-
-  const glyphs: GlyphPosition[] = [];
-  let cursorX = 0;
-  for (const ch of label) {
-    const baseAdvance = ctx ? ctx.measureText(ch).width : fontSize * HALF;
-    glyphs.push({
-      char: ch,
-      codePoint: ch.codePointAt(0) ?? 0,
-      x: cursorX,
-      y: 0,
-      line: 0,
-      baseAdvance,
-      leftAdjustment: 0,
-      rightAdjustment: 0,
-      advance: baseAdvance,
-    });
-    cursorX += baseAdvance;
-  }
-
-  return {
-    text: label,
-    fontId,
-    fontFamily: family,
-    fontSize,
-    scale: 1,
-    widthScale: 1,
-    columnOffset: 0,
-    rowOffset: 0,
-    italicOffset: 0,
-    lineCount: 1,
-    width: Math.max(1, cursorX),
-    height: Math.max(1, fontSize),
-    glyphs,
   };
 }
 
@@ -650,7 +591,10 @@ export function createSkillScreen(): SkillScreenModule {
   let campOpenFrame = SKILL_MEAS.backdrop.campInStartFrame;
   let screenEnterFrame = 0;
   let focusChangeFrame = 0;
-  let crosshairSpin = createCrosshairSpinState();
+  let listAtParty = true;
+  let listShiftStart = Number.NEGATIVE_INFINITY;
+  /** Frame of the last selection input that turned the streaks, if any since the screen opened. */
+  let streakSpinFrame: number | null = null;
 
   let compositor: Compositor | null = null;
   let backdrop: CampBackdrop | null = null;
@@ -765,31 +709,24 @@ export function createSkillScreen(): SkillScreenModule {
   const charaBlitMesh = createMesh2D(charaQuadGeom, charaBlitMat, 0, 0, 0);
   charaScene.add(charaBlitMesh);
 
-  const gunLoopPlayer = createUimPlayer(uim.UIM_UI_Camp_Skill_Gun_Loop);
-  const gunLoopGeom = gunLoopPlayer.geometryAt(0);
   const ec = SKILL_MEAS.evokerCrosshair;
-  const crosshairMat = createBasicMaterial2D({ opacity: ec.opacity });
-  setBasicColor(crosshairMat, ec.color);
   const crosshairGroup = new THREE.Group();
-  const QUARTER_TURN_COUNT = 4;
-  for (let k = 0; k < QUARTER_TURN_COUNT; k += 1) {
-    const streak = createMesh2D(gunLoopGeom, crosshairMat, 0, 0, 0);
-    streak.rotation.z = k * (Math.PI / 2);
-    streak.frustumCulled = false;
-    crosshairGroup.add(streak);
+  const streakBatch = createSpriteBatch();
+  for (const streak of ec.streaks) {
+    const frame = campFrames[streak.spriteIndex];
+    drawSprite(streakBatch, frame, {
+      x: 0,
+      y: 0,
+      originX: streak.pivotX / frame.width,
+      originY: streak.pivotY / frame.height,
+      angleDeg: streak.angleDeg,
+    });
   }
   crosshairGroup.position.set(ec.fallbackAnchorX, ec.fallbackAnchorY, 0);
   crosshairScene.add(crosshairGroup);
 
   function triggerCrosshairSpin(frame: number): void {
-    const reduced = appRef ? isReducedMotion(appRef.clock.mode) : false;
-    crosshairSpin = advanceCrosshairSpin(
-      crosshairSpin,
-      frame,
-      ec.spinDurationFrames,
-      ec.spinStepDeg,
-      reduced,
-    );
+    streakSpinFrame = frame;
   }
 
   const LINEAR_WHITE = srgbToLinearTuple(SKILL_MEAS.colors.white);
@@ -799,13 +736,11 @@ export function createSkillScreen(): SkillScreenModule {
   const LINEAR_COST_DIGIT = srgbToLinearTuple(SKILL_MEAS.colors.costDigitYellow);
   const LINEAR_COST_WEDGE = srgbToLinearTuple(SKILL_MEAS.colors.costWedgeYellow);
 
-  const guideBackingMat = createBasicMaterial2D({ opacity: SKILL_MEAS.colors.guideBacking[3] });
-  setBasicColor(guideBackingMat, SKILL_MEAS.colors.guideBacking);
-  const guideBackingGeom = createPolygonGeometry(SKILL_MEAS.guide.backingPolygon);
-  const releaseGuideBackingMat = guardPooledDispose(guideBackingMat);
-  const releaseGuideBackingGeom = guardPooledDispose(guideBackingGeom);
-  const guideBackingMesh = createMesh2D(guideBackingGeom, guideBackingMat, 0, 0, 0);
+  const guidePrompt = createGuidePrompt();
+  const rowShadowMat = createBasicMaterial2D({ opacity: 1 });
+  setBasicColor(rowShadowMat, CAMP_COMMON.colors.selectedShadow);
 
+  const portraitBatch = createSpriteBatch();
   const panelBatch = createSpriteBatch();
   const listBatch = createSpriteBatch();
   const guideBatch = createSpriteBatch();
@@ -838,13 +773,14 @@ export function createSkillScreen(): SkillScreenModule {
     cacheKey: string,
     buildRun: () => GlyphRun,
     color: RgbaTuple,
+    glow?: RenderTextOptions['glow'],
   ): { tex: THREE.CanvasTexture; w: number; h: number } | null {
     if (typeof document === 'undefined') return null;
     const hit = textTextureCache.get(cacheKey);
     if (hit) return hit;
     const run = buildRun();
-    const tex = renderGlyphRunToTexture(run, { color, flipY: false });
-    const entry = { tex, w: Math.ceil(run.width), h: Math.ceil(run.height) };
+    const tex = renderGlyphRunToTexture(run, { color, flipY: false, glow });
+    const entry = { tex, w: Math.ceil(run.width), h: glyphRunCanvasHeight(run) };
     textTextureCache.set(cacheKey, entry);
     return entry;
   }
@@ -869,6 +805,7 @@ export function createSkillScreen(): SkillScreenModule {
     if (uiTexturesPromise) return uiTexturesPromise;
     const urls = new Set<string>([
       ...sprites.SPR_UI_Camp.textures,
+      ...sprites.SPR_UI_ItemIcon_00_XSX.textures,
       ...getKeyHelpTextureUrls(),
     ]);
     const maskUrl = assets[HERO_MASK_KEY];
@@ -878,7 +815,7 @@ export function createSkillScreen(): SkillScreenModule {
       ...[...urls].map(async (url) => {
         const img = await loadTextureImage(url);
         if (img) {
-          const tex = createImageTexture(img, false);
+          const tex = createImageTexture(img, false, { colorSpace: THREE.SRGBColorSpace });
           uiTextures.set(url, tex);
           if (maskUrl && url === maskUrl) {
             charaBlitMat.uniforms.uHeroMaskTex.value = tex;
@@ -886,7 +823,9 @@ export function createSkillScreen(): SkillScreenModule {
           }
         }
       }),
-    ]).then(() => undefined);
+    ]).then(() => {
+      crosshairGroup.add(streakBatch.buildMeshes(resolveUiTexture));
+    });
     return uiTexturesPromise;
   }
 
@@ -946,6 +885,8 @@ export function createSkillScreen(): SkillScreenModule {
         { id: 'skill-chara3d', target: null, blendMode: 'normal', scene: charaScene, camera: cam },
         { id: 'skill-crosshair', target: null, blendMode: 'normal', scene: crosshairScene, camera: cam },
         { id: 'skill-right-wedge', target: null, blendMode: 'normal', scene: rightWedgeScene, camera: cam },
+        // MB_UI_P_Hologram shards: hard light over the scene; the game never shows them on the party rows or the list.
+        ...backdrop.buildHologramLayers(cam),
         { id: 'skill-poly-under', target: null, blendMode: 'normal', scene: polyUnderScene, camera: cam },
         { id: 'skill-panel-spr', target: null, blendMode: 'normal', scene: panelSprScene, camera: cam },
         { id: 'skill-list-poly', target: null, blendMode: 'normal', scene: listPolyScene, camera: cam },
@@ -953,8 +894,6 @@ export function createSkillScreen(): SkillScreenModule {
         { id: 'skill-text-overlay', target: null, blendMode: 'normal', scene: textOverlayScene, camera: cam },
         { id: 'skill-guide-spr', target: null, blendMode: 'normal', scene: guideSprScene, camera: cam },
       ];
-      // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
-      layers.push(...backdrop.buildHologramLayers(cam));
       compositor = createCompositor(appRef.renderer, layers);
     }
   }
@@ -983,18 +922,19 @@ export function createSkillScreen(): SkillScreenModule {
     }
   }
 
-  function drawRightAlignedDigitString(
+  function drawCentredDigitString(
     batch: SpriteBatch,
     value: number,
     startSpriteIdx: number,
-    rightX: number,
+    centreX: number,
     y: number,
     scale: number,
     advance: number,
     color: RgbaTuple,
   ): void {
     const str = String(Math.max(0, Math.floor(value)));
-    const startX = rightX - str.length * advance;
+    const lastWidth = campFrames[startSpriteIdx].width * scale;
+    const startX = centreX - ((str.length - 1) * advance + lastWidth) * HALF;
     drawDigitString(batch, value, startSpriteIdx, startX, y, scale, advance, color);
   }
 
@@ -1190,7 +1130,7 @@ export function createSkillScreen(): SkillScreenModule {
     campOpenFrame = SKILL_MEAS.backdrop.campInStartFrame;
     screenEnterFrame = 0;
     focusChangeFrame = 0;
-    crosshairSpin = createCrosshairSpinState();
+    streakSpinFrame = null;
   }
 
   function onAction(action: Action, frame: number): boolean | void {
@@ -1382,51 +1322,32 @@ export function createSkillScreen(): SkillScreenModule {
         void charaStage.play(targetAnim, animStart);
       }
 
-      const silT = reducedMotion
-        ? 1
-        : evaluateAnimFrames(
-            String(skillParams.SkillSilhouetteAnimType),
-            elapsedEnter,
-            Number(skillParams.SkillSilhouetteWait),
-            Number(skillParams.SkillSilhouetteFrame),
-          );
-      const silOrig = skillParams.SkillSilhouetteOriginal as { X: number; Y: number };
-      const silTarg = skillParams.SkillSilhouetteTarget as { X: number; Y: number };
-      const silX = silOrig.X + (silTarg.X - silOrig.X) * silT;
-      const silY = silOrig.Y + (silTarg.Y - silOrig.Y) * silT;
-      silhouetteMesh.visible = silT > 0;
+      const shadow = charaShadowOffset(skillParams, 'Skill', reducedMotion ? Infinity : elapsedEnter);
+      silhouetteMesh.visible = shadow !== null;
       silhouetteMesh.position.set(
-        SKILL_MEAS.backdrop.heroOffsetX + silX,
-        SKILL_MEAS.backdrop.heroOffsetY + silY,
+        SKILL_MEAS.backdrop.heroOffsetX + (shadow?.x ?? 0),
+        SKILL_MEAS.backdrop.heroOffsetY + (shadow?.y ?? 0),
         0,
       );
 
       charaBlitMesh.position.set(SKILL_MEAS.backdrop.heroOffsetX, SKILL_MEAS.backdrop.heroOffsetY, 0);
     }
 
-    // Gun reflection loop timing + 4-streak Evoker crosshair projected onto Makoto's hand bone
-    const gunFrame = reducedMotion ? 0 : elapsedEnter % Math.max(1, gunLoopPlayer.frameCount);
-    gunLoopPlayer.updateGeometryAt(gunFrame, gunLoopGeom);
-    const evokerAnchor = charaStage?.projectBoneToCanvas(ec.bones) ?? {
+    // Three native light streaks around the Evoker: they sweep in, and turn again on every selection.
+    const evokerAnchor = charaStage?.projectBoneToCanvas(ec.bones, frame) ?? {
       x: ec.fallbackAnchorX,
       y: ec.fallbackAnchorY,
     };
-    const gunScale = Number(skillParams.GunRefOffset) / ec.unitRadius;
-    crosshairGroup.position.set(evokerAnchor.x, evokerAnchor.y, 0);
-    crosshairGroup.scale.set(gunScale, gunScale, 1);
-    crosshairGroup.rotation.z = evalCrosshairAngleRad(
-      crosshairSpin,
-      frame,
-      ec.spinDurationFrames,
-      ec.spinStepDeg,
-      reducedMotion,
-    );
+    crosshairGroup.position.set(evokerAnchor.x + ec.offsetX, evokerAnchor.y + ec.offsetY, 0);
+    if (reducedMotion) {
+      crosshairGroup.rotation.z = THREE.MathUtils.degToRad(ec.restAngleDeg);
+    } else {
+      crosshairGroup.rotation.z =
+        streakSpinFrame === null ? streakEntryAngleRad(elapsedEnter) : streakSpinAngleRad(frame - streakSpinFrame);
+    }
 
     const settleFrames =
-      Number(skillParams.SkillPartyWait ?? 0) +
-      partyMembers.length * Number(skillParams.SkillPartyInterval ?? 1) +
-      Number(skillParams.SkillPartyFrame ?? 1) +
-      4;
+      Math.max(partyRowDropFrames(partyMembers.length), SKILL_MEAS.partyPanel.redCursorDelayFrames) + 4;
     const isSettled = elapsedEnter > settleFrames && frame - focusChangeFrame > settleFrames;
     const hpSpKey = partyMembers.map((m) => `${m.hp}/${m.sp}:${m.skills.join('+')}`).join(',');
     const uiKey = `${focusMode}|${selectedPartyIndex}|${selectedSkillIndex}|${selectedTargetIndex}|${hpSpKey}|${getKeyHelpGlyphPlatform()}`;
@@ -1441,25 +1362,23 @@ export function createSkillScreen(): SkillScreenModule {
     clearSceneMeshes(polyUnderScene, false);
     clearSceneMeshes(listPolyScene, false);
     clearSceneMeshes(textOverlayScene, true);
+    portraitBatch.clear();
     panelBatch.clear();
     listBatch.clear();
     guideBatch.clear();
 
-    const pp = SKILL_MEAS.partyPanel;
-    const partyAnimType = String(skillParams.SkillPartyAnimType);
-    const partyWait = Number(skillParams.SkillPartyWait);
-    const partyFrame = Number(skillParams.SkillPartyFrame);
-    const partyInterval = Number(skillParams.SkillPartyInterval);
+    const pp = CAMP_COMMON.partyRow;
+    const redRow = SKILL_MEAS.partyPanel;
     const chosenSkills = getActiveMemberSkills();
     const activeSkill = chosenSkills[selectedSkillIndex];
 
     for (let i = 0; i < partyMembers.length; i++) {
       const member = partyMembers[i];
-      const rowT = evaluateAnimFrames(partyAnimType, elapsedEnter, partyWait + i * partyInterval, partyFrame);
-      if (rowT <= 0) continue;
+      const dropY = reducedMotion ? 0 : partyRowDropY(elapsedEnter, i, partyMembers.length, inDist);
+      if (dropY === null) continue;
 
-      const rowX = pp.startX + (1 - rowT) * inDist;
-      const rowY = pp.startY + i * pp.rowPitchY;
+      const rowX = 0;
+      const rowY = pp.startY + i * pp.pitchY + dropY;
       const isCasterSelected = i === selectedPartyIndex;
       const isTargetSelected =
         focusMode === 'target' &&
@@ -1467,184 +1386,52 @@ export function createSkillScreen(): SkillScreenModule {
       const isHighlighted = isCasterSelected || isTargetSelected;
 
       // Red cursor behind selected party row
-      if (isCasterSelected && focusMode === 'party') {
-        const rx = rowX + pp.redCursorLeftX + pp.redCursorDx;
-        const ry = rowY + pp.redCursorDy;
-        const rTop = rowX + pp.barRightTopX + pp.redCursorDx;
-        const rBot = rowX + pp.barRightBotX + pp.redCursorDx;
+      if (isCasterSelected && focusMode === 'party' && (reducedMotion || elapsedEnter >= redRow.redCursorDelayFrames)) {
+        const rx = rowX + redRow.redCursorLeftX + redRow.redCursorDx;
+        const ry = rowY + redRow.redCursorDy;
+        const rTop = rowX + pp.barRightTopX + redRow.redCursorDx;
+        const rBot = rowX + pp.barRightBotX + redRow.redCursorDx;
         const redGeom = createPolygonGeometry([
           rx, ry,
           rTop, ry,
-          rBot, ry + pp.rowHeight,
-          rx, ry + pp.rowHeight,
+          rBot, ry + pp.height,
+          rx, ry + pp.height,
         ]);
         polyUnderScene.add(createMesh2D(redGeom, redMat, 0, 0, 0));
       }
 
-      // Extended solid bar (x=barExtendLeftX..barRightTopX/BotX)
-      const extMat = isHighlighted ? whiteMat : blackMat;
-      const extGeom = createPolygonGeometry([
-        rowX + pp.barExtendLeftX, rowY,
-        rowX + pp.barRightTopX, rowY,
-        rowX + pp.barRightBotX, rowY + pp.rowHeight,
-        rowX + pp.barExtendLeftX, rowY + pp.rowHeight,
-      ]);
-      polyUnderScene.add(createMesh2D(extGeom, extMat, 0, 0, 0));
-
-      // Black slanted backing behind LEADER / PARTY badge
-      const badgeBoxGeom = createPolygonGeometry([
-        rowX, rowY,
-        rowX + pp.badgeBoxTopX, rowY,
-        rowX + pp.badgeBoxBotX, rowY + pp.rowHeight,
-        rowX, rowY + pp.rowHeight,
-      ]);
-      polyUnderScene.add(createMesh2D(badgeBoxGeom, blackMat, 0, 0, 0));
-
-      // Portrait + panel sprite
-      const spriteMap =
-        focusMode === 'target' && isTargetSelected
-          ? pp.targetSprites
-          : isHighlighted
-            ? pp.selectedSprites
-            : pp.unselectedSprites;
-      const sprIdx = spriteMap[member.characterId] ?? pp.unselectedSprites[member.characterId];
-      const panelSpr = campFrames[sprIdx];
-      if (panelSpr) {
-        drawSprite(panelBatch, panelSpr, {
-          x: rowX + pp.portraitOffsetX,
-          y: rowY + pp.portraitOffsetY,
-          scaleX: pp.portraitScale,
-          scaleY: pp.portraitScale,
-          color: SKILL_MEAS.colors.white,
-        });
+      const placement = { x: rowX, y: rowY, selected: isHighlighted };
+      const polys = partyRowPolygons(member.roleId, placement);
+      if (polys.shadow && focusMode !== 'party') {
+        polyUnderScene.add(createMesh2D(createPolygonGeometry(polys.shadow), rowShadowMat, 0, 0, 0));
       }
-
-      // LEADER / PARTY badge
-      const badgeIdx = pp.badgeSprites[member.roleId];
-      const badgeSpr = badgeIdx !== undefined ? campFrames[badgeIdx] : undefined;
-      if (badgeSpr) {
-        drawSprite(panelBatch, badgeSpr, {
-          x: rowX + pp.badgeX,
-          y: rowY + pp.badgeY,
-          scaleX: pp.badgeScale,
-          scaleY: pp.badgeScale,
-          angleDeg: pp.badgeAngleDeg,
-          color: SKILL_MEAS.colors.white,
-        });
+      if (polys.roleBox) {
+        polyUnderScene.add(createMesh2D(createPolygonGeometry(polys.roleBox), blackMat, 0, 0, 0));
       }
+      polyUnderScene.add(
+        createMesh2D(createPolygonGeometry(polys.bar), isHighlighted ? whiteMat : blackMat, 0, 0, 0),
+      );
+      drawPartyRow(portraitBatch, panelBatch, member, placement);
 
-      // Character Name text (black on highlighted, white on unselected)
-      const nameColor = isHighlighted ? SKILL_MEAS.colors.black : SKILL_MEAS.colors.white;
-      addTextQuad(
-        textOverlayScene,
+      const nameEntry = getCachedTextTexture(
         `party-name:${member.characterId}:${isHighlighted ? 'hi' : 'lo'}`,
-        () => buildDirectTextRun(member.name, FONT_ID_SKIP, pp.nameFontSize),
-        nameColor,
-        rowX + pp.nameX,
-        rowY + pp.nameY,
-        rowT,
+        () => buildTextRun(member.name, FONT_ID_SKIP, CAMP_COMMON.textStyles.body),
+        isHighlighted ? SKILL_MEAS.colors.black : SKILL_MEAS.colors.white,
+        isHighlighted
+          ? { color: CAMP_COMMON.colors.selectedNameGlow, blurPx: pp.nameGlowBlurPx, passes: pp.nameGlowPasses }
+          : undefined,
       );
-
-      // Theme-colored diagonal '/' slash
-      const slashSpr = campFrames[pp.slashSpriteIndex];
-      const themeCol = srgbToLinearTuple(
-        SKILL_MEAS.colors.partyThemeColors[member.characterId] ?? SKILL_MEAS.colors.white,
-      );
-      if (slashSpr) {
-        drawSprite(panelBatch, slashSpr, {
-          x: rowX + pp.slashX,
-          y: rowY + pp.slashY,
-          scaleX: pp.slashScale,
-          scaleY: pp.slashScale,
-          color: themeCol,
-        });
+      if (nameEntry) {
+        textOverlayScene.add(
+          createMesh2D(
+            createTopDownQuad(nameEntry.w, nameEntry.h),
+            createBasicMaterial2D({ map: nameEntry.tex, opacity: 1 }),
+            rowX + pp.nameCentreX - nameEntry.w * HALF,
+            rowY + pp.nameY,
+            0,
+          ),
+        );
       }
-
-      // Lv label + digits
-      const lvSpr = campFrames[pp.lvSpriteIndex];
-      const lvCol = isHighlighted ? SKILL_MEAS.colors.black : SKILL_MEAS.colors.white;
-      if (lvSpr) {
-        drawSprite(panelBatch, lvSpr, {
-          x: rowX + pp.lvX,
-          y: rowY + pp.lvY,
-          scaleX: pp.lvScale,
-          scaleY: pp.lvScale,
-          color: lvCol,
-        });
-      }
-      drawDigitString(
-        panelBatch,
-        member.level,
-        pp.lvDigitStartIndex,
-        rowX + pp.lvDigitX,
-        rowY + pp.lvDigitY,
-        pp.lvDigitScale,
-        pp.lvDigitAdvance,
-        lvCol,
-      );
-
-      // HP label, underline, digits
-      const hpSpr = campFrames[pp.hpSpriteIndex];
-      const lineSpr = campFrames[pp.underlineSpriteIndex];
-      if (hpSpr) {
-        drawSprite(panelBatch, hpSpr, {
-          x: rowX + pp.hpX,
-          y: rowY + pp.hpY,
-          scaleX: pp.hpScale,
-          scaleY: pp.hpScale,
-          color: LINEAR_HP_CYAN,
-        });
-      }
-      if (lineSpr) {
-        drawSprite(panelBatch, lineSpr, {
-          x: rowX + pp.hpLineX,
-          y: rowY + pp.lineY,
-          scaleX: pp.lineScaleX,
-          scaleY: pp.lineScaleY,
-          color: LINEAR_HP_CYAN,
-        });
-      }
-      drawDigitString(
-        panelBatch,
-        member.hp,
-        pp.statDigitStartIndex,
-        rowX + pp.hpDigitX,
-        rowY + pp.statDigitY,
-        pp.statDigitScale,
-        pp.statDigitAdvance,
-        LINEAR_HP_CYAN,
-      );
-
-      // SP label, underline, digits
-      const spSpr = campFrames[pp.spSpriteIndex];
-      if (spSpr) {
-        drawSprite(panelBatch, spSpr, {
-          x: rowX + pp.spX,
-          y: rowY + pp.spY,
-          scaleX: pp.spScale,
-          scaleY: pp.spScale,
-          color: LINEAR_SP_YELLOW,
-        });
-      }
-      if (lineSpr) {
-        drawSprite(panelBatch, lineSpr, {
-          x: rowX + pp.spLineX,
-          y: rowY + pp.lineY,
-          scaleX: pp.lineScaleX,
-          scaleY: pp.lineScaleY,
-          color: LINEAR_SP_YELLOW,
-        });
-      }
-      drawDigitString(
-        panelBatch,
-        member.sp,
-        pp.statDigitStartIndex,
-        rowX + pp.spDigitX,
-        rowY + pp.statDigitY,
-        pp.statDigitScale,
-        pp.statDigitAdvance,
-        LINEAR_SP_YELLOW,
-      );
     }
 
     // 4. Skill List + COST column
@@ -1655,7 +1442,16 @@ export function createSkillScreen(): SkillScreenModule {
       Number(skillParams.SkillListWait),
       Number(skillParams.SkillListFrame),
     );
-    const listDx = (1 - listT) * -inDist;
+    // The list rests further right while the party is being chosen and slides in when the skill focus starts.
+    if (listAtParty !== (focusMode === 'party')) {
+      listAtParty = !listAtParty;
+      listShiftStart = focusChangeFrame;
+    }
+    const listFocusT = reducedMotion
+      ? 1
+      : partyFocusSlide(frame - listShiftStart, SKILL_MEAS.timing.listFocusSlideFrames);
+    const listShift = listAtParty ? listFocusT : 1 - listFocusT;
+    const listDx = (1 - listT) * -inDist + listShift * sl.partyFocusShiftX;
 
     if (chosenSkills.length === 0) {
       const noneSpr = campFrames[sl.noneSpriteIndex];
@@ -1671,7 +1467,7 @@ export function createSkillScreen(): SkillScreenModule {
     } else {
       const costHeaderSpr = campFrames[sl.costHeaderSpriteIndex];
       if (costHeaderSpr) {
-        drawSprite(listBatch, costHeaderSpr, {
+        drawSprite(panelBatch, costHeaderSpr, {
           x: sl.costHeaderX + listDx,
           y: sl.costHeaderY,
           scaleX: sl.costHeaderScale,
@@ -1716,7 +1512,7 @@ export function createSkillScreen(): SkillScreenModule {
 
         // Skill attribute icon
         const iconIdx = sl.attrIconSprites[String(sk.attr)] ?? sl.attrIconSprites['16'];
-        const iconSpr = campFrames[iconIdx];
+        const iconSpr = sprites.SPR_UI_ItemIcon_00_XSX.frames['0'][iconIdx];
         if (iconSpr) {
           drawSprite(listBatch, iconSpr, {
             x: rx + sl.iconOffsetX,
@@ -1738,32 +1534,25 @@ export function createSkillScreen(): SkillScreenModule {
         addTextQuad(
           textOverlayScene,
           `skill-name:${sk.skillId}:${isRowSelected ? 'sel' : isCastable ? 'unsel' : 'dim'}`,
-          () => layoutText(FONT_ID_SKIP, `names.DatSkillNameDataAsset.${sk.index}`, { fontSize: sl.nameFontSize }),
+          () => layoutText(FONT_ID_SKIP, `names.DatSkillNameDataAsset.${sk.index}`, CAMP_COMMON.textStyles.list),
           skColor,
           rx + sl.nameOffsetX,
           ry + sl.nameOffsetY,
         );
 
-        // Cost black pill + yellow SP corner wedge + digits + SP label
+        // Cost black pill + its yellow slanted end + digits + SP label
         const px = rx + sl.costPillX;
         const py = ry + sl.costPillY;
-        const pillGeom = createPolygonGeometry([
-          px, py,
-          px + sl.costPillWidth, py,
-          px + sl.costPillWidth + sl.costPillSlant, py + sl.costPillHeight,
-          px + sl.costPillSlant, py + sl.costPillHeight,
-        ]);
-        listPolyScene.add(createMesh2D(pillGeom, blackMat, 0, 0, 0));
-
-        const wedgeSpr = campFrames[sl.costWedgeSpriteIndex];
-        if (wedgeSpr) {
-          drawSprite(listBatch, wedgeSpr, {
-            x: px + sl.costWedgeOffsetX,
-            y: py + sl.costWedgeOffsetY,
-            scaleX: sl.costWedgeScaleX,
-            scaleY: sl.costWedgeScaleY,
-            color: LINEAR_COST_WEDGE,
-          });
+        const pillSpr = campFrames[sl.costPillSpriteIndex];
+        if (pillSpr) {
+          drawSprite(listBatch, pillSpr, { x: px, y: py, color: SKILL_MEAS.colors.black });
+          drawSpriteSlantedEnd(
+            listBatch,
+            pillSpr,
+            { x: px, y: py, color: LINEAR_COST_WEDGE },
+            sl.costWedgeTopX,
+            sl.costWedgeBottomX,
+          );
         }
 
         const spLabelSpr = campFrames[sl.costSpSpriteIndex];
@@ -1777,11 +1566,11 @@ export function createSkillScreen(): SkillScreenModule {
           });
         }
 
-        drawRightAlignedDigitString(
+        drawCentredDigitString(
           listBatch,
           sk.spCost,
           sl.costDigitStartIndex,
-          px + sl.costDigitRightX,
+          px + sl.costDigitCentreX,
           py + sl.costDigitOffsetY,
           sl.costDigitScale,
           sl.costDigitAdvance,
@@ -1807,11 +1596,11 @@ export function createSkillScreen(): SkillScreenModule {
           textOverlayScene,
           `skill-desc:${activeSkill.skillId}`,
           () => {
-            const rawRun = layoutText(FONT_ID_SKIP, helpKey, { fontSize: si.descFontSize });
-            return wrapGlyphRun(rawRun, si.descMaxWidth, si.descLineHeight);
+            const rawRun = layoutText(FONT_ID_SKIP, helpKey, CAMP_COMMON.textStyles.body);
+            return wrapGlyphRun(rawRun, si.descMaxWidth, si.descLineHeight, si.descLineShiftX);
           },
           SKILL_MEAS.colors.infoCyan,
-          si.descX,
+          si.descX + Math.min(0, si.descLineShiftX),
           si.descY,
         );
       }
@@ -1819,65 +1608,12 @@ export function createSkillScreen(): SkillScreenModule {
 
     // 5. Guide & KeyHelp
     const gd = SKILL_MEAS.guide;
-    const guideShadow = {
-      color: SKILL_MEAS.colors.helpShadow,
-      offsetX: gd.shadowOffsetX,
-      offsetY: gd.shadowOffsetY,
-    };
     const promptIdx =
       focusMode === 'target'
         ? gd.targetPromptSpriteIndex
         : focusMode === 'skill'
           ? gd.skillPromptSpriteIndex
           : gd.partyPromptSpriteIndex;
-    const promptSpr = campFrames[promptIdx];
-    if (promptSpr) {
-      drawSpriteWithShadow(
-        guideBatch,
-        promptSpr,
-        {
-          x: gd.promptX,
-          y: gd.promptY,
-          scaleX: gd.promptScale,
-          scaleY: gd.promptScale,
-          color: LINEAR_WHITE,
-        },
-        guideShadow,
-      );
-    }
-
-    const guideLabelSpr = campFrames[gd.labelSpriteIndex];
-    if (guideLabelSpr) {
-      drawSpriteWithShadow(
-        guideBatch,
-        guideLabelSpr,
-        {
-          x: gd.labelX,
-          y: gd.labelY,
-          scaleX: gd.labelScale,
-          scaleY: gd.labelScale,
-          color: LINEAR_WHITE,
-        },
-        guideShadow,
-      );
-    }
-
-    const guideLineSpr = campFrames[gd.lineSpriteIndex];
-    if (guideLineSpr) {
-      drawSpriteWithShadow(
-        guideBatch,
-        guideLineSpr,
-        {
-          x: gd.lineX,
-          y: gd.lineY,
-          scaleX: gd.lineScaleX,
-          scaleY: gd.lineScaleY,
-          color: LINEAR_WHITE,
-        },
-        guideShadow,
-      );
-    }
-
     drawKeyHelpBar(
       guideBatch,
       [
@@ -1888,13 +1624,15 @@ export function createSkillScreen(): SkillScreenModule {
     );
 
     clearSceneMeshes(panelSprScene, true);
-    panelSprScene.add(panelBatch.buildMeshes(resolveUiTexture));
+    const panelGroup = panelBatch.buildMeshes(resolveUiTexture);
+    panelGroup.renderOrder = 1;
+    panelSprScene.add(portraitBatch.buildMeshes(resolveUiTexture), panelGroup);
 
     clearSceneMeshes(listSprScene, true);
     listSprScene.add(listBatch.buildMeshes(resolveUiTexture));
 
     clearSceneMeshes(guideSprScene, true);
-    guideSprScene.add(guideBackingMesh);
+    guideSprScene.add(guidePrompt.build(promptIdx, gd.promptX, gd.promptY, resolveUiTexture));
     guideSprScene.add(guideBatch.buildMeshes(resolveUiTexture));
 
     compositor.render(frame);
@@ -1909,19 +1647,17 @@ export function createSkillScreen(): SkillScreenModule {
     clearSceneMeshes(panelSprScene, true);
     clearSceneMeshes(listSprScene, true);
     clearSceneMeshes(guideSprScene, true);
+    portraitBatch.clear();
     panelBatch.clear();
     listBatch.clear();
     guideBatch.clear();
-    releaseGuideBackingGeom();
-    releaseGuideBackingMat();
-    guideBackingGeom.dispose();
-    guideBackingMat.dispose();
+    guidePrompt.dispose();
+    rowShadowMat.dispose();
     leftWedgeGeom.dispose();
     bottomWedgeGeom.dispose();
     rightWedgeGeom.dispose();
     charaQuadGeom.dispose();
-    gunLoopGeom.dispose();
-    crosshairMat.dispose();
+    streakBatch.dispose?.();
     whiteMat.dispose();
     blackMat.dispose();
     redMat.dispose();

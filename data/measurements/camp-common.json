@@ -1,0 +1,122 @@
+{
+  "id": "camp-common",
+  "footageId": "4d6x1CIgLSc",
+  "frames": [440, 700],
+  "notes": "Elements shared by Camp sub-screens, template-matched against footage frames 440 (Skill) and 700 (Item) in 1920x1080 logical space. The game draws UI sprites at scale 1; both screens give the same party row to within 1 px.",
+  "textStyles": {
+    "list": {
+      "fontSize": 35,
+      "widthScale": 0.85,
+      "columnOffset": 2,
+      "spaceEm": 0.3
+    },
+    "body": {
+      "fontSize": 33,
+      "widthScale": 0.85,
+      "columnOffset": 1,
+      "spaceEm": 0.27
+    }
+  },
+  "colors": {
+    "white": [1, 1, 1, 1],
+    "black": [0, 0, 0, 1],
+    "hpCyan": [0.0, 0.95, 1.0, 1],
+    "spYellow": [1.0, 0.93, 0.2, 1],
+    "selectedNameGlow": [1.0, 0.95, 0.2, 1],
+    "selectedShadow": [0.7, 0.7, 0.7, 1]
+  },
+  "themeColors": {
+    "PC0001": [0.16, 0.62, 0.92, 1],
+    "PC0002": [0.68, 0.09, 0.63, 1],
+    "PC0003": [0.13, 0.2, 0.8, 1],
+    "PC0004": [0.6, 0.6, 0.6, 1],
+    "PC0005": [0.72, 0.1, 0.12, 1],
+    "PC0006": [0.15, 0.78, 0.25, 1],
+    "PC0007": [0.8, 0.74, 0.12, 1],
+    "PC0008": [0.9, 0.42, 0.12, 1],
+    "PC0009": [0.5, 0.49, 0.38, 1],
+    "PC0010": [0.68, 0.08, 0.2, 1]
+  },
+  "partyRowDrop": {
+    "notes": "Party rows on screen entry (footage skill f263-276, item f597-613; both give the same series). Each row falls from inDist (native SkillInDist / ItemInDist -100 px, upwards) and the BOTTOM row goes first. Offsets at 1280x720 per 60 fps frame: -67 -47 -32 -23 -15 -9 -6 -3 -1 0. The native row values are in 30 fps units: SkillPartyFrame 6 = 12 frames, SkillPartyInterval 1 = 2 frames between rows. Curve (CurveUp3) fitted as 1 - (1 - t)^3.85, max error 1.4 px at 1280x720.",
+    "frames": 12,
+    "intervalFrames": 2,
+    "exponent": 3.85
+  },
+  "partyRow": {
+    "startY": 114,
+    "pitchY": 90,
+    "height": 85,
+    "barLeftX": 300,
+    "barRightTopX": 840,
+    "barRightBotX": 827,
+    "roleBoxTopX": 130,
+    "roleBoxBotX": 118,
+    "roleCentreX": 74.5,
+    "roleCentreY": 40.5,
+    "roleAngleDeg": -28,
+    "roleSprites": {
+      "ROLE_LEADER": 240,
+      "ROLE_PARTY": 241,
+      "ROLE_NAVI": 242
+    },
+    "portraitX": 59,
+    "portraitY": -1,
+    "portraitScale": 0.42,
+    "portraitSprites": {
+      "PC0001": 200,
+      "PC0002": 201,
+      "PC0003": 202,
+      "PC0004": 203,
+      "PC0005": 204,
+      "PC0008": 205,
+      "PC0009": 206,
+      "PC0007": 207,
+      "PC0010": 208,
+      "PC0006": 209
+    },
+    "selectedPortraitOffset": 20,
+    "nameCentreX": 350,
+    "nameY": 28,
+    "nameGlowBlurPx": 5,
+    "slashSpriteIndex": 243,
+    "slashX": 457,
+    "slashY": 17,
+    "slashScale": 0.93,
+    "lvSpriteIndex": 258,
+    "lvX": 479,
+    "lvY": 56,
+    "lvDigitStart": 248,
+    "lvDigitX": 511,
+    "lvDigitY": 38,
+    "lvDigitAdvance": 20.5,
+    "hpSpriteIndex": 259,
+    "hpX": 573,
+    "hpY": 45,
+    "spSpriteIndex": 260,
+    "spX": 697,
+    "spY": 44,
+    "statDigitStart": 262,
+    "hpDigitX": 601.5,
+    "spDigitX": 725,
+    "statDigitY": 24,
+    "statDigitAdvance": 30,
+    "lineSpriteIndex": 261,
+    "hpLineX": 569,
+    "spLineX": 693,
+    "lineY": 59,
+    "lineShadowDx": 3,
+    "lineShadowDy": 3,
+    "selectedShadowDx": 7,
+    "selectedShadowDy": -3,
+    "nameGlowPasses": 3
+  },
+  "guide": {
+    "labelSpriteIndex": 176,
+    "labelDx": -3,
+    "labelDy": 40,
+    "lineSpriteIndex": 26,
+    "lineDx": 50,
+    "lineDy": 46
+  }
+}

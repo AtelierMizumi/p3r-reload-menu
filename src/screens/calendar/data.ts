@@ -58,13 +58,13 @@ export interface CalendarLayoutMeasurement {
     readonly bumperDisabled: RgbaTuple;
     readonly sunYellow: RgbaTuple;
     readonly iconDim: RgbaTuple;
-    readonly guideNavy: RgbaTuple;
-    readonly helpShadow: RgbaTuple;
     readonly jobModalBackdrop: RgbaTuple;
     readonly jobModalBg: RgbaTuple;
     readonly jobDetailText: RgbaTuple;
     readonly jobSelectedTint: RgbaTuple;
     readonly jobDimTint: RgbaTuple;
+    readonly moonGlowOrange: RgbaTuple;
+    readonly dateText: RgbaTuple;
   };
   readonly sprites: {
     readonly titleCalendar: number;
@@ -92,16 +92,10 @@ export interface CalendarLayoutMeasurement {
     readonly jobSun: number;
     readonly jobMoon: number;
     readonly promptPlansFg: number;
-    readonly promptPlansBg: number;
-    readonly guideLabel: number;
-    readonly guideLine: number;
     readonly chevronOutline: number;
     readonly chevronSolid: number;
-    readonly khCheckJobs: number;
-    readonly khBack: number;
-    readonly khClose: number;
-    readonly btnY: number;
-    readonly btnA: number;
+    readonly bumperLeft: number;
+    readonly bumperRight: number;
   };
   readonly bgShader: {
     readonly centerXNorm: number;
@@ -136,8 +130,9 @@ export interface CalendarLayoutMeasurement {
     readonly bumperLeftX: number;
     readonly bumperRightX: number;
     readonly bumperY: number;
-    readonly bumperFontSize: number;
     readonly monthSwitchSlidePx: number;
+    readonly bumperScale: number;
+    readonly bumperHitSize: number;
   };
   readonly grid: {
     readonly firstColX: number;
@@ -167,13 +162,11 @@ export interface CalendarLayoutMeasurement {
     readonly pillScale: number;
     readonly dateTextX: number;
     readonly dateTextY: number;
-    readonly dateFontSize: number;
     readonly bulletX: number;
     readonly bulletY: number;
     readonly bulletScale: number;
     readonly msgX: number;
     readonly msgY: number;
-    readonly msgFontSize: number;
     readonly msgLineHeight: number;
   };
   readonly jobPanel: {
@@ -216,20 +209,6 @@ export interface CalendarLayoutMeasurement {
   readonly guide: {
     readonly promptX: number;
     readonly promptY: number;
-    readonly promptScale: number;
-    readonly promptShadowOffset: number;
-    readonly guideLabelX: number;
-    readonly guideLabelY: number;
-    readonly guideLineX: number;
-    readonly guideLineY: number;
-    readonly guideLineWidth: number;
-    readonly guideLineThickness: number;
-    readonly keyhelpRightX: number;
-    readonly keyhelpY: number;
-    readonly buttonScale: number;
-    readonly labelScale: number;
-    readonly gapButtonToLabel: number;
-    readonly gapBetweenEntries: number;
   };
   readonly revealedEvents: ReadonlyArray<{
     readonly month: number;
@@ -476,4 +455,10 @@ export function buildUnlockedJobs(currentMonth: number, currentDay: number): Cal
       description: cleanBmdString(bmd[metaInfo.bmdKey]),
     };
   });
+}
+
+export function resolveCalendarFontId(): string {
+  const { primary, fallback } = getCalendarLayout().fonts ?? {};
+  const faces = fonts.faces as Record<string, unknown>;
+  return primary && faces[primary] ? primary : (fallback ?? '');
 }

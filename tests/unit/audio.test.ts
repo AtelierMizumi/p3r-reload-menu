@@ -111,6 +111,21 @@ describe('audio engine', () => {
         },
       } as unknown as typeof generatedAudio;
 
+      // While the menu loads, the device may open and cues may load, but nothing plays or resumes.
+      const early = createAudio(sampleAudio);
+      early.startBgm('bgm_test');
+      early.prepare();
+      expect(contextCount).toBe(1);
+      expect(resumeMock).not.toHaveBeenCalled();
+      expect(startedSources).toHaveLength(0);
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      early.unlock();
+      expect(contextCount).toBe(1);
+      early.dispose();
+      contextCount = 0;
+      startedSources.length = 0;
+      for (const mock of [resumeMock, closeMock, fetchMock]) mock.mockClear();
+
       const engine = createAudio(sampleAudio);
 
       // Before user gesture: scheduledEvents records cues, but NO AudioContext or playback starts
@@ -173,7 +188,7 @@ describe('audio engine', () => {
       }
       createGain(): GainNode {
         const idx = gainCounter++;
-        const label = idx === 0 ? 'master' : idx === 1 ? 'bgm' : idx === 2 ? 'bgmDuck' : 'se';
+        const label = idx === 0 ? 'master' : idx === 1 ? 'bgm' : idx === 2 ? 'bgmDuck' : idx === 3 ? 'se' : 'voice';
         const param = {
           value: 1,
           cancelScheduledValues: vi.fn(),
@@ -239,7 +254,7 @@ describe('audio engine', () => {
         seMuted: false,
         bgmMuted: false,
         unfocusedDucking: 0.25,
-        bgmTrackId: 'bgm_045',
+        bgmTrackId: 'bgm_037',
       });
 
       const playlist = engine.getBgmTracks();
@@ -258,6 +273,14 @@ describe('audio engine', () => {
       vi.stubGlobal('fetch', fetchSpy);
 
       engine.unlock();
+      // The first song fades in, brought from -9.2 LUFS to the -18 LUFS every track shares.
+      engine.startBgm('bgm_037');
+      await vi.waitFor(() => {
+        const ramp = gainRamps.find((r) => r.label === 'voice');
+        expect(ramp?.value).toBeCloseTo(0.363, 3);
+        expect(ramp?.endTime).toBeCloseTo(4, 5); // the stub clock stands at 1 s
+      });
+      expect(fetchSpy.mock.calls.length).toBeGreaterThan(9);
       engine.setFocusState(false);
       expect(gainRamps.some((r) => Math.abs(r.value - 0.25) < 1e-4)).toBe(true);
       expect(freqRamps.some((r) => r.value === 900)).toBe(true);
@@ -295,6 +318,17 @@ describe('audio engine', () => {
       const legacyEngine = createAudio(generatedAudio);
       expect(legacyEngine.getSettings()).toMatchObject({ seMuted: false, seVolume: 0 });
       legacyEngine.dispose();
+
+      // A visitor who only ever changed the volume before gets the new opening song and keeps the volume.
+      const { revision: _revision, ...before } = JSON.parse(storage.get(storageKey)!);
+      storage.set(storageKey, JSON.stringify({ ...before, masterVolume: 0.3, bgmTrackId: 'bgm_045' }));
+      const migrated = createAudio(generatedAudio);
+      expect(migrated.getSettings()).toMatchObject({ masterVolume: 0.3, bgmTrackId: 'bgm_037' });
+      migrated.setBgmTrack('bgm_045');
+      migrated.dispose();
+      const chosen = createAudio(generatedAudio);
+      expect(chosen.getSettings().bgmTrackId).toBe('bgm_045');
+      chosen.dispose();
 
       engine.dispose();
       engineReloaded.dispose();

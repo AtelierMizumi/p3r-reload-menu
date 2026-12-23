@@ -13,6 +13,15 @@ uniform float u_LineWidth;
 uniform float u_Alpha;
 uniform float u_Param;
 uniform float u_InputScale;
+uniform float u_InputMin;
+uniform float u_InputMax;
+// Footage-fitted per-screen tones, used where the extracted curve and gradients do not reproduce the game.
+uniform float u_ToneAmount;
+uniform vec3 u_ToneLow;
+uniform vec3 u_ToneMid;
+uniform vec3 u_ToneHigh;
+uniform vec2 u_ToneEdges;
+uniform vec2 u_ToneFall;
 uniform float u_TexSize_X;
 uniform float u_TexSize_Y;
 
@@ -29,7 +38,8 @@ void main() {
   );
 
   float inputScale = u_InputScale > 0.0 ? u_InputScale : 1.0;
-  float rawLum = dot(vec3(0.2126, 0.7152, 0.0722), raw) * inputScale;
+  float inputMax = u_InputMax > 0.0 ? u_InputMax : 1.0;
+  float rawLum = clamp(raw.r * inputScale, u_InputMin, inputMax);
   float lum = clamp(((1.0 + u_Contrast) - (-u_Contrast)) * rawLum + (-u_Contrast), 0.0, 1.0);
   float tA = lum < u_A_Threshold ? 0.0 : 1.0;
   float tB = (lum < u_B_Threshold ? 0.0 : 1.0) * u_B_Threshold;
@@ -52,6 +62,14 @@ void main() {
 
   vec3 inked = clamp(curve - vec3(edge), 0.0, 1.0);
   vec3 outRgb = mix(srgbBase, inked, u_Alpha);
+
+  if (u_ToneAmount > 0.0) {
+    const float SOFT = 0.03;
+    vec3 tone = mix(u_ToneLow, u_ToneMid, smoothstep(u_ToneEdges.x - SOFT, u_ToneEdges.x + SOFT, raw.r));
+    tone = mix(tone, u_ToneHigh, smoothstep(u_ToneEdges.y - SOFT, u_ToneEdges.y + SOFT, raw.r));
+    float screenV = gl_FragCoord.y / max(u_Resolution.y, 1.0);
+    outRgb = mix(outRgb, tone * mix(u_ToneFall.y, u_ToneFall.x, screenV), u_ToneAmount);
+  }
 
   fragColor = vec4(max(outRgb, 0.0) * v_Color.rgb, v_Color.a);
 }

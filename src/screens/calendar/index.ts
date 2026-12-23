@@ -32,16 +32,24 @@ import {
 import { createMaterial, getMaterialTextureBindings } from '../../render/materials';
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
-import { createUimPlayer, type UimDef, type UimPlayer } from '../../render/uim';
-import { createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { buildTextRun, renderGlyphRunToTexture, type FontId } from '../../render/text';
+import { createUimPlayer, type UimDef } from '../../render/uim';
+import {
+  collectWaterLightDefs,
+  createCampBackdrop,
+  loadRippleDefs,
+  waterLightFrameIndex,
+  type CampBackdrop,
+} from '../shared/backdrop';
+import { CAMP_COMMON, type CampTextStyle } from '../shared/campCommon';
 import { evaluateAnimFrames } from '../shared/easing';
+import { createGuidePrompt } from '../shared/guidePrompt';
 import {
   clearKeyHelpHitRegions,
+  drawKeyHelpBar,
   getKeyHelpGlyphPlatform,
   getKeyHelpTextureUrls,
   getPlatformButtonSprite,
-  inferActionForXsxButtonIndex,
-  registerKeyHelpHitRegion,
 } from '../shared/keyhelp';
 import {
   ACADEMIC_MONTHS,
@@ -51,6 +59,7 @@ import {
   formatSelectedDateLabel,
   getCalendarLayout,
   resolveCalendarFontFamily,
+  resolveCalendarFontId,
   type CalendarDayCell,
   type CalendarJobEntry,
 } from './data';
@@ -112,15 +121,6 @@ interface TextTextureEntry {
 function getCampSprite(idx: number): SpriteDef | undefined {
   const arr = sprites.SPR_UI_Camp.frames['0'];
   return idx >= 0 && idx < arr.length ? arr[idx] : undefined;
-}
-
-function getKeyHelpLabelSprite(idx: number): SpriteDef | undefined {
-  const arr = sprites.SPR_UI_Keyhelp_Camp.frames['0'];
-  return idx >= 0 && idx < arr.length ? arr[idx] : undefined;
-}
-
-function getButtonSprite(idx: number): SpriteDef | undefined {
-  return getPlatformButtonSprite(idx);
 }
 
 function createTopDownQuad(width: number, height: number): THREE.BufferGeometry {
@@ -269,6 +269,46 @@ class CalendarTextDrawer {
     scene.add(mesh);
   }
 
+  /** Text in one of the Camp styles measured from footage; x, y is the top-left of the glyph run. */
+  drawStyled(
+    scene: THREE.Scene,
+    opts: {
+      readonly text: string;
+      readonly style: CampTextStyle;
+      readonly x: number;
+      readonly y: number;
+      readonly color: RgbaTuple;
+      readonly alpha: number;
+      readonly lineHeight?: number;
+    },
+  ): void {
+    if (!opts.text || typeof document === 'undefined') return;
+    const key = JSON.stringify(['styled', opts.text, opts.style, opts.color, opts.lineHeight]);
+    let entry = this.cache.get(key);
+    if (!entry) {
+      const run = buildTextRun(opts.text, resolveCalendarFontId(), {
+        ...opts.style,
+        rowOffset: opts.lineHeight ? opts.lineHeight - opts.style.fontSize : 0,
+      });
+      const texture = renderGlyphRunToTexture(run, { color: srgbToLinearTuple(opts.color), flipY: false });
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const canvas = texture.image as HTMLCanvasElement;
+      const material = createBasicMaterial2D({ map: texture, opacity: FULL_ALPHA });
+      entry = {
+        texture,
+        material,
+        releaseMat: guardPooledDispose(material),
+        width: canvas.width,
+        height: canvas.height,
+      };
+      this.cache.set(key, entry);
+    }
+    entry.material.opacity = opts.alpha;
+    const mesh = createMesh2D(this.quad, entry.material, opts.x, opts.y, 0);
+    mesh.scale.set(entry.width, entry.height, 1);
+    scene.add(mesh);
+  }
+
   private resolvePrimaryFontFamily(): string {
     return resolveCalendarFontFamily();
   }
@@ -325,15 +365,16 @@ class CalendarTextDrawer {
       const ly = pad + i * lineHeight;
       if (outline) {
         ctx.lineWidth = outlinePx;
-        ctx.strokeStyle = rgbTupleToStyle(outlineColor);
+        ctx.strokeStyle = rgbTupleToStyle(srgbToLinearTuple(outlineColor));
         ctx.lineJoin = 'round';
         ctx.strokeText(lines[i], pad, ly);
       }
-      ctx.fillStyle = rgbTupleToStyle(color);
+      ctx.fillStyle = rgbTupleToStyle(srgbToLinearTuple(color));
       ctx.fillText(lines[i], pad, ly);
     }
 
     const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
     tex.flipY = false;
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
@@ -354,32 +395,31 @@ class CalendarTextDrawer {
   }
 }
 
-function buildWaterLightPlayers(prefix: string, count: number): UimPlayer[] {
-  const m = getCalendarLayout();
-  const uimMap = uim as Record<string, UimDef>;
-  const players: UimPlayer[] = [];
-  for (let i = 0; i < count; i++) {
-    const key = `${prefix}_${String(i).padStart(m.constants.padWidth, '0')}`;
-    const def = uimMap[key];
-    if (def) {
-      players.push(createUimPlayer(def));
-    }
+/** One mesh per ripple shape; they live as long as the screen. */
+function buildWaterLightGeometries(defs: Record<string, UimDef>, prefix: string, count: number): THREE.BufferGeometry[] {
+  return collectWaterLightDefs(defs, prefix, count).map((def) => {
+    const geometry = createUimPlayer(def).geometryAt(0);
+    guardPooledDispose(geometry);
+    return geometry;
+  });
+}
+
+/** Textures sampled by MI_UI_Camp_Calendar_BG, which does its own gamma; every other URL is an sRGB sprite sheet. */
+function collectShaderInputUrls(): Set<string> {
+  const urls = new Set<string>();
+  const fieldMeas = measurements['field-backdrop'] as FieldBackdropMeasurement;
+  if (fieldMeas?.url) urls.add(fieldMeas.url);
+  if (curves.CA_UI_Camp_Calendar?.url) urls.add(curves.CA_UI_Camp_Calendar.url);
+  for (const b of Object.values(getMaterialTextureBindings('MI_UI_Camp_Calendar_BG'))) {
+    if (b.url && !b.isRenderTarget) urls.add(b.url);
   }
-  return players;
+  return urls;
 }
 
 function collectCalendarTextureUrls(): string[] {
   const m = getCalendarLayout();
   const s = m.sprites;
-  const urls = new Set<string>();
-  const fieldMeas = measurements['field-backdrop'] as FieldBackdropMeasurement;
-  if (fieldMeas?.url) urls.add(fieldMeas.url);
-  if (curves.CA_UI_Camp_Calendar?.url) urls.add(curves.CA_UI_Camp_Calendar.url);
-
-  const bindings = getMaterialTextureBindings('MI_UI_Camp_Calendar_BG');
-  for (const b of Object.values(bindings)) {
-    if (b.url && !b.isRenderTarget) urls.add(b.url);
-  }
+  const urls = collectShaderInputUrls();
 
   const singleIds = [
     s.titleCalendar,
@@ -404,9 +444,9 @@ function collectCalendarTextureUrls(): string[] {
     s.jobSun,
     s.jobMoon,
     s.promptPlansFg,
-    s.promptPlansBg,
-    s.guideLabel,
-    s.guideLine,
+    s.promptPlansFg + 1,
+    CAMP_COMMON.guide.labelSpriteIndex,
+    CAMP_COMMON.guide.lineSpriteIndex,
     s.chevronOutline,
     s.chevronSolid,
   ];
@@ -430,10 +470,6 @@ function collectCalendarTextureUrls(): string[] {
     const fr = getCampSprite(s.dayNumberBase + i);
     if (fr) urls.add(fr.texture);
   }
-  for (const id of [s.khCheckJobs, s.khBack, s.khClose]) {
-    const fr = getKeyHelpLabelSprite(id);
-    if (fr) urls.add(fr.texture);
-  }
   for (const u of getKeyHelpTextureUrls()) {
     urls.add(u);
   }
@@ -454,6 +490,7 @@ function buildMonthPlgGeometries(): Map<number, THREE.BufferGeometry> {
 
 /** Create the Camp Calendar screen module (`calendar.monthGrid` and `UNVERIFIED-VISUAL` `calendar.jobInfo`). */
 export function createCalendarScreen(): CalendarScreenModule {
+  const guidePrompt = createGuidePrompt();
   let appRef: P3RApp | null = null;
   let disposed = false;
   const preloadOnce = createRetryableOnce(async () => {
@@ -461,6 +498,11 @@ export function createCalendarScreen(): CalendarScreenModule {
     if (backdrop) {
       await backdrop.preload();
     }
+    const rippleDefs = await loadRippleDefs(WATER_LIGHT_PREFIX);
+    const rippleCount = (measurements['root-layout'] as RootLayoutWaterCount).backdrop.waterLightFrameCount;
+    waterAGeoms = buildWaterLightGeometries(rippleDefs, `${WATER_LIGHT_PREFIX}_a`, rippleCount);
+    waterBGeoms = buildWaterLightGeometries(rippleDefs, `${WATER_LIGHT_PREFIX}_b`, rippleCount);
+    const shaderInputUrls = collectShaderInputUrls();
     const urls = collectCalendarTextureUrls();
     const failed: string[] = [];
     await Promise.all([
@@ -469,7 +511,13 @@ export function createCalendarScreen(): CalendarScreenModule {
         if (textures.has(url)) return;
         try {
           const img = await loadTextureImage(url);
-          if (img) textures.set(url, createImageTexture(img, false));
+          if (img) {
+            const isSpriteSheet = !shaderInputUrls.has(url);
+            textures.set(
+              url,
+              createImageTexture(img, false, isSpriteSheet ? { colorSpace: THREE.SRGBColorSpace } : {}),
+            );
+          }
         } catch {
           failed.push(url);
         }
@@ -515,8 +563,6 @@ export function createCalendarScreen(): CalendarScreenModule {
   let bgQuadGeom: THREE.BufferGeometry | null = null;
 
   let waterScene: THREE.Scene | null = null;
-  let waterAPlayers: UimPlayer[] = [];
-  let waterBPlayers: UimPlayer[] = [];
   let waterAGeoms: THREE.BufferGeometry[] = [];
   let waterBGeoms: THREE.BufferGeometry[] = [];
   let waterAMesh: THREE.Mesh | null = null;
@@ -616,8 +662,6 @@ export function createCalendarScreen(): CalendarScreenModule {
     bgShaderScene.add(createMesh2D(bgQuadGeom, bgShaderMat, 0, 0, 0));
 
     waterScene = create2DScene('calendar-waterlight');
-    waterAPlayers = buildWaterLightPlayers(`${WATER_LIGHT_PREFIX}_a`, wlCount);
-    waterBPlayers = buildWaterLightPlayers(`${WATER_LIGHT_PREFIX}_b`, wlCount);
     const colA = common.NamiCalendarAColor as ParamColor;
     const ofsA = common.NamiCalendarAOfsPos as ParamVec2;
     const scaleA = common.NamiCalendarAScale as ParamVec2;
@@ -648,16 +692,6 @@ export function createCalendarScreen(): CalendarScreenModule {
       depthTest: false,
       depthWrite: false,
       side: THREE.DoubleSide,
-    });
-    waterAGeoms = waterAPlayers.map((p) => {
-      const g = p.geometryAt(0);
-      guardPooledDispose(g);
-      return g;
-    });
-    waterBGeoms = waterBPlayers.map((p) => {
-      const g = p.geometryAt(0);
-      guardPooledDispose(g);
-      return g;
     });
     const firstWaterAGeom = waterAGeoms[0] ?? new THREE.BufferGeometry();
     const firstWaterBGeom = waterBGeoms[0] ?? new THREE.BufferGeometry();
@@ -830,109 +864,21 @@ export function createCalendarScreen(): CalendarScreenModule {
 
   function drawGuideAndKeyHelp(batch: SpriteBatch, modalOpen: boolean): void {
     const m = getCalendarLayout();
-    const s = m.sprites;
-    const g = m.guide;
-    const white = m.colors.white;
-
     if (!modalOpen) {
-      const promptFg = getCampSprite(s.promptPlansFg);
-      if (promptFg) {
-        drawSprite(batch, promptFg, {
-          x: g.promptX + g.promptShadowOffset,
-          y: g.promptY + g.promptShadowOffset,
-          scaleX: g.promptScale,
-          scaleY: g.promptScale,
-          color: m.colors.helpShadow,
-        });
-        drawSprite(batch, promptFg, {
-          x: g.promptX,
-          y: g.promptY,
-          scaleX: g.promptScale,
-          scaleY: g.promptScale,
-          color: white,
-        });
-      }
-      const guideLbl = getCampSprite(s.guideLabel);
-      if (guideLbl) {
-        drawSprite(batch, guideLbl, {
-          x: g.guideLabelX,
-          y: g.guideLabelY,
-          scaleX: FULL_ALPHA,
-          scaleY: FULL_ALPHA,
-          color: m.colors.guideNavy,
-        });
-      }
-      if (lineGroup && lineMat) {
-        const gLineMat = makeLinearMat(m.colors.guideNavy);
-        const gLineGeom = createLineQuadGeometry(
-          g.guideLineX,
-          g.guideLineY,
-          g.guideLineX + g.guideLineWidth,
-          g.guideLineY,
-          g.guideLineThickness,
-        );
-        lineGroup.add(createMesh2D(gLineGeom, gLineMat, 0, 0, 0));
-      }
-    }
-
-    const pairs: Array<{ btn: number; lbl: number }> = modalOpen
-      ? [{ btn: s.btnA, lbl: s.khClose }]
-      : [
-          { btn: s.btnY, lbl: s.khCheckJobs },
-          { btn: s.btnA, lbl: s.khBack },
-        ];
-    const resolved = pairs
-      .map((p) => ({
-        btnId: p.btn,
-        btnSpr: getButtonSprite(p.btn),
-        lblSpr: getKeyHelpLabelSprite(p.lbl),
-      }))
-      .filter(
-        (p): p is { btnId: number; btnSpr: SpriteDef; lblSpr: SpriteDef } =>
-          Boolean(p.btnSpr && p.lblSpr),
+      mainSprScene?.add(
+        guidePrompt.build(m.sprites.promptPlansFg, m.guide.promptX, m.guide.promptY, (u) => textures.get(u) ?? null),
       );
-
-    let totalW = 0;
-    for (let i = 0; i < resolved.length; i++) {
-      totalW +=
-        resolved[i].btnSpr.width * g.buttonScale +
-        g.gapButtonToLabel +
-        resolved[i].lblSpr.width * g.labelScale;
-      if (i > 0) totalW += g.gapBetweenEntries;
     }
-
     clearKeyHelpHitRegions();
-    let cx = g.keyhelpRightX - totalW;
-    for (const item of resolved) {
-      const btnW = item.btnSpr.width * g.buttonScale;
-      const lblW = item.lblSpr.width * g.labelScale;
-      const btnH = item.btnSpr.height * g.buttonScale;
-      const lblH = item.lblSpr.height * g.labelScale;
-      const btnY = g.keyhelpY + (lblH - btnH) * m.constants.half;
-      registerKeyHelpHitRegion(
-        cx,
-        g.keyhelpY,
-        btnW + g.gapButtonToLabel + lblW,
-        Math.max(btnH, lblH),
-        inferActionForXsxButtonIndex(item.btnId),
-      );
-      drawSprite(batch, item.btnSpr, {
-        x: cx,
-        y: btnY,
-        scaleX: g.buttonScale,
-        scaleY: g.buttonScale,
-        color: white,
-      });
-      cx += btnW + g.gapButtonToLabel;
-      drawSprite(batch, item.lblSpr, {
-        x: cx,
-        y: g.keyhelpY,
-        scaleX: g.labelScale,
-        scaleY: g.labelScale,
-        color: white,
-      });
-      cx += lblW + g.gapBetweenEntries;
-    }
+    drawKeyHelpBar(
+      batch,
+      modalOpen
+        ? [{ button: 'A', label: 'close' }]
+        : [
+            { button: 'Y', label: 'checkJobs' },
+            { button: 'A', label: 'back' },
+          ],
+    );
   }
 
   function computeDisplayedMonthTransition(frame: number): {
@@ -1175,32 +1121,20 @@ export function createCalendarScreen(): CalendarScreenModule {
       });
     }
 
-    const fontFaces = fonts.faces as Record<string, { readonly family?: string } | undefined>;
-    const bumperFam = fontFaces[m.fonts?.bumper ?? 'Amrys-Medium']?.family ?? 'sans-serif';
-    textDrawer.draw(textScene!, {
-      text: 'L',
-      x: m.header.bumperLeftX,
-      y: m.header.bumperY,
-      fontSize: m.header.bumperFontSize,
-      family: bumperFam,
-      bold: true,
-      italic: true,
-      outline: true,
-      color: hasPrev ? m.colors.white : m.colors.bumperDisabled,
-      alpha: l1r1Alpha,
-    });
-    textDrawer.draw(textScene!, {
-      text: 'R',
-      x: m.header.bumperRightX,
-      y: m.header.bumperY,
-      fontSize: m.header.bumperFontSize,
-      family: bumperFam,
-      bold: true,
-      italic: true,
-      outline: true,
-      color: hasNext ? m.colors.white : m.colors.bumperDisabled,
-      alpha: l1r1Alpha,
-    });
+    for (const isRight of [false, true]) {
+      const bumper = getPlatformButtonSprite(isRight ? s.bumperRight : s.bumperLeft);
+      if (!bumper) continue;
+      const enabled = isRight ? hasNext : hasPrev;
+      drawSprite(mainBatch, bumper, {
+        x: isRight ? m.header.bumperRightX : m.header.bumperLeftX,
+        y: m.header.bumperY,
+        originX: c.half,
+        originY: c.half,
+        scaleX: m.header.bumperScale,
+        scaleY: m.header.bumperScale,
+        color: srgbToLinearTuple(enabled ? m.colors.white : m.colors.bumperDisabled, l1r1Alpha),
+      });
+    }
 
     // Weekday headers (SUN..SAT)
     for (let col = 0; col < c.daysInWeek; col++) {
@@ -1231,20 +1165,6 @@ export function createCalendarScreen(): CalendarScreenModule {
       const cy = m.grid.firstRowY + dayCell.row * m.grid.rowPitch;
 
       if (dayCell.moonPhase === 'full') {
-        if (!dayCell.isPast) {
-          const glowSpr = getCampSprite(s.moonFullGlow);
-          if (glowSpr) {
-            drawSprite(underBatch, glowSpr, {
-              x: cx,
-              y: cy,
-              originX: c.half,
-              originY: c.half,
-              scaleX: m.grid.moonGlowScale,
-              scaleY: m.grid.moonGlowScale,
-              color: srgbToLinearTuple(m.colors.moonFullGold, dayAlpha),
-            });
-          }
-        }
         const fullSpr = getCampSprite(s.moonFull);
         if (fullSpr) {
           const tint = dayCell.isPast ? m.colors.moonFullPast : m.colors.moonFullGold;
@@ -1257,6 +1177,20 @@ export function createCalendarScreen(): CalendarScreenModule {
             scaleY: m.grid.moonScale,
             color: srgbToLinearTuple(tint, dayAlpha),
           });
+        }
+        if (!dayCell.isPast) {
+          const glowSpr = getCampSprite(s.moonFullGlow);
+          if (glowSpr) {
+            drawSprite(underBatch, glowSpr, {
+              x: cx,
+              y: cy,
+              originX: c.half,
+              originY: c.half,
+              scaleX: m.grid.moonGlowScale,
+              scaleY: m.grid.moonGlowScale,
+              color: srgbToLinearTuple(m.colors.moonGlowOrange, dayAlpha),
+            });
+          }
         }
       } else if (dayCell.moonPhase === 'new') {
         const ringSpr = getCampSprite(s.moonNewRing);
@@ -1433,13 +1367,12 @@ export function createCalendarScreen(): CalendarScreenModule {
         color: srgbToLinearTuple(m.colors.datePillCyan, dayAlpha),
       });
     }
-    textDrawer.draw(textScene!, {
+    textDrawer.drawStyled(textScene!, {
       text: dateLabel,
+      style: CAMP_COMMON.textStyles.body,
       x: m.schedulePanel.dateTextX,
       y: m.schedulePanel.dateTextY,
-      fontSize: m.schedulePanel.dateFontSize,
-      bold: true,
-      color: m.colors.black,
+      color: m.colors.dateText,
       alpha: dayAlpha,
     });
 
@@ -1454,11 +1387,11 @@ export function createCalendarScreen(): CalendarScreenModule {
       });
     }
     const isNoSchedule = selCell.messageKey === 'MSG_NOSCHEDULE';
-    textDrawer.draw(textScene!, {
+    textDrawer.drawStyled(textScene!, {
       text: selCell.messageText,
+      style: CAMP_COMMON.textStyles.list,
       x: m.schedulePanel.msgX,
       y: m.schedulePanel.msgY,
-      fontSize: m.schedulePanel.msgFontSize,
       lineHeight: m.schedulePanel.msgLineHeight,
       color: isNoSchedule ? m.colors.scheduleNoneText : m.colors.scheduleEventText,
       alpha: dayAlpha,
@@ -1569,8 +1502,8 @@ export function createCalendarScreen(): CalendarScreenModule {
       'cal-month-prev',
       m.header.prevMonthX,
       m.header.bumperY,
-      m.header.bumperLeftX - m.header.prevMonthX + m.header.bumperFontSize,
-      m.header.bumperFontSize * 2,
+      m.header.bumperLeftX - m.header.prevMonthX + m.header.bumperHitSize,
+      m.header.bumperHitSize * 2,
       {
         onClick: () => {
           triggerScreenAction(appRef, selfApi.onAction, 'prevTab', frame);
@@ -1582,8 +1515,8 @@ export function createCalendarScreen(): CalendarScreenModule {
       'cal-month-next',
       m.header.bumperRightX,
       m.header.bumperY,
-      m.header.nextMonthX - m.header.bumperRightX + m.header.bumperFontSize,
-      m.header.bumperFontSize * 2,
+      m.header.nextMonthX - m.header.bumperRightX + m.header.bumperHitSize,
+      m.header.bumperHitSize * 2,
       {
         onClick: () => {
           triggerScreenAction(appRef, selfApi.onAction, 'nextTab', frame);
@@ -1782,8 +1715,7 @@ export function createCalendarScreen(): CalendarScreenModule {
       const common = params.DT_CampParamCommon.NewRow as Record<string, unknown>;
       const rootWater = measurements['root-layout'] as RootLayoutWaterCount;
       const wlCount = Math.max(1, rootWater.backdrop.waterLightFrameCount);
-      const namiOneFrame = Math.max(1, Number(common.NamiOneFrame ?? 1));
-      const wlIndex = Math.floor(elapsedEnter / namiOneFrame) % wlCount;
+      const wlIndex = waterLightFrameIndex(elapsedEnter, wlCount);
       if (waterAMesh && waterAGeoms[wlIndex] && waterAMesh.geometry !== waterAGeoms[wlIndex]) {
         waterAMesh.geometry = waterAGeoms[wlIndex];
       }

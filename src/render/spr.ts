@@ -150,12 +150,14 @@ function pushQuad(
   cBL: RgbaTuple,
   cBR: RgbaTuple,
   mat: THREE.Matrix4,
+  /** Moves the top-left corner right by this share of the width; the texture stays in place. */
+  topLeftInset = 0,
 ): void {
   ensureStagingCapacity(bucket, CORNERS_PER_QUAD, INDICES_PER_QUAD);
 
   const baseIndex = bucket.vertexCount;
   const corners: Array<[number, number, number, number, RgbaTuple]> = [
-    [x0, y0, u0, v0, cTL],
+    [x0 + (x1 - x0) * topLeftInset, y0, u0 + (u1 - u0) * topLeftInset, v0, cTL],
     [x1, y0, u1, v0, cTR],
     [x0, y1, u0, v1, cBL],
     [x1, y1, u1, v1, cBR],
@@ -445,6 +447,40 @@ export function createSpriteBatch(): SpriteBatch {
 }
 
 const BATCH_BUCKETS = new WeakMap<SpriteBatch, (texture: string) => TextureBucket>();
+
+/**
+ * Repaints the right end of a sprite in one colour, cut along a slant from `topX` to `bottomX` (sprite pixels).
+ * The sprite's own alpha still shapes the result, so rounded ends stay rounded.
+ */
+export function drawSpriteSlantedEnd(
+  batch: SpriteBatch,
+  sprite: SpriteDef,
+  xf: Transform2D,
+  topX: number,
+  bottomX: number,
+): void {
+  const getBucket = BATCH_BUCKETS.get(batch);
+  if (!getBucket) throw new Error('Invalid SpriteBatch instance');
+  const color: RgbaTuple = xf.color ?? [1, 1, 1, 1];
+  const share = bottomX / sprite.width;
+  pushQuad(
+    getBucket(sprite.texture),
+    bottomX,
+    0,
+    sprite.width,
+    sprite.height,
+    sprite.u0 + (sprite.u1 - sprite.u0) * share,
+    sprite.v0,
+    sprite.u1,
+    sprite.v1,
+    color,
+    color,
+    color,
+    color,
+    computeTransformMatrix2D(xf),
+    (topX - bottomX) / (sprite.width - bottomX),
+  );
+}
 
 /** Append a sprite quad (or 9-slice patch grid when stretchLen is non-zero) into a SpriteBatch. */
 export function drawSprite(batch: SpriteBatch, sprite: SpriteDef, xf: Transform2D): void {

@@ -1,0 +1,10 @@
+{
+  "footageId": "4d6x1CIgLSc",
+  "notes": "Frame windows whose motion is compared frame by frame against the footage (`p3r verify motion`). `change` is the screen-change frame; the window starts a few frames earlier so the first moving frame has a still predecessor.",
+  "windows": [
+    { "id": "root-to-skill", "change": 253, "from": 248, "to": 300 },
+    { "id": "root-to-item", "change": 588, "from": 583, "to": 635 },
+    { "id": "root-to-equip", "change": 858, "from": 853, "to": 905 },
+    { "id": "root-to-persona", "change": 1377, "from": 1372, "to": 1424 }
+  ]
+}

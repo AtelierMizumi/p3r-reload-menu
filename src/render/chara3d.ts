@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { queueTextureUpload } from './compositor';
 import { loadTextureImage } from '../engine/assets';
+import { applyUnrealBoneScale } from './boneScale';
+import { liveFrame } from './liveTime';
 import type { ScreenId } from '../engine/fsm';
 import { assets, camera, characters, lookAdjust, materials, measurements, meta } from '../generated';
 import { getPlaygroundState, subscribePlaygroundState } from '../playground/state';
@@ -89,7 +92,6 @@ export interface CharaStageOptions {
   readonly heroBlurStrength?: number;
   readonly renderMode?: CharaRenderMode;
   readonly lookAdjustKey?: CampCharaKey | null;
-  readonly clockMode?: 'realtime' | 'deterministic';
 }
 
 export interface CharaStage {
@@ -119,9 +121,11 @@ export interface CharaStage {
     },
   ): void;
   play(animId: AnimId, startFrame: number): Promise<void>;
+  /** Load and bind a clip ahead of time so a later play() starts it without a pause. */
+  prepare(animId: AnimId): Promise<void>;
   render(frame: number): THREE.Texture;
   renderForegroundBones(frame: number, bonePrefixes: readonly string[]): THREE.Texture;
-  projectBoneToCanvas(boneNames: readonly string[]): { readonly x: number; readonly y: number } | null;
+  projectBoneToCanvas(boneNames: readonly string[], frame?: number): { readonly x: number; readonly y: number } | null;
   dispose(): void;
 }
 
@@ -295,6 +299,27 @@ export function menuFrameToAnimTimeSec(
   return Math.min(elapsedSec, timing.durationSec);
 }
 
+/** Entry, exit and accent clips of the player play once; only their idle clips repeat. Persona clips are all idles. */
+function isOneShotClip(animId: string): boolean {
+  return animId.startsWith('A_PC') && !/loop/i.test(animId);
+}
+
+/**
+ * Seconds into a clip at a menu time, whole or fractional. The pose depends on nothing else, so it cannot drift from
+ * the menu or run backwards. A clip that plays once holds its last pose until the screen starts the next one.
+ */
+export function resolveClipTimeSec(
+  animId: string,
+  menuFrame: number,
+  startFrame: number,
+  animDef: Pick<AnimDef, 'numFrames' | 'framesPerSecond' | 'durationSec'>,
+): number {
+  if (!isOneShotClip(animId)) return menuFrameToAnimTimeSec(menuFrame, startFrame, animDef, true);
+  // The mixer wraps a clip to 0 at exactly its duration, so stop just short of it.
+  const lastSec = getAnimTiming(animDef).durationSec - 1 / (meta.fps * meta.fps);
+  return Math.max(0, Math.min(lastSec, menuFrameToAnimTimeSec(menuFrame, startFrame, animDef, false)));
+}
+
 export interface CharacterDescriptor {
   readonly kind: 'player' | 'persona';
   readonly id: CharacterId;
@@ -464,6 +489,12 @@ function ueContentPathToAssetKey(uePath: string): string | null {
   return `textures/${rel}.png`;
 }
 
+const EXACT_CONTOUR_SCREENS: ReadonlySet<ScreenId> = new Set<ScreenId>(['socialLink', 'item']);
+
+const SCREEN_CONTOUR_WIDTH_CM: Partial<Record<ScreenId, { readonly near: number; readonly far: number }>> = {
+  item: { near: lookAdjust.dof.Edit_Item_Near, far: lookAdjust.dof.Edit_Item_Far },
+};
+
 function getFillColorForScreen(screenId: ScreenId): RgbaFloatColor {
   const dof = lookAdjust.dof;
   switch (screenId) {
@@ -526,6 +557,7 @@ interface CampShaderConfig {
   readonly sphereFlattenBias: number;
   /** `Max(ToonSoftness_TS, 0.0001)` / `Max(Toon2Softness_TS, 0.0001)` in the MB_CH_CaBaOp preshader. */
   readonly preshaderSoftnessFloor: number;
+  readonly rawDisplayFillMaterials: readonly string[];
   /** MB_CH_CaBaOp preshader slot 10.w = `DownwardVectorOffset_SpN * 0.5`. */
   readonly downwardOffsetScale: number;
   /**
@@ -539,9 +571,6 @@ interface CampShaderConfig {
   readonly sphereBoost: number;
   readonly sphereExpMax: number;
   readonly paintBlend: number;
-  readonly crossFadeSec: number;
-  readonly maxRealtimeDeltaSec: number;
-  readonly msPerSec: number;
   readonly fCamp: {
     readonly darkLumaMax: number;
     readonly brightLumaMin: number;
@@ -554,12 +583,13 @@ interface CampShaderConfig {
 }
 
 interface ItemSilhouetteShaderConfig {
+  /** Exponential darkening per screen height, per linear channel. */
+  readonly fall: readonly [number, number, number];
   readonly skinCobalt: RgbTuple;
   readonly hairCobalt: RgbTuple;
-  readonly outlineCobalt: RgbTuple;
   readonly backdropMix: number;
-  readonly inkThresholdLow: number;
-  readonly inkThresholdHigh: number;
+  /** Darkening of the skin tier, which stays lighter than hair and jacket near the bottom. */
+  readonly skinFall: RgbTuple;
 }
 
 function getCampShaderConfig(): CampShaderConfig {
@@ -672,6 +702,11 @@ export function campSphereBoundsWorld(
     Math.abs(ax.z) * half.x + Math.abs(ay.z) * half.y + Math.abs(az.z) * half.z,
   );
   return { center, extent };
+}
+
+/** Screens whose hair and jacket show the backdrop unchanged in the footage. */
+function isPureCutoutScreen(screenId: string | null | undefined): boolean {
+  return screenId === 'system' || screenId === 'skill';
 }
 
 function getItemSilhouetteShaderConfig(): ItemSilhouetteShaderConfig {
@@ -850,10 +885,9 @@ uniform float uFCampInkMin;
 uniform float uItemSilMode;
 uniform vec3 uItemSkinCobalt;
 uniform vec3 uItemHairCobalt;
-uniform vec3 uItemOutlineCobalt;
+uniform vec3 uItemFall;
+uniform vec3 uItemSkinFall;
 uniform float uItemBackdropMix;
-uniform float uItemInkLow;
-uniform float uItemInkHigh;
 uniform vec3 uGradColorA;
 uniform vec3 uGradColorB;
 uniform float uGradOff;
@@ -864,9 +898,9 @@ uniform float uSphereRadius;
 uniform float uSphereHardness;
 uniform float uRtShadowBlend;
 uniform float uFgMaskOnly;
-uniform float uStatusCutoutGrade;
+uniform float uStatusPureCutout;
 uniform float uSystemPureCutout;
-uniform float uEquipCutoutGrade;
+uniform float uEquipPureCutout;
 
 varying vec2 vTexUv;
 varying vec3 vWorldNormal;
@@ -883,7 +917,7 @@ vec3 linearToSrgbSafe(vec3 c) {
 }
 
 vec3 evalBackdropCutout(vec3 bgLin, vec2 screenUv) {
-  if (uSystemPureCutout > 0.5) {
+  if (uSystemPureCutout > 0.5 || uEquipPureCutout > 0.5 || uStatusPureCutout > 0.5) {
     return clamp(bgLin, 0.0, 1.0);
   }
   vec2 topDownUv = vec2(screenUv.x, 1.0 - screenUv.y);
@@ -896,18 +930,11 @@ vec3 evalBackdropCutout(vec3 bgLin, vec2 screenUv) {
 
   vec3 flatCutout = mix(bgLin, bgLin * mix(vec3(1.0), gradTint * 1.2, 0.85), gradStrength);
   flatCutout += uSphereColor.rgb * sphereWeight * 0.06;
-  if (uStatusCutoutGrade > 0.5) {
-    float sy = smoothstep(0.16, 0.82, topDownUv.y);
-    vec3 topCyan = bgLin * vec3(1.55, 1.78, 1.36) + vec3(0.022, 0.052, 0.075);
-    vec3 botCobalt = bgLin * vec3(0.44, 0.36, 0.90);
-    flatCutout = mix(topCyan, botCobalt, sy);
-  } else if (uEquipCutoutGrade > 0.5) {
-    flatCutout *= vec3(0.82, 0.56, 0.90);
-  }
   return clamp(flatCutout, 0.0, 1.0);
 }
 
-void main() {
+void shadeCamp(out bool isCutout) {
+  isCutout = false;
   if (uFgMaskOnly > 0.5 && vFgBoneMask < 0.5) discard;
   vec4 texSample = uHasColorMap > 0.5 ? texture2D(uColorMap, vTexUv) : vec4(1.0);
   vec3 cSrgb = linearToSrgbSafe(texSample.rgb);
@@ -936,37 +963,34 @@ void main() {
     ? (uBackdropIsLinear > 0.5 ? rawBg : srgbToLinearSafe(rawBg))
     : srgbToLinearSafe(uSilhouetteBgColor);
 
-  // ADR 0008 #4: Three-tier flat cobalt Item Silhouette (backdrop > face/hands > hair/jacket & ink)
+  // Item silhouette: hair and jacket stay a flat dark cutout; everything else is shaded as on any other screen and
+  // then tinted dark blue in main, so drawn ink, iris and lashes keep their painted antialiasing.
   if (uItemSilMode > 0.5) {
+    // The game darkens the silhouette towards the bottom of the screen.
+    vec3 itemFall = exp(-uItemFall * (1.0 - screenUv.y));
     bool isDarkCutout = uIsSilhouette > 0.5 ||
       (uCampConvertMode > 2.5 && satSrgb < uFCampAccentSatMin && lumSrgb < uFCampDarkLumaMax);
     if (isDarkCutout) {
       vec3 hairTier = mix(uItemHairCobalt, bgLin * uItemBackdropMix, uItemBackdropMix);
-      gl_FragColor = vec4(clamp(hairTier, 0.0, 1.0), 1.0);
+      gl_FragColor = vec4(clamp(hairTier * itemFall, 0.0, 1.0), 1.0);
+      isCutout = true;
       return;
     }
-    float inkMask = smoothstep(uItemInkLow, uItemInkHigh, lumSrgb);
-    float celLift = mix(0.82, 1.0, crispBand);
-    vec3 skinTier = mix(uItemOutlineCobalt, uItemSkinCobalt * celLift, inkMask);
-    gl_FragColor = vec4(clamp(skinTier, 0.0, 1.0), 1.0);
-    return;
   }
 
   // Persona 3D stage keeps its dedicated multi-band shading & subtle astral rim
   if (uIsPersona > 0.5) {
-    float pLit = smoothstep(uToonThreshold - uToonSoftness, uToonThreshold + uToonSoftness, ndotl);
-    float pMid = smoothstep(uToonThreshold - uToonSoftness - uToon2Softness, uToonThreshold - uToonSoftness, ndotl);
-    vec3 litSample = texSample.rgb * uLightColor;
-    vec3 shadowSample = uHasShadowMap > 0.5
-      ? texture2D(uShadowMap, vTexUv).rgb * uShadowColor
-      : texSample.rgb * mix(uShadow2Color, uShadowColor, pMid);
-    vec3 baseP = mix(shadowSample, litSample, pLit);
-    vec3 tintedP = mix(baseP, baseP * uEnvFillColor, uPaintIntensity * 0.18);
-    float fresnel = pow(clamp(1.0 - abs(normalize(vViewNormal).z), 0.0, 1.0), 3.0);
-    vec3 emissiveWarm = max(texSample.rgb - vec3(0.28, 0.08, 0.08), vec3(0.0));
-    vec3 boosted = tintedP * 1.18 + vec3(0.045, 0.04, 0.07) * texSample.rgb + emissiveWarm * 0.42;
-    vec3 personaRim = mix(uRimColor, vec3(0.84, 0.88, 1.0), 0.65);
-    gl_FragColor = vec4(clamp(boosted + personaRim * fresnel * 0.36, 0.0, 1.0), 1.0);
+    // Fitted to the footage: a bright cool key from the upper left with a crisp edge, readable shade, and a pale rim on
+    // the lit side.
+    vec3 vn = normalize(vViewNormal);
+    float key = smoothstep(0.56, 0.68, dot(vn, normalize(vec3(-0.80, 0.58, 0.12))));
+    float rimMask = pow(clamp(1.0 - abs(vn.z), 0.0, 1.0), 2.0) * smoothstep(-0.1, 0.5, dot(vn, normalize(vec3(-0.6, 0.75, 0.0))));
+    vec3 shaded = texSample.rgb * vec3(1.7, 1.3, 1.7) + vec3(0.055, 0.045, 0.055);
+    vec3 lit = texSample.rgb * 1.5 + vec3(0.5, 0.58, 0.66);
+    vec3 boosted = mix(shaded, lit, key);
+    vec3 personaRim = vec3(0.62, 0.72, 0.95);
+    float fresnel = rimMask;
+    gl_FragColor = vec4(clamp(boosted + personaRim * fresnel * 0.8, 0.0, 1.0), 1.0);
     return;
   }
 
@@ -1064,6 +1088,17 @@ void main() {
   vec3 tinted = mix(baseColor, baseColor * uEnvFillColor, uPaintIntensity * 0.18);
   gl_FragColor = vec4(clamp(tinted, 0.0, 1.0), 1.0);
 }
+
+void main() {
+  bool isCutout;
+  shadeCamp(isCutout);
+  if (uItemSilMode > 0.5 && !isCutout) {
+    float down = 1.0 - clamp((gl_FragCoord.y - uBackdropOffsetPx.y) / max(uViewportSize.y, 1.0), 0.0, 1.0);
+    // RT_UI_CampSceneCapture2D is RGBA8 with SRGB off: the capture holds linear colour and the UI shows it unencoded,
+    // so half-tones of the drawn lines come out much darker than the same texture shown normally.
+    gl_FragColor.rgb = srgbToLinearSafe(gl_FragColor.rgb) * uItemSkinCobalt * exp(-uItemSkinFall * down);
+  }
+}
 `;
 
 const OUTLINE_VERTEX_SHADER = /* glsl */ `
@@ -1104,7 +1139,11 @@ void main() {
 
 const OUTLINE_FRAGMENT_SHADER = /* glsl */ `
 uniform vec3 uLineColor;
-uniform vec3 uItemOutlineCobalt;
+uniform float uLineExact;
+uniform vec3 uItemSkinCobalt;
+uniform vec3 uItemSkinFall;
+uniform vec2 uBackdropOffsetPx;
+uniform vec2 uViewportSize;
 uniform float uItemSilMode;
 uniform float uFgMaskOnly;
 uniform float uSuppressCollarOutline;
@@ -1116,7 +1155,9 @@ void main() {
   if (uFgMaskOnly > 0.5 && vFgBoneMask < 0.5) discard;
   if (uSuppressCollarOutline > 0.5 && vCollarOutlineMask > 0.5) discard;
   vec3 col = uItemSilMode > 0.5
-    ? uItemOutlineCobalt
+    ? uLineColor * uItemSkinCobalt * exp(-uItemSkinFall * (1.0 - (gl_FragCoord.y - uBackdropOffsetPx.y) / max(uViewportSize.y, 1.0)))
+    : uLineExact > 0.5
+    ? uLineColor
     : mix(uLineColor * 0.14, vec3(0.009, 0.016, 0.052), 0.5);
   gl_FragColor = vec4(col, 1.0);
 }
@@ -1368,6 +1409,7 @@ export const characterAssetPool: CharacterAssetPool = {
             tex.wrapT = THREE.RepeatWrapping;
             tex.needsUpdate = true;
             sharedLoadedTextures.add(tex);
+            queueTextureUpload(tex);
             return tex;
           }
           return sharedTextureLoader.loadAsync(url).then((tex) => {
@@ -1377,6 +1419,7 @@ export const characterAssetPool: CharacterAssetPool = {
             tex.wrapT = THREE.RepeatWrapping;
             tex.needsUpdate = true;
             sharedLoadedTextures.add(tex);
+            queueTextureUpload(tex);
             return tex;
           });
         })
@@ -1493,27 +1536,20 @@ export function createCharaStage(
   let currentDescriptor: CharacterDescriptor | null = null;
   let currentAnimId: AnimId | null = null;
   let currentAnimDef: AnimDef | null = null;
+  /** Clip on screen; differs from currentAnimId while the next clip is still loading. */
+  let activeAnimId: AnimId | null = null;
   const campShaderCfg = getCampShaderConfig();
   const itemSilCfg = getItemSilhouetteShaderConfig();
-  const stageClockMode: 'realtime' | 'deterministic' =
-    options.clockMode ??
-    (typeof window !== 'undefined' &&
-    typeof window.location?.search === 'string' &&
-    !new URLSearchParams(window.location.search).has('replay')
-      ? 'realtime'
-      : 'deterministic');
-
   let currentStartFrame = 0;
   let activeRoot: THREE.Group | null = null;
   let activeMixer: THREE.AnimationMixer | null = null;
   let activeAction: THREE.AnimationAction | null = null;
-  let activeActionCharacterId: CharacterId | null = null;
   let validNodeNames = new Set<string>();
   let activeRestPositions = new Map<string, THREE.Vector3>();
   let pc0051RestPositions: Map<string, THREE.Vector3> | null = null;
   const clipCache = new Map<string, THREE.AnimationClip>();
-  let lastPerfNowMs: number | null = null;
-  let lastSteppedMenuFrame = -1;
+  /** Raw clips already loaded, so a clip change can take effect in the frame that asks for it. */
+  const loadedClips = new Map<string, THREE.AnimationClip>();
   let loadGeneration = 0;
   let animGeneration = 0;
   let disposed = false;
@@ -1633,10 +1669,15 @@ export function createCharaStage(
         uniforms: {
           uLineWidthNear: { value: nearWidth },
           uLineWidthFar: { value: farWidth },
+          uBaseLineWidth: { value: new THREE.Vector2(nearWidth, farWidth) },
           uOutlineSign: { value: cls.outlineSign },
           uLineColor: { value: lineCol },
+          uLineExact: { value: 0 },
           uBaseLineColor: { value: getColorFromParams(oColors, 'FillColor', darkLineColor) },
-          uItemOutlineCobalt: { value: new THREE.Color(...itemSilCfg.outlineCobalt) },
+          uItemSkinCobalt: { value: new THREE.Color(...itemSilCfg.skinCobalt) },
+          uItemSkinFall: { value: new THREE.Vector3(...itemSilCfg.skinFall) },
+          uBackdropOffsetPx: { value: backdropOffsetPxVec },
+          uViewportSize: { value: viewportSizeVec },
           uItemSilMode: { value: renderMode === 'itemSilhouette' ? 1 : 0 },
           uFgMaskOnly: { value: 0 },
           uSuppressCollarOutline: { value: currentScreenId === 'stats' ? 1 : 0 },
@@ -1696,6 +1737,8 @@ export function createCharaStage(
     }
 
     const fillColor = getColorFromParams(colors, 'FillColor', whiteColor);
+    // Footage shows the evoker with its raw FillColor values on screen, i.e. without the usual sRGB encode.
+    if (campShaderCfg.rawDisplayFillMaterials.includes(matName)) fillColor.convertSRGBToLinear();
     const shadowDesat = getScalarFromParams(
       scalars,
       'ShadowColorDesaturation',
@@ -1754,10 +1797,9 @@ export function createCharaStage(
         uItemSilMode: { value: renderMode === 'itemSilhouette' ? 1 : 0 },
         uItemSkinCobalt: { value: new THREE.Color(...itemSilCfg.skinCobalt) },
         uItemHairCobalt: { value: new THREE.Color(...itemSilCfg.hairCobalt) },
-        uItemOutlineCobalt: { value: new THREE.Color(...itemSilCfg.outlineCobalt) },
+        uItemFall: { value: new THREE.Vector3(...itemSilCfg.fall) },
+        uItemSkinFall: { value: new THREE.Vector3(...itemSilCfg.skinFall) },
         uItemBackdropMix: { value: itemSilCfg.backdropMix },
-        uItemInkLow: { value: itemSilCfg.inkThresholdLow },
-        uItemInkHigh: { value: itemSilCfg.inkThresholdHigh },
         uGradColorA: {
           value: new THREE.Color(
             campChara.GradationColorA.R,
@@ -1773,9 +1815,9 @@ export function createCharaStage(
           ),
         },
         uGradOff: { value: campChara.GradationOFF },
-        uStatusCutoutGrade: { value: currentScreenId === 'stats' ? 1 : 0 },
-        uSystemPureCutout: { value: currentScreenId === 'system' ? 1 : 0 },
-        uEquipCutoutGrade: { value: currentScreenId === 'equip' ? 1 : 0 },
+        uStatusPureCutout: { value: currentScreenId === 'stats' ? 1 : 0 },
+        uSystemPureCutout: { value: isPureCutoutScreen(currentScreenId) ? 1 : 0 },
+        uEquipPureCutout: { value: currentScreenId === 'equip' ? 1 : 0 },
         uRimColor: {
           value: new THREE.Color(
             campChara.RimLightColor.R,
@@ -1970,14 +2012,14 @@ export function createCharaStage(
           mat.uniforms.uSphereRadius.value = campChara.SphereRadius;
           mat.uniforms.uSphereHardness.value = campChara.ShpereHardness;
           mat.uniforms.uRtShadowBlend.value = campChara.RTShadowColor_Blend;
-          if (mat.uniforms.uStatusCutoutGrade) {
-            mat.uniforms.uStatusCutoutGrade.value = currentScreenId === 'stats' ? 1 : 0;
+          if (mat.uniforms.uStatusPureCutout) {
+            mat.uniforms.uStatusPureCutout.value = currentScreenId === 'stats' ? 1 : 0;
           }
           if (mat.uniforms.uSystemPureCutout) {
-            mat.uniforms.uSystemPureCutout.value = currentScreenId === 'system' ? 1 : 0;
+            mat.uniforms.uSystemPureCutout.value = isPureCutoutScreen(currentScreenId) ? 1 : 0;
           }
-          if (mat.uniforms.uEquipCutoutGrade) {
-            mat.uniforms.uEquipCutoutGrade.value = currentScreenId === 'equip' ? 1 : 0;
+          if (mat.uniforms.uEquipPureCutout) {
+            mat.uniforms.uEquipPureCutout.value = currentScreenId === 'equip' ? 1 : 0;
           }
         }
       }
@@ -1985,7 +2027,17 @@ export function createCharaStage(
         mat.uniforms.uSuppressCollarOutline.value = currentScreenId === 'stats' ? 1 : 0;
       }
       if (mat.uniforms.uLineColor && mat.uniforms.uBaseLineColor) {
-        if (themeOverride?.outlineColor) {
+        // DT_CampParamCommon Edit_<screen>_FillColor / Near / Far: contour colour and width belong to the screen.
+        const exactLine = !themeOverride?.outlineColor && EXACT_CONTOUR_SCREENS.has(currentScreenId);
+        const contour = SCREEN_CONTOUR_WIDTH_CM[currentScreenId];
+        const baseWidth = mat.uniforms.uBaseLineWidth.value as THREE.Vector2;
+        mat.uniforms.uLineWidthNear.value = contour ? contour.near / CM_PER_METER : baseWidth.x;
+        mat.uniforms.uLineWidthFar.value = contour ? contour.far / CM_PER_METER : baseWidth.y;
+        mat.uniforms.uLineExact.value = exactLine ? 1 : 0;
+        if (exactLine) {
+          const fill = getFillColorForScreen(currentScreenId);
+          (mat.uniforms.uLineColor.value as THREE.Color).setRGB(fill.R, fill.G, fill.B);
+        } else if (themeOverride?.outlineColor) {
           (mat.uniforms.uLineColor.value as THREE.Color).setRGB(...themeOverride.outlineColor);
         } else {
           (mat.uniforms.uLineColor.value as THREE.Color).copy(
@@ -2321,7 +2373,6 @@ export function createCharaStage(
     validNodeNames = nextValidNodes;
     activeRestPositions = nextRestPositions;
     activeAction = null;
-    activeActionCharacterId = null;
     activeMixer = new THREE.AnimationMixer(masterScene);
     scene.add(rootGroup);
     await syncAccessoriesOnActiveRoot();
@@ -2411,8 +2462,11 @@ export function createCharaStage(
 
   function projectBoneToCanvas(
     boneNames: readonly string[],
+    frame?: number,
   ): { readonly x: number; readonly y: number } | null {
     if (!activeRoot || boneNames.length === 0) return null;
+    // Pose first: otherwise the point belongs to the frame drawn before this one.
+    if (frame !== undefined) stepStageAnimation(frame);
     activeRoot.updateMatrixWorld(true);
     stageCamera.updateMatrixWorld();
     for (const boneName of boneNames) {
@@ -2451,29 +2505,15 @@ export function createCharaStage(
     return null;
   }
 
-  function readPerfNowMs(): number {
-    return typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now()
-      : Date.now();
+  async function loadRawClip(animId: AnimId, animDef: AnimDef): Promise<THREE.AnimationClip | null> {
+    const animGltf = await loadGltfCached(animDef.url);
+    const rawClip = animGltf.animations.find((c) => c.name === animId) ?? animGltf.animations[0];
+    if (rawClip) loadedClips.set(animDef.url, rawClip);
+    return rawClip ?? null;
   }
 
-  async function play(animId: AnimId, startFrame: number): Promise<void> {
-    currentAnimId = animId;
-    const animDef = resolveAnimDef(animId);
-    if (!animDef || !activeMixer) {
-      currentStartFrame = startFrame;
-      currentAnimDef = animDef;
-      return;
-    }
-
-    const gen = ++animGeneration;
-    const animGltf = await loadGltfCached(animDef.url);
-    if (disposed || gen !== animGeneration || !activeMixer) return;
-
-    const rawClip =
-      animGltf.animations.find((c) => c.name === animId) ?? animGltf.animations[0];
-    if (!rawClip) return;
-
+  /** Action for a clip on the current character; binding a clip is slow, so each is bound once and kept. */
+  function bindAction(mixer: THREE.AnimationMixer, rawClip: THREE.AnimationClip): THREE.AnimationAction {
     const cacheKey = `${currentCharacterId ?? 'none'}:${rawClip.uuid}`;
     let preparedClip = clipCache.get(cacheKey);
     if (!preparedClip) {
@@ -2489,62 +2529,60 @@ export function createCharaStage(
       );
       clipCache.set(cacheKey, preparedClip);
     }
+    return mixer.clipAction(preparedClip);
+  }
 
-    // ADR 0007: Commit startFrame AFTER async load resolves so there is zero rubber-banding.
+  function startClip(
+    mixer: THREE.AnimationMixer,
+    animId: AnimId,
+    animDef: AnimDef,
+    rawClip: THREE.AnimationClip,
+    startFrame: number,
+  ): void {
+    const nextAction = bindAction(mixer, rawClip);
     currentStartFrame = startFrame;
     currentAnimDef = animDef;
-
-    const prevAction = activeAction;
-    const prevCharId = activeActionCharacterId;
-    const nextAction = activeMixer.clipAction(preparedClip);
-
-    if (
-      stageClockMode === 'realtime' &&
-      prevAction &&
-      prevAction !== nextAction &&
-      prevCharId === currentCharacterId
-    ) {
+    activeAnimId = animId;
+    if (activeAction !== nextAction) {
+      activeAction?.stop();
       nextAction.reset();
       nextAction.play();
-      prevAction.crossFadeTo(nextAction, campShaderCfg.crossFadeSec, false);
-    } else {
-      if (prevAction && prevAction !== nextAction) {
-        prevAction.stop();
-      }
-      nextAction.reset();
-      nextAction.play();
-      if (stageClockMode === 'realtime') {
-        lastPerfNowMs = readPerfNowMs();
-      }
+      activeAction = nextAction;
+    }
+  }
+
+  async function play(animId: AnimId, startFrame: number): Promise<void> {
+    currentAnimId = animId;
+    const animDef = resolveAnimDef(animId);
+    if (!animDef || !activeMixer) {
+      currentStartFrame = startFrame;
+      currentAnimDef = animDef;
+      return;
     }
 
-    activeAction = nextAction;
-    activeActionCharacterId = currentCharacterId;
+    const gen = ++animGeneration;
+    // A loaded clip starts in this very frame; waiting even one tick would draw the old clip once more.
+    const loaded = loadedClips.get(animDef.url);
+    if (loaded) {
+      startClip(activeMixer, animId, animDef, loaded, startFrame);
+      return;
+    }
+    const rawClip = await loadRawClip(animId, animDef);
+    if (disposed || gen !== animGeneration || !activeMixer || !rawClip) return;
+    startClip(activeMixer, animId, animDef, rawClip, startFrame);
+  }
+
+  async function prepare(animId: AnimId): Promise<void> {
+    const animDef = resolveAnimDef(animId);
+    if (!animDef) return;
+    const rawClip = loadedClips.get(animDef.url) ?? (await loadRawClip(animId, animDef));
+    if (!disposed && activeMixer && rawClip) bindAction(activeMixer, rawClip);
   }
 
   function stepStageAnimation(frame: number): void {
-    if (!activeMixer || !activeAction || !currentAnimDef) return;
-    if (stageClockMode === 'realtime') {
-      if (lastSteppedMenuFrame === frame) return;
-      lastSteppedMenuFrame = frame;
-      const nowMs = readPerfNowMs();
-      const rawDtSec =
-        lastPerfNowMs !== null ? (nowMs - lastPerfNowMs) / campShaderCfg.msPerSec : 0;
-      lastPerfNowMs = nowMs;
-      const clampedDtSec = Math.min(
-        campShaderCfg.maxRealtimeDeltaSec,
-        Math.max(0, rawDtSec),
-      );
-      activeMixer.update(clampedDtSec);
-    } else {
-      const animTimeSec = menuFrameToAnimTimeSec(
-        frame,
-        currentStartFrame,
-        currentAnimDef,
-        true,
-      );
-      activeMixer.setTime(animTimeSec);
-    }
+    if (!activeMixer || !activeAction || !currentAnimDef || !activeAnimId) return;
+    activeMixer.setTime(resolveClipTimeSec(activeAnimId, liveFrame(frame), currentStartFrame, currentAnimDef));
+    if (activeRootBone) applyUnrealBoneScale(activeRootBone);
   }
 
   function render(frame: number): THREE.Texture {
@@ -2711,6 +2749,7 @@ export function createCharaStage(
     setRenderMode,
     setStatusGlassTexture,
     play,
+    prepare,
     render,
     renderForegroundBones,
     projectBoneToCanvas,

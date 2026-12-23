@@ -149,15 +149,25 @@ describe('screen/item (item.list, item.targetSelect, item.confirmDialog)', () =>
     expect(itemScreen.getVisibleItems()[0].quantity).toBe(qtyBefore);
 
     const itemMeas = measurements['item-layout'] as {
-      hero: { silDark: readonly number[]; shards?: readonly unknown[] };
-      partyPanel: { barRightTopX?: number; campPortraitSprites?: Record<string, number> };
-      list: { qtyBoxCornerRadius?: number };
+      hero: {
+        silDark: readonly number[];
+        shards: readonly unknown[];
+        silhouetteShader: { fall: readonly number[] };
+      };
+      list: { qtyPillWidth: number; qtyPillHeight: number; scrollbarListTotals: Record<string, number> };
+    };
+    const { partyRow } = measurements['camp-common'] as {
+      partyRow: { barRightTopX: number; portraitSprites: Record<string, number> };
     };
     expect(itemMeas.hero.silDark[2]).toBeLessThan(0.3);
-    expect((itemMeas.hero.shards ?? []).length).toBeGreaterThan(0);
-    expect(itemMeas.partyPanel.barRightTopX).toBeGreaterThan(800);
-    expect(itemMeas.partyPanel.campPortraitSprites?.PC0001).toBe(200);
-    expect(itemMeas.list.qtyBoxCornerRadius).toBeGreaterThan(0);
+    // Footage: the silhouette darkens towards the bottom, and only the animated hologram layer has shards.
+    for (const rate of itemMeas.hero.silhouetteShader.fall) expect(rate).toBeGreaterThan(0);
+    expect(itemMeas.hero.shards).toHaveLength(0);
+    expect(partyRow.barRightTopX).toBeGreaterThan(800);
+    expect(partyRow.portraitSprites.PC0001).toBe(200);
+    expect(itemMeas.list.qtyPillWidth).toBeGreaterThan(itemMeas.list.qtyPillHeight * 2);
+    // Footage: the thumb is 8 rows of 23 (Order Obtained) and of 31 (Consumable Items).
+    expect(itemMeas.list.scrollbarListTotals).toEqual({ orderObtained: 23, consumableItems: 31 });
     clock.dispose();
   });
 

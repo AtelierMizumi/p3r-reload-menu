@@ -32,6 +32,7 @@
     "shadeAlphaCeil": 1.01,
     "sphereFlattenBias": 0.3,
     "preshaderSoftnessFloor": 0.0001,
+    "rawDisplayFillMaterials": ["MI_PC0051_C002_03_CaFiOp"],
     "downwardOffsetScale": 0.5,
     "lightOffsetSource": "lookAdjust",
     "gradStrength": 0.16,
@@ -40,9 +41,6 @@
     "sphereBoost": 0.06,
     "sphereExpMax": 3.0,
     "paintBlend": 0.18,
-    "crossFadeSec": 0.16,
-    "maxRealtimeDeltaSec": 0.1,
-    "msPerSec": 1000,
     "fCamp": {
       "darkLumaMax": 0.42,
       "brightLumaMin": 0.58,

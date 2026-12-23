@@ -298,6 +298,7 @@ export function createSystemScreen(): SystemScreenModule {
   let charaBlitMat: THREE.ShaderMaterial | null = null;
   let charaBlitMesh: THREE.Mesh | null = null;
   let currentHeroAnim = '';
+  let currentHeroStart = 0;
 
   // Data models
   const tutorialTabs: TutorialTab[] = buildTutorialTabs();
@@ -482,6 +483,26 @@ export function createSystemScreen(): SystemScreenModule {
     return texturesPromise;
   }
 
+  /** Entry clip first, then its idle loop, timed from when the current page opened. */
+  function syncHeroAnim(frame: number, skipEntry = false): void {
+    if (!charaStage) return;
+    const { systemTop, config } = getSystemLayout();
+    const isConfig = currentSubState === 'system.config' || currentSubState === 'system.configDetail';
+    const isBgm = currentSubState === 'system.configDetail' && configCategories[configCategoryIndex]?.id === 'CFG_24';
+    const clips = !isConfig
+      ? { entry: systemTop.hero.animIn, loop: systemTop.hero.animLoop, frames: systemTop.hero.animInFrames }
+      : isBgm
+        ? { entry: config.hero.animBgmIn, loop: config.hero.animBgmLoop, frames: config.hero.animBgmInFrames }
+        : { entry: config.hero.animIn, loop: config.hero.animLoop, frames: config.hero.animInFrames };
+    const entering = !skipEntry && frame - enterFrame < clips.frames;
+    const anim = entering ? clips.entry : clips.loop;
+    const start = entering ? enterFrame : enterFrame + clips.frames;
+    if (currentHeroAnim === anim && currentHeroStart === start) return;
+    currentHeroAnim = anim;
+    currentHeroStart = start;
+    void charaStage.play(anim, start);
+  }
+
   function ensureCharaReady(): Promise<void> {
     if (charaPromise) return charaPromise;
     if (!appRef?.renderer) return Promise.resolve();
@@ -489,8 +510,8 @@ export function createSystemScreen(): SystemScreenModule {
       const m = getSystemLayout();
       charaStage = createCharaStage(appRef!.renderer, 'system');
       await charaStage.setCharacter('PC0051');
-      currentHeroAnim = m.systemTop.hero.animIn;
-      await charaStage.play(currentHeroAnim, enterFrame);
+      await charaStage.play(m.systemTop.hero.animIn, enterFrame);
+      currentHeroAnim = '';
     })();
     return charaPromise;
   }
@@ -719,17 +740,7 @@ export function createSystemScreen(): SystemScreenModule {
 
     if (charaStage && charaBlitMat && charaBlitMesh) {
       const reducedMotion = appRef ? isReducedMotion(appRef.clock.mode) : false;
-      const targetAnim =
-        !reducedMotion && elapsed < m.systemTop.hero.animInFrames
-          ? m.systemTop.hero.animIn
-          : m.systemTop.hero.animLoop;
-      if (currentHeroAnim !== targetAnim) {
-        currentHeroAnim = targetAnim;
-        const startF = targetAnim === m.systemTop.hero.animIn
-          ? enterFrame
-          : enterFrame + m.systemTop.hero.animInFrames;
-        void charaStage.play(targetAnim, startF);
-      }
+      syncHeroAnim(frame, reducedMotion);
       const maskTex = resolveAssetTex(HERO_MASK_SYSTEM_KEY);
       charaBlitMat.uniforms.uHeroMaskTex.value = maskTex;
       charaBlitMat.uniforms.uHasMask.value = maskTex ? 1 : 0;
@@ -1399,14 +1410,7 @@ export function createSystemScreen(): SystemScreenModule {
     });
 
     if (charaStage && charaBlitMat && charaBlitMesh) {
-      const elapsed = Math.max(0, frame - enterFrame);
-      const inAnim = isBgm && isDetail ? cfg.hero.animBgmIn : cfg.hero.animIn;
-      const loopAnim = isBgm && isDetail ? cfg.hero.animBgmLoop : cfg.hero.animLoop;
-      const targetAnim = elapsed < cfg.hero.animInFrames ? inAnim : loopAnim;
-      if (currentHeroAnim !== targetAnim) {
-        currentHeroAnim = targetAnim;
-        void charaStage.play(targetAnim, elapsed < cfg.hero.animInFrames ? enterFrame : enterFrame + cfg.hero.animInFrames);
-      }
+      syncHeroAnim(frame);
       const maskTex = resolveAssetTex(isBgm && isDetail ? HERO_MASK_BGM_KEY : HERO_MASK_CONFIG_KEY);
       charaBlitMat.uniforms.uHeroMaskTex.value = maskTex;
       charaBlitMat.uniforms.uHasMask.value = maskTex ? 1 : 0;
@@ -2772,22 +2776,10 @@ export function createSystemScreen(): SystemScreenModule {
         ensureCharaReady(),
       ]);
       if (charaStage) {
-        const m = getSystemLayout();
-        const isConfig =
-          subStateId === 'system.config' ||
-          subStateId === 'system.configDetail' ||
-          currentSubState === 'system.config' ||
-          currentSubState === 'system.configDetail';
-        if (isConfig) {
-          const isBgm =
-            (subStateId === 'system.configDetail' || currentSubState === 'system.configDetail') &&
-            configCategories[configCategoryIndex]?.id === 'CFG_24';
-          const inAnim = isBgm ? m.config.hero.animBgmIn : m.config.hero.animIn;
-          const loopAnim = isBgm ? m.config.hero.animBgmLoop : m.config.hero.animLoop;
-          await charaStage.play(inAnim, enterFrame);
-          currentHeroAnim = loopAnim;
-          await charaStage.play(loopAnim, enterFrame + m.config.hero.animInFrames);
-        }
+        const { systemTop, config } = getSystemLayout();
+        const { animIn, animLoop, animBgmIn, animBgmLoop } = config.hero;
+        const clips = [systemTop.hero.animIn, systemTop.hero.animLoop, animIn, animLoop, animBgmIn, animBgmLoop];
+        for (const clip of clips) await charaStage.prepare(clip);
       }
     },
 
@@ -2832,15 +2824,8 @@ export function createSystemScreen(): SystemScreenModule {
       }
 
       if (charaStage) {
-        const isConfig = currentSubState === 'system.config' || currentSubState === 'system.configDetail';
-        const isBgm = currentSubState === 'system.configDetail' && configCategories[configCategoryIndex]?.id === 'CFG_24';
-        const targetAnim = isConfig
-          ? isBgm
-            ? m.config.hero.animBgmIn
-            : m.config.hero.animIn
-          : m.systemTop.hero.animIn;
-        currentHeroAnim = targetAnim;
-        void charaStage.play(targetAnim, frame);
+        currentHeroAnim = '';
+        syncHeroAnim(frame);
       }
     },
 
@@ -3168,23 +3153,7 @@ export function createSystemScreen(): SystemScreenModule {
       const audioSnapshot = `${curAudio.masterVolume}|${curAudio.bgmVolume}|${curAudio.seVolume}|${curAudio.bgmMuted ? 1 : 0}|${curAudio.unfocusedDucking}|${curAudio.bgmTrackId}`;
       const uiKey = `${currentSubState}|${topIndex}|${topNum9Vis}|${tutorialTabIndex}|${tutorialCursor}|${tutorialScroll}|${tutorialDetailOpen ? 1 : 0}|${configCategoryIndex}|${configDetailCursor}|${configDetailScroll}|${dictionaryCursor}|${dictionaryScroll}|${dictionaryDetailOpen ? 1 : 0}|${rewindCursor}|${rewindConfirmOpen ? 1 : 0}|${saveLoadCursor}|${saveLoadScroll}|${saveLoadConfirmOpen ? 1 : 0}|${confirmChoice ? 1 : 0}|${saveMutationCount}|${optSnapshot}|${audioSnapshot}|${getKeyHelpGlyphPlatform()}`;
       if (isSettled && uiKey === lastSteadyUiKey) {
-        if (
-          (currentSubState === 'system.top' || currentSubState === 'system.returnToTitle') &&
-          charaStage
-        ) {
-          const targetAnim =
-            !reducedMotion && elapsedSys < mSys.systemTop.hero.animInFrames
-              ? mSys.systemTop.hero.animIn
-              : mSys.systemTop.hero.animLoop;
-          if (currentHeroAnim !== targetAnim) {
-            currentHeroAnim = targetAnim;
-            const startF =
-              targetAnim === mSys.systemTop.hero.animIn
-                ? enterFrame
-                : enterFrame + mSys.systemTop.hero.animInFrames;
-            void charaStage.play(targetAnim, startF);
-          }
-        }
+        syncHeroAnim(frame, reducedMotion);
         compositor.render(frame);
         return;
       }

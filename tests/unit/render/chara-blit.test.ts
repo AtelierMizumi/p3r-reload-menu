@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { measurements, sprites } from '../../../src/generated';
 import {
   createCharaBlitMaterial,
-  setCharaBlitExitTint,
   setCharaBlitShadow,
   setCharaBlitShadowSurfaceMask,
   type CharaDropShadowConfig,
@@ -62,8 +61,10 @@ describe('Global Hard Drop Shadow (BUG-SHADE-02)', () => {
       keyhelp: { shadowOffsetX: number; shadowOffsetY: number };
     };
 
-    expect(rootMeas.keyhelp.shadowOffsetX).toBeGreaterThan(0);
-    expect(rootMeas.keyhelp.shadowOffsetY).toBeGreaterThan(0);
+    // Footage: the outline is baked into the KeyHelp glyphs, so the bar's shadow sits exactly behind them.
+    expect(rootMeas.keyhelp.shadowOffsetX).toBe(0);
+    expect(rootMeas.keyhelp.shadowOffsetY).toBe(0);
+    const offset = { x: 3, y: 2 };
 
     drawSpriteWithShadow(
       batch,
@@ -71,8 +72,8 @@ describe('Global Hard Drop Shadow (BUG-SHADE-02)', () => {
       { x: 100, y: 200, color: rootMeas.colors.white },
       {
         color: rootMeas.colors.helpShadow,
-        offsetX: rootMeas.keyhelp.shadowOffsetX,
-        offsetY: rootMeas.keyhelp.shadowOffsetY,
+        offsetX: offset.x,
+        offsetY: offset.y,
       },
     );
 
@@ -80,7 +81,10 @@ describe('Global Hard Drop Shadow (BUG-SHADE-02)', () => {
     expect(meshGroup.children.length).toBeGreaterThan(0);
     const mesh = meshGroup.children[0] as THREE.Mesh;
     // 2 quads = 8 vertices (shadow quad first, foreground quad second)
-    expect(mesh.geometry.getAttribute('position').count).toBe(8);
+    const pos = mesh.geometry.getAttribute('position');
+    expect(pos.count).toBe(8);
+    expect(pos.getX(0) - pos.getX(4)).toBeCloseTo(offset.x, 4);
+    expect(Math.abs(pos.getY(0) - pos.getY(4))).toBeCloseTo(offset.y, 4);
 
     const khBatch = createSpriteBatch();
     drawKeyHelpBar(khBatch, [{ button: 'B', label: 'confirm' }]);
@@ -91,51 +95,6 @@ describe('Global Hard Drop Shadow (BUG-SHADE-02)', () => {
       0,
     );
     expect(totalVertices).toBe(16);
-  });
-});
-
-describe('character blit exit tint (camp change wipe silhouette)', () => {
-  it('replaces the character colour with the tint colour inside the exit mask, off by default', () => {
-    const mat = createCharaBlitMaterial();
-    expect(mat.uniforms.uExitTint.value).toBe(0);
-    const tex = new THREE.Texture();
-    setCharaBlitExitTint(mat, tex, [0, 0.5, 1, 1]);
-    expect(mat.uniforms.uExitTint.value).toBe(1);
-    expect(mat.uniforms.uExitMaskTex.value).toBe(tex);
-    setCharaBlitExitTint(mat, null, [0, 0.5, 1, 1]);
-    expect(mat.uniforms.uExitTint.value).toBe(0);
-    expect(mat.fragmentShader).toContain('uExitMaskTex');
-    // Both output paths (no drop shadow, used by root, and with drop shadow) must apply the tint.
-    const writes = mat.fragmentShader.match(/gl_FragColor = [^;]*;/g) ?? [];
-    expect(writes.length).toBeGreaterThan(1);
-    for (const w of writes) expect(w).toContain('applyExitTint(');
-  });
-});
-
-describe('character blit exit tint keeps ink lines', () => {
-  it('maps dark ink to black and lit areas to the tint colour through a luminance band', () => {
-    const mat = createCharaBlitMaterial();
-    setCharaBlitExitTint(mat, new THREE.Texture(), [0, 0.5, 1, 1], 0, 1, [0.1, 0.3]);
-    const low = mat.uniforms.uExitInkLow.value as number;
-    const high = mat.uniforms.uExitInkHigh.value as number;
-    expect(low).toBeGreaterThan(0);
-    expect(high).toBeGreaterThan(low);
-    expect(low).toBeCloseTo(new THREE.Color().setRGB(0.1, 0.1, 0.1, THREE.SRGBColorSpace).r, 6);
-    expect(mat.fragmentShader).toContain('smoothstep(uExitInkLow, uExitInkHigh');
-  });
-});
-
-describe('root exit tint layer order', () => {
-  it('fills backdrop/title under the character and tints the character before the menu sprites', () => {
-    const src = readFileSync(resolve(__dirname, '../../../src/screens/root/index.ts'), 'utf8');
-    const titleIdx = src.indexOf("id: 'root-title-plg'");
-    const fillIdx = src.indexOf("id: 'root-exit-fill'");
-    const charaIdx = src.indexOf("id: 'root-chara3d'");
-    const menuIdx = src.indexOf("id: 'root-base-spr'");
-    expect(fillIdx).toBeGreaterThan(titleIdx);
-    expect(charaIdx).toBeGreaterThan(fillIdx);
-    expect(menuIdx).toBeGreaterThan(charaIdx);
-    expect(src).toContain('setCharaBlitExitTint(');
   });
 });
 

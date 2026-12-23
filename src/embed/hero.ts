@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { loadTextureImage } from '../engine/assets';
 import { createClock } from '../engine/clock';
+import { createSceneRequests } from './sceneRequests';
+import { setLiveSubframe } from '../render/liveTime';
+import { compileInsteadOfDraw, programsLinked } from '../render/precompile';
+import { setScreenOutputTarget } from '../render/compositor';
+import { createScreenSurfaces } from '../render/screenSurface';
 import type { ScreenId } from '../engine/fsm';
 import { characters, measurements, meta, sprites } from '../generated';
 import {
@@ -51,6 +56,9 @@ const FRAMING_OFFSET_LIMIT = 1;
 const FRAMING_SCALE_MIN = 1 / 2;
 const FRAMING_SCALE_MAX = 2;
 const HALF = 1 / 2;
+/** Longest wait for a quiet moment before the next scene loads anyway. */
+const IDLE_WAIT_MS = (measurements['root-layout'] as { readonly runtime: { readonly loadingIndicatorDelayMs: number } })
+  .runtime.loadingIndicatorDelayMs;
 
 /** Host-supplied placement of the character layer: offsets are fractions of the frame, scale pivots on the frame centre. */
 export interface EmbedFraming {
@@ -273,7 +281,6 @@ interface RootEmbedMeasurement {
 }
 
 interface Pc0051AnimEntry {
-  readonly numFrames?: number;
   readonly durationSec?: number;
 }
 
@@ -322,9 +329,7 @@ export function resolveViewWindow(framing: EmbedFraming): ViewWindow {
   };
 }
 
-export function isHeroEmbedMode(search: string): boolean {
-  return new URLSearchParams(search).get('embed') === 'hero';
-}
+export { isHeroEmbedMode } from './mode';
 
 export function resolveEmbedSceneSpec(sceneId: string): EmbedSceneSpec {
   return EMBED_SCENE_SPECS[sceneId] ?? EMBED_SCENE_SPECS.main;
@@ -334,14 +339,12 @@ export function mapAtelierSceneToP3RScreen(sceneId: string): ScreenId {
   return resolveEmbedSceneSpec(sceneId).screenId;
 }
 
+/** Length of an entry clip in menu frames (60 per second; the clips themselves are keyed at 30). */
 export function getStartAnimFrames(animId: string | null): number {
   if (!animId) return 0;
   const anims = characters.players.PC0051.anims as Record<string, Pc0051AnimEntry | undefined>;
   const def = anims[animId];
   if (!def) return 0;
-  if (typeof def.numFrames === 'number') {
-    return Math.max(0, def.numFrames - 1);
-  }
   if (typeof def.durationSec === 'number') {
     return Math.round(def.durationSec * meta.fps);
   }
@@ -625,7 +628,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
 
   await Promise.all([activeBackdropEntry.ready, suitekiReady, charaStage.setCharacter('PC0051')]);
   charaStage.setAccessoriesEnabled(true);
-  void mountTarotCard(charaStage).then(
+  const tarotMounted = mountTarotCard(charaStage).then(
     (handle) => {
       if (disposed) {
         handle.dispose();
@@ -649,8 +652,9 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   }
   sceneEnterFrame = -getStartAnimFrames(activeSpec.startAnim);
 
-  const renderAtFrame = (frame: number): void => {
+  const renderAtFrame = (frame: number, subframe = 0): void => {
     if (disposed || vtPaused || controlPaused) return;
+    setLiveSubframe(subframe);
     if (isSoftwareGl && notifiedReady && frame % SOFTWARE_FRAME_STRIDE !== 0) return;
     if (!isSoftwareGl && ecoQuality && notifiedReady && frame % ECO_FRAME_STRIDE !== 0) return;
 
@@ -680,9 +684,78 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   };
 
   const clock = createClock('realtime', meta.fps);
-  const unsubClock = clock.onFrame((frame) => {
-    renderAtFrame(frame);
+  // After a slow refresh the clock takes several steps at once; only the last one is worth drawing.
+  let drawQueued = false;
+  const unsubClock = clock.onFrame(() => {
+    if (drawQueued) return;
+    drawQueued = true;
+    queueMicrotask(() => {
+      drawQueued = false;
+      renderAtFrame(clock.frame, clock.subframe);
+    });
   });
+
+  const loadedScenes = new Map<string, Promise<void>>();
+  const readyScenes = new Set<string>();
+  const warmSurfaces = createScreenSurfaces(renderer);
+
+  /** Draw a backdrop once off screen, so its shaders and textures reach the GPU before the scene change needs them. */
+  const warmBackdrop = async (entry: CachedBackdrop): Promise<void> => {
+    if (disposed || entry === activeBackdropEntry) return;
+    const warm = buildCompositorFor(entry);
+    const drawOffScreen = (): void => {
+      setScreenOutputTarget(warmSurfaces.surface('embed-warm'));
+      // The card is drawn too, or its first scene would pay for its textures.
+      tarot?.setVisible(true);
+      try {
+        entry.backdrop.update(clock.frame, 0);
+        warm.render(clock.frame);
+      } finally {
+        tarot?.setVisible(activeSpec.tarotPose !== null);
+        setScreenOutputTarget(null);
+      }
+    };
+    compileInsteadOfDraw(renderer, drawOffScreen);
+    await programsLinked(renderer, () => new Promise((resolve) => requestAnimationFrame(() => resolve())));
+    if (!disposed) drawOffScreen();
+    warm.dispose();
+  };
+
+  const loadScene = (sceneId: string): Promise<void> => {
+    const spec = resolveEmbedSceneSpec(sceneId);
+    let job = loadedScenes.get(spec.sceneId);
+    if (!job) {
+      const entry = getOrCreateBackdrop(spec);
+      const clips = [spec.startAnim, spec.loopAnim].filter((id): id is string => id !== null);
+      job = Promise.all([entry.ready, ...clips.map((id) => charaStage.prepare(id))]).then(async () => {
+        await warmBackdrop(entry);
+        readyScenes.add(spec.sceneId);
+      });
+      job.catch(() => loadedScenes.delete(spec.sceneId));
+      loadedScenes.set(spec.sceneId, job);
+    }
+    return job;
+  };
+
+  /** Fetch every other scene in quiet moments, so changing page never waits for the network. */
+  const loadRemainingScenes = async (): Promise<void> => {
+    await tarotMounted;
+    for (const sceneId of Object.keys(EMBED_SCENE_SPECS)) {
+      if (disposed) return;
+      await new Promise<void>((resolve) => {
+        if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: IDLE_WAIT_MS });
+        else window.setTimeout(resolve, 1);
+      });
+      await loadScene(sceneId).catch((err: unknown) => console.warn('p3r embed: scene not loaded yet', sceneId, err));
+    }
+  };
+
+  const reportApplied = (spec: EmbedSceneSpec): void => {
+    window.parent?.postMessage(
+      { type: 'p3r-hero:scene-applied', sceneId: spec.sceneId, screenId: spec.screenId, anim: spec.startAnim ?? '' },
+      '*',
+    );
+  };
 
   const applySceneSpec = (sceneId: string, framing: EmbedFraming | null): void => {
     const nextSpec = resolveEmbedSceneSpec(sceneId);
@@ -709,22 +782,20 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
       activeBackdropEntry = getOrCreateBackdrop(nextSpec);
       compositor.dispose();
       compositor = buildCompositorFor(activeBackdropEntry);
-      void activeBackdropEntry.ready.then(() => {
-        if (!disposed) renderAtFrame(clock.frame);
-      });
     }
 
     renderAtFrame(clock.frame);
-    window.parent?.postMessage(
-      {
-        type: 'p3r-hero:scene-applied',
-        sceneId: nextSpec.sceneId,
-        screenId: nextSpec.screenId,
-        anim: nextSpec.startAnim ?? '',
-      },
-      '*',
-    );
+    reportApplied(nextSpec);
   };
+
+  const sceneRequests = createSceneRequests<EmbedFraming | null>({
+    ready: (sceneId) => (readyScenes.has(sceneId) ? null : loadScene(sceneId)),
+    start: applySceneSpec,
+    repeat: (_sceneId, framing) => {
+      charaStage.setViewFraming(framing ? resolveViewWindow(framing) : null);
+      reportApplied(activeSpec);
+    },
+  });
 
   const onMessage = (ev: MessageEvent<unknown>): void => {
     if (!isAllowedEmbedOrigin(ev.origin)) return;
@@ -767,7 +838,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
     }
 
     if (payload.type === 'atelier:scene' && typeof payload.sceneId === 'string') {
-      applySceneSpec(payload.sceneId, sanitizeFraming(payload.framing));
+      sceneRequests.request(resolveEmbedSceneSpec(payload.sceneId).sceneId, sanitizeFraming(payload.framing));
       if (typeof payload.tarotIndex === 'number') {
         queuedArcana = payload.tarotIndex;
         tarot?.setArcana(payload.tarotIndex);
@@ -806,9 +877,11 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   window.addEventListener('message', onMessage);
 
   renderAtFrame(0);
+  void loadRemainingScenes();
 
   return () => {
     disposed = true;
+    warmSurfaces.dispose();
     window.removeEventListener('message', onMessage);
     unsubClock();
     clock.dispose();

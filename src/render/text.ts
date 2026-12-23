@@ -15,6 +15,8 @@ export interface TextStyleDef {
   columnOffset?: number;
   rowOffset?: number;
   italic?: boolean | 'PersonaStatus' | 'Theurgia';
+  /** Advance of the space in em, before widthScale. Replaces the font's space and its FontAdjustment padding. */
+  spaceEm?: number;
   measureAdvance?: (ch: string, fontFamily: string, fontSize: number) => number;
 }
 
@@ -50,6 +52,8 @@ export interface RenderTextOptions {
   color?: RgbaTuple;
   canvas?: HTMLCanvasElement;
   flipY?: boolean;
+  /** Soft halo behind the glyphs (selected party name). */
+  glow?: { readonly color: RgbaTuple; readonly blurPx: number; readonly passes?: number };
 }
 
 const FONT_ASSETS = fonts.assets as Record<
@@ -69,6 +73,7 @@ for (const entry of fonts.adjustments) {
 const CJK_RE = /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u;
 const HALF = 1 / 2;
 const THIRD = 1 / 3;
+const DESCENDER_EM = THIRD;
 
 function extractRowString(row: unknown): string | undefined {
   if (typeof row === 'string') return row;
@@ -211,7 +216,16 @@ export function layoutText(
   textId: TextId,
   style: TextStyleDef = {},
 ): GlyphRun {
-  const resolved = resolveText(textId);
+  return buildTextRun(resolveText(textId), fontId, style);
+}
+
+/** Canvas height needed to draw a run without clipping glyph parts that hang below the em box. */
+export function glyphRunCanvasHeight(run: GlyphRun): number {
+  return Math.max(1, Math.ceil(run.height + run.fontSize * DESCENDER_EM));
+}
+
+/** Lay out a literal string with the same rules as layoutText. */
+export function buildTextRun(resolved: string, fontId: FontId, style: TextStyleDef = {}): GlyphRun {
   const { family, legacyFontSize } = resolveFontInfo(fontId);
 
   const preset = style.stylePreset ? fonts.styles[style.stylePreset] : undefined;
@@ -254,10 +268,14 @@ export function layoutText(
     }
 
     const cp = ch.codePointAt(0) ?? 0;
-    const adj = ADJUSTMENT_BY_CODE.get(cp);
+    // Styles measured from footage (spaceEm set) match the game without the FontAdjustment padding.
+    const adj = style.spaceEm !== undefined ? undefined : ADJUSTMENT_BY_CODE.get(cp);
     const leftAdj = adj?.left ?? 0;
     const rightAdj = adj?.right ?? 0;
-    const baseAdvance = measure(ch, family, fontSize);
+    const baseAdvance =
+      ch === ' ' && style.spaceEm !== undefined
+        ? style.spaceEm * fontSize
+        : measure(ch, family, fontSize);
     const scaledWidth = baseAdvance * widthScale;
     const x = cursorX + leftAdj;
     const advance = scaledWidth + leftAdj + rightAdj + columnOffset;
@@ -311,7 +329,7 @@ export function renderGlyphRunToTexture(
   }
 
   canvas.width = Math.max(1, Math.ceil(run.width));
-  canvas.height = Math.max(1, Math.ceil(run.height));
+  canvas.height = glyphRunCanvasHeight(run);
 
   const ctx = canvas.getContext('2d');
   if (!ctx) {
@@ -325,20 +343,29 @@ export function renderGlyphRunToTexture(
   ctx.fillStyle = rgbTupleToStyle(color);
   ctx.globalAlpha = Math.min(1, Math.max(0, color[3]));
 
+  if (options.glow) {
+    ctx.shadowColor = rgbTupleToStyle(options.glow.color);
+    ctx.shadowBlur = options.glow.blurPx;
+  }
+
   const skew = run.fontSize > 0 ? -run.italicOffset / run.fontSize : 0;
 
-  for (const glyph of run.glyphs) {
-    ctx.save();
-    ctx.translate(glyph.x, glyph.y);
-    if (skew !== 0) {
-      ctx.transform(1, 0, skew, 1, 0, 0);
+  const drawGlyphs = (): void => {
+    for (const glyph of run.glyphs) {
+      ctx.save();
+      ctx.translate(glyph.x, glyph.y);
+      if (skew !== 0) {
+        ctx.transform(1, 0, skew, 1, 0, 0);
+      }
+      if (run.widthScale !== 1) {
+        ctx.scale(run.widthScale, 1);
+      }
+      ctx.fillText(glyph.char, 0, 0);
+      ctx.restore();
     }
-    if (run.widthScale !== 1) {
-      ctx.scale(run.widthScale, 1);
-    }
-    ctx.fillText(glyph.char, 0, 0);
-    ctx.restore();
-  }
+  };
+  // One shadow pass is fainter than the glow in the footage, so it can be stacked.
+  for (let pass = 0; pass < (options.glow?.passes ?? 1); pass++) drawGlyphs();
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.flipY = options.flipY ?? false;

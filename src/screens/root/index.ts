@@ -1,5 +1,14 @@
 import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
+import {
+  cursorUim,
+  followTriangle,
+  labelScale,
+  pulseScale,
+  scaleTriangle,
+  type TriangleCorners,
+  type UimWidths,
+} from './cursorMotion';
 import { loadTextureImage } from '../../engine/assets';
 import type { MenuState, SubStateId } from '../../engine/fsm';
 import { createHitRegionRegistry, notifyHoverSelectionChange, notifyRealtimeCue, triggerScreenAction } from '../../engine/hitTest';
@@ -17,7 +26,7 @@ import {
   uim,
 } from '../../generated';
 import { createCharaStage, type CharaStage } from '../../render/chara3d';
-import { createCharaBlitMaterial, setCharaBlitExitTint } from '../../render/charaBlit';
+import { createCharaBlitMaterial } from '../../render/charaBlit';
 import type { RgbaTuple } from '../../render/color';
 import {
   create2DCamera,
@@ -34,15 +43,6 @@ import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { createUimPlayer } from '../../render/uim';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
-import {
-  CAMP_WIPE_MASK_GAIN,
-  CAMP_WIPE_MASK_THRESHOLD,
-  campWalletVisible,
-  campWipeTracker,
-  createCampExitTint,
-  exitTintColors,
-  type CampExitTint,
-} from '../shared/campWipe';
 import { evaluateAnimFrames } from '../shared/easing';
 import { clearKeyHelpHitRegions, drawKeyHelpBar, getKeyHelpTextureUrls } from '../shared/keyhelp';
 
@@ -62,6 +62,11 @@ export interface RootMenuItemDef {
 interface RootLayoutMeasurement {
   readonly menuGroupOrigin: { readonly x: number; readonly y: number };
   readonly menuSelectedScale: number;
+  /** Tone of every label for each selected item. */
+  readonly menuItemTones: {
+    readonly tones: Readonly<Record<string, RgbaTuple>>;
+    readonly bySelection: readonly string[];
+  };
   readonly menuItemSprites: Record<string, number>;
   readonly menuHelpSprites: Record<string, { readonly fg: number; readonly bg: number }>;
   readonly colors: {
@@ -223,24 +228,24 @@ function createDynamicTriangleGeometry(): THREE.BufferGeometry {
   return geom;
 }
 
-function updateTriangleGeometry(
-  geom: THREE.BufferGeometry,
-  tri: CursorTriangleRow,
-  offsetX: number,
-  offsetY: number,
-): void {
+function updateTriangleGeometry(geom: THREE.BufferGeometry, corners: TriangleCorners): void {
   const posAttr = geom.getAttribute('position') as THREE.BufferAttribute;
-  const arr = posAttr.array as Float32Array;
-  arr[0] = offsetX + tri.X0;
-  arr[1] = offsetY + tri.Y0;
-  arr[2] = 0;
-  arr[3] = offsetX + tri.X1;
-  arr[4] = offsetY + tri.Y1;
-  arr[3 + 2] = 0;
-  arr[3 + 3] = offsetX + tri.X2;
-  arr[3 + 4] = offsetY + tri.Y2;
-  arr[4 + 4] = 0;
+  for (let i = 0; i < 3; i += 1) {
+    posAttr.setXYZ(i, corners[i * 2], corners[i * 2 + 1], 0);
+  }
   posAttr.needsUpdate = true;
+}
+
+/** Width of every frame of a cursor animation against its first frame. */
+function createUimWidths(asset: Parameters<typeof createUimPlayer>[0]): UimWidths {
+  const player = createUimPlayer(asset);
+  const geom = player.geometryAt(0);
+  const widths = Array.from({ length: player.frameCount }, (_, native) => {
+    const pos = player.updateGeometryAt(native, geom).getAttribute('position');
+    return Math.abs(pos.getX(1) - pos.getX(0));
+  });
+  geom.dispose();
+  return { frameCount: player.frameCount, scaleAt: (native) => widths[native] / widths[0] };
 }
 
 function createPolygonQuadGeometry(verts: readonly number[]): THREE.BufferGeometry {
@@ -285,11 +290,12 @@ export function createRootScreen(): RootScreenModule {
   let campOpenFrame = ROOT_MEAS.backdrop.campInStartFrame;
   let screenEnterFrame = 0;
   let cursorSelectFrame = 0;
+  /** Cursor corners at the moment the selection last moved. */
+  let cursorFrom: { readonly white: TriangleCorners; readonly red: TriangleCorners } | null = null;
   let hasOpenedCamp = false;
 
   let compositor: Compositor | null = null;
   let backdrop: CampBackdrop | null = null;
-  let exitTint: CampExitTint | null = null;
   let charaStage: CharaStage | null = null;
   let charaReadyPromise: Promise<void> | null = null;
   let currentHeroAnim = '';
@@ -323,6 +329,9 @@ export function createRootScreen(): RootScreenModule {
   whiteWedgeScene.add(wedgeMesh);
 
   const LINEAR_UNSELECTED_CYAN = srgbToLinearTuple(ROOT_MEAS.colors.unselectedCyan);
+  const itemTones = new Map(
+    Object.entries(ROOT_MEAS.menuItemTones.tones).map(([key, rgba]) => [key, srgbToLinearTuple(rgba)]),
+  );
   const LINEAR_SELECTED_RED = srgbToLinearTuple(ROOT_MEAS.colors.selectedRed);
   const LINEAR_HELP_SHADOW = srgbToLinearTuple(ROOT_MEAS.colors.helpShadow);
 
@@ -386,14 +395,8 @@ export function createRootScreen(): RootScreenModule {
   redCursorScene.add(redCursorMesh);
   whiteCursorScene.add(whiteCursorMesh);
 
-  const bouncePlayer = createUimPlayer(uim.UIM_UI_Camp_Cursor_In_Bounce);
-  const pulsePlayer = createUimPlayer(uim.UIM_UI_Camp_Cursor_On);
-  const txtCursorPlayer = createUimPlayer(uim.UIM_UI_Camp_Txt_Cursor_On);
-  const bounceRefGeom = bouncePlayer.geometryAt(0);
-  const pulseRefGeom = pulsePlayer.geometryAt(0);
-  const txtCursorRefGeom = txtCursorPlayer.geometryAt(0);
-  const txtCursorBasePos = txtCursorRefGeom.getAttribute('position');
-  const txtCursorBaseW = Math.abs(txtCursorBasePos.getX(1) - txtCursorBasePos.getX(0));
+  const labelPop = createUimWidths(cursorUim.label);
+  const pinkPulse = createUimWidths(cursorUim.pulse);
 
   const baseBatch = createSpriteBatch();
   const selectedBlackBatch = createSpriteBatch();
@@ -473,8 +476,6 @@ export function createRootScreen(): RootScreenModule {
       });
     }
     if (!compositor) {
-      const tint = createCampExitTint(appRef.renderer);
-      exitTint = tint;
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
         {
@@ -494,26 +495,6 @@ export function createRootScreen(): RootScreenModule {
         // MB_UI_P_Hologram shards: over the black title type and the ground, under Makoto. Footage root idle
         // (frames 200, 250) shows purple shards on the black type, and none on white skin or the wedge.
         ...backdrop.buildHologramLayers(cam),
-        {
-          id: 'root-exit-fill',
-          target: null,
-          blendMode: 'normal',
-          render: (ctx) => {
-            if (!appRef) return;
-            const exiting = tint.update(campWipeTracker.outgoing('root', ctx.frame));
-            setCharaBlitExitTint(
-              charaBlitMat,
-              exiting ? tint.maskTexture : null,
-              exitTintColors().silhouette,
-              CAMP_WIPE_MASK_THRESHOLD,
-              CAMP_WIPE_MASK_GAIN,
-              exitTintColors().inkBand,
-            );
-            appRef.renderer.setRenderTarget(ctx.target);
-          },
-          scene: tint.fillScene,
-          camera: tint.fillCamera,
-        },
         {
           id: 'root-chara3d',
           target: null,
@@ -598,11 +579,7 @@ export function createRootScreen(): RootScreenModule {
     }
   }
 
-  /** `visible` is false while the root exit wipe has hidden the wallet (footage-fit, see campWalletVisible). */
-  function drawWalletBox(batch: SpriteBatch, slideX: number, visible: boolean): void {
-    walletBorderMesh.visible = visible;
-    walletFillMesh.visible = visible;
-    if (!visible) return;
+  function drawWalletBox(batch: SpriteBatch, slideX: number): void {
     const w = ROOT_MEAS.wallet;
     const boxX = w.baseX + slideX;
     const boxY = w.baseY + (layout.DT_UILayout_CampRoot.TOP_MONEY as LayoutRowPoint).Y;
@@ -711,44 +688,28 @@ export function createRootScreen(): RootScreenModule {
     }
   }
 
-  function getBounceElapsedFrames(frame: number): number {
-    const initialEnter = screenEnterFrame === campOpenFrame && cursorSelectFrame === screenEnterFrame;
-    const waitFrames = initialEnter ? Number(topParams.TopInWhiteCursorWait ?? 0) : 0;
-    return frame - (cursorSelectFrame + waitFrames);
+  function motionStill(): boolean {
+    return appRef !== null && isReducedMotion(appRef.clock.mode);
   }
 
-  function computeSelectedTextScale(frame: number): number {
-    if (appRef && isReducedMotion(appRef.clock.mode)) return 1;
-    const dt = getBounceElapsedFrames(frame);
-    if (dt < 0 || dt >= txtCursorPlayer.frameCount) return 1;
-    txtCursorPlayer.updateGeometryAt(dt, txtCursorRefGeom);
-    const pos = txtCursorRefGeom.getAttribute('position');
-    const w = Math.abs(pos.getX(1) - pos.getX(0));
-    return txtCursorBaseW > 0 ? w / txtCursorBaseW : 1;
+  /** Corners of the selected item's cursor on screen, gliding over from the item selected before. */
+  function cursorCorners(kind: 'white' | 'red', frame: number): TriangleCorners {
+    const item = ROOT_MENU_ITEMS[selectedIndex];
+    const pt = layout.DT_UILayout_CampRoot[item.layoutKey] as LayoutRowPoint;
+    const tri = layout.DT_UITriangularCursor_CampRoot[
+      kind === 'white' ? item.whiteCursorKey : item.redCursorKey
+    ] as CursorTriangleRow;
+    const x = ROOT_MEAS.menuGroupOrigin.x + pt.X;
+    const y = ROOT_MEAS.menuGroupOrigin.y + pt.Y;
+    const target = [x + tri.X0, y + tri.Y0, x + tri.X1, y + tri.Y1, x + tri.X2, y + tri.Y2];
+    const from = cursorFrom?.[kind];
+    return from && !motionStill() ? followTriangle(from, target, frame - cursorSelectFrame) : target;
   }
 
-  function computeCursorBounceOffset(frame: number): { dx: number; scaleY: number } {
-    if (appRef && isReducedMotion(appRef.clock.mode)) return { dx: 0, scaleY: 1 };
-    const dt = getBounceElapsedFrames(frame);
-    if (dt < 0) return { dx: 0, scaleY: 1 };
-    if (dt < bouncePlayer.frameCount) {
-      bouncePlayer.updateGeometryAt(dt, bounceRefGeom);
-      const pos = bounceRefGeom.getAttribute('position');
-      const cx = (pos.getX(0) + pos.getX(1)) * HALF;
-      const dx = cx - (-bouncePlayer.geometryAt(0).getAttribute('position').getX(0) + bouncePlayer.geometryAt(0).getAttribute('position').getX(0));
-      const baseCx = (bouncePlayer.geometryAt(0).getAttribute('position').getX(0) + bouncePlayer.geometryAt(0).getAttribute('position').getX(1)) * HALF;
-      return { dx: cx - baseCx + dx * 0, scaleY: 1 };
-    }
-    const pulseDt = dt - bouncePlayer.frameCount;
-    if (pulseDt < pulsePlayer.frameCount) {
-      pulsePlayer.updateGeometryAt(pulseDt, pulseRefGeom);
-      const pos = pulseRefGeom.getAttribute('position');
-      const h = Math.abs(pos.getY(2) - pos.getY(0));
-      const basePos = pulsePlayer.geometryAt(0).getAttribute('position');
-      const baseH = Math.abs(basePos.getY(2) - basePos.getY(0));
-      return { dx: 0, scaleY: baseH > 0 ? h / baseH : 1 };
-    }
-    return { dx: 0, scaleY: 1 };
+  function selectItem(index: number, frame: number): void {
+    cursorFrom = { white: cursorCorners('white', frame), red: cursorCorners('red', frame) };
+    selectedIndex = index;
+    cursorSelectFrame = frame;
   }
 
   function setContext(app: P3RApp): void {
@@ -800,15 +761,13 @@ export function createRootScreen(): RootScreenModule {
       hitRegions.addRect(`root-${item.id}`, cx - w * HALF, cy - h * HALF, w, h, {
         onHover: () => {
           if (selectedIndex !== i) {
-            selectedIndex = i;
-            cursorSelectFrame = frame;
+            selectItem(i, frame);
             notifyHoverSelectionChange(appRef, frame);
           }
           return true;
         },
         onClick: () => {
-          selectedIndex = i;
-          cursorSelectFrame = frame;
+          if (selectedIndex !== i) selectItem(i, frame);
           if (appRef) {
             notifyRealtimeCue(appRef, 'cue.confirm', frame);
             appRef.fsm.dispatch(item.openAction);
@@ -827,18 +786,17 @@ export function createRootScreen(): RootScreenModule {
     campOpenFrame = ROOT_MEAS.backdrop.campInStartFrame;
     screenEnterFrame = 0;
     cursorSelectFrame = 0;
+    cursorFrom = null;
     hasOpenedCamp = false;
   }
 
   function onAction(action: Action, frame: number): boolean | void {
     if (action === 'down') {
-      selectedIndex = (selectedIndex + 1) % ROOT_MENU_ITEMS.length;
-      cursorSelectFrame = frame;
+      selectItem((selectedIndex + 1) % ROOT_MENU_ITEMS.length, frame);
       return;
     }
     if (action === 'up') {
-      selectedIndex = (selectedIndex - 1 + ROOT_MENU_ITEMS.length) % ROOT_MENU_ITEMS.length;
-      cursorSelectFrame = frame;
+      selectItem((selectedIndex - 1 + ROOT_MENU_ITEMS.length) % ROOT_MENU_ITEMS.length, frame);
       return;
     }
     if (action === 'confirm' && appRef) {
@@ -860,6 +818,7 @@ export function createRootScreen(): RootScreenModule {
     }
     screenEnterFrame = frame;
     cursorSelectFrame = frame;
+    cursorFrom = null;
   }
 
   function exit(_to: MenuState, _frame: number): void {
@@ -978,7 +937,7 @@ export function createRootScreen(): RootScreenModule {
       const y = ROOT_MEAS.menuGroupOrigin.y + pt.Y;
 
       if (i === selectedIndex) {
-        const selectedScale = ROOT_MEAS.menuSelectedScale * computeSelectedTextScale(frame);
+        const selectedScale = ROOT_MEAS.menuSelectedScale * (motionStill() ? 1 : labelScale(labelPop, frame - cursorSelectFrame));
         drawSprite(selectedBlackBatch, spr, {
           x,
           y,
@@ -1008,15 +967,12 @@ export function createRootScreen(): RootScreenModule {
           angleDeg: pt.Angle,
           originX: HALF,
           originY: HALF,
-          color: LINEAR_UNSELECTED_CYAN,
+          color: itemTones.get(ROOT_MEAS.menuItemTones.bySelection[selectedIndex][i]) ?? LINEAR_UNSELECTED_CYAN,
         });
       }
     }
 
     const activeItem = ROOT_MENU_ITEMS[selectedIndex];
-    const activePt = layout.DT_UILayout_CampRoot[activeItem.layoutKey] as LayoutRowPoint;
-    const activeCx = ROOT_MEAS.menuGroupOrigin.x + activePt.X;
-    const activeCy = ROOT_MEAS.menuGroupOrigin.y + activePt.Y;
 
     const whiteCursorT = isInitialEnter
       ? evaluateAnimFrames(
@@ -1035,23 +991,19 @@ export function createRootScreen(): RootScreenModule {
         )
       : 1;
 
-    const bounce = computeCursorBounceOffset(frame);
-    const whiteTri = layout.DT_UITriangularCursor_CampRoot[activeItem.whiteCursorKey] as CursorTriangleRow;
-    const redTri = layout.DT_UITriangularCursor_CampRoot[activeItem.redCursorKey] as CursorTriangleRow;
-
-    updateTriangleGeometry(whiteCursorMesh.geometry, whiteTri, activeCx + bounce.dx, activeCy);
+    updateTriangleGeometry(whiteCursorMesh.geometry, cursorCorners('white', frame));
     whiteCursorMesh.visible = whiteCursorT > 0;
-    whiteCursorMesh.scale.set(1, bounce.scaleY, 1);
     whiteCursorMesh.position.set((1 - whiteCursorT) * menuDist, 0, 0);
 
-    updateTriangleGeometry(redCursorMesh.geometry, redTri, activeCx + bounce.dx, activeCy);
+    const sinceSelect = frame - cursorSelectFrame;
+    const pulse = motionStill() ? 1 : pulseScale(pinkPulse, sinceSelect, isInitialEnter && cursorFrom === null);
+    updateTriangleGeometry(redCursorMesh.geometry, scaleTriangle(cursorCorners('red', frame), pulse));
     redCursorMesh.visible = redCursorT > 0;
-    redCursorMesh.scale.set(1, bounce.scaleY, 1);
     redCursorMesh.position.set((1 - redCursorT) * menuDist, 0, 0);
 
     // 5. Wallet & Command Help & KeyHelp
     clearKeyHelpHitRegions();
-    drawWalletBox(overlayBatch, 0, campWalletVisible(campWipeTracker.outgoing('root', frame)));
+    drawWalletBox(overlayBatch, 0);
     drawCommandHelp(overlayBatch, activeItem);
     drawKeyHelpBar(overlayBatch, [
       { button: 'B', label: 'confirm' },
@@ -1107,9 +1059,6 @@ export function createRootScreen(): RootScreenModule {
     charaQuadGeom.dispose();
     walletBorderGeom.dispose();
     walletFillGeom.dispose();
-    bounceRefGeom.dispose();
-    pulseRefGeom.dispose();
-    txtCursorRefGeom.dispose();
     whiteWedgeMat.dispose();
     charaBlitMat.dispose();
     walletBorderMat.dispose();
@@ -1131,8 +1080,6 @@ export function createRootScreen(): RootScreenModule {
     backdrop?.dispose();
     charaStage?.dispose();
     compositor?.dispose();
-    exitTint?.dispose();
-    exitTint = null;
   }
 
   return {

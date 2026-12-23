@@ -32,13 +32,18 @@ import { createMaterial, getMaterialTextureBindings } from '../../render/materia
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import {
+  buildTextRun,
   layoutText,
+  glyphRunCanvasHeight,
   renderGlyphRunToTexture,
   type GlyphPosition,
   type GlyphRun,
 } from '../../render/text';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { CAMP_COMMON } from '../shared/campCommon';
+import { charaShadowOffset, FRAMES_PER_NATIVE_FRAME } from '../shared/charaShadow';
 import { evaluateAnimFrames } from '../shared/easing';
+import { createGuidePrompt } from '../shared/guidePrompt';
 import {
   clearKeyHelpHitRegions,
   drawKeyHelpBar,
@@ -50,6 +55,7 @@ import {
   registerKeyHelpHitRegion,
   type PlatformButtonRole,
 } from '../shared/keyhelp';
+import { drawPartyRow, partyRowDropFrames, partyRowDropY, partyRowPolygons } from '../shared/partyPanel';
 import {
   applyPartyOrderSwap,
   buildInitialStatsParty,
@@ -90,6 +96,8 @@ export interface StatsScreenModule extends ScreenModule {
 
 interface StatsLayoutMeasurement extends StatsMeasurementData {
   readonly colors: {
+    readonly listCheckerGrey: RgbaTuple;
+    readonly listShadow: RgbaTuple;
     readonly white: RgbaTuple;
     readonly black: RgbaTuple;
     readonly attackTypeIconTint: RgbaTuple;
@@ -106,7 +114,6 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
     readonly personaNextBlue: RgbaTuple;
     readonly detailGreyOverlay: RgbaTuple;
     readonly detailDarkPanel: RgbaTuple;
-    readonly topBannerGrey: RgbaTuple;
     readonly plgWatermarkGrey: RgbaTuple;
     readonly circleCenterWhite: RgbaTuple;
     readonly circleCenterChecker: RgbaTuple;
@@ -127,74 +134,22 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
     readonly partyThemeColors: Record<string, RgbaTuple>;
   };
   readonly partyList: {
-    readonly startX: number;
-    readonly startY: number;
-    readonly rowPitchY: number;
-    readonly rowHeight: number;
-    readonly barRightTopX: number;
-    readonly barRightBotX: number;
-    readonly selectedBarRightTopX: number;
-    readonly selectedBarRightBotX: number;
-    readonly barExtendLeftX: number;
-    readonly portraitOffsetX: number;
-    readonly portraitOffsetY: number;
-    readonly portraitScale: number;
-    readonly badgeSprites: Record<string, number>;
-    readonly badgeX: number;
-    readonly badgeY: number;
-    readonly badgeScale: number;
-    readonly badgeAngleDeg: number;
-    readonly badgeBoxTopX: number;
-    readonly badgeBoxBotX: number;
+    readonly dropLeadFrames: number;
+    readonly selectedStepX: number;
+    readonly selectedStepStartFrame: number;
+    readonly selectedStepFrames: number;
     readonly redCursorDx: number;
     readonly redCursorDy: number;
     readonly redCursorLeftX: number;
-    readonly nameX: number;
-    readonly nameY: number;
-    readonly nameFontSize: number;
-    readonly slashSpriteIndex: number;
-    readonly slashX: number;
-    readonly slashY: number;
-    readonly slashScale: number;
-    readonly lvSpriteIndex: number;
-    readonly lvX: number;
-    readonly lvY: number;
-    readonly lvScale: number;
-    readonly lvDigitStartIndex: number;
-    readonly lvDigitX: number;
-    readonly lvDigitY: number;
-    readonly lvDigitScale: number;
-    readonly lvDigitAdvance: number;
-    readonly hpSpriteIndex: number;
-    readonly hpX: number;
-    readonly hpY: number;
-    readonly hpScale: number;
-    readonly spSpriteIndex: number;
-    readonly spX: number;
-    readonly spY: number;
-    readonly spScale: number;
-    readonly underlineSpriteIndex: number;
-    readonly hpLineX: number;
-    readonly spLineX: number;
-    readonly lineY: number;
-    readonly lineScaleX: number;
-    readonly lineScaleY: number;
-    readonly statDigitStartIndex: number;
-    readonly hpDigitX: number;
-    readonly spDigitX: number;
-    readonly statDigitY: number;
-    readonly statDigitScale: number;
-    readonly statDigitAdvance: number;
-    readonly unselectedSprites: Record<string, number>;
-    readonly selectedSprites: Record<string, number>;
+    readonly redCursorDelayFrames: number;
     readonly centerCircle: {
       readonly x: number;
       readonly y: number;
-      readonly bgScale: number;
-      readonly senterScale: number;
-      readonly senterAngleDeg?: number;
-      readonly statsScale: number;
-      readonly outsideScale: number;
+      readonly restAngleDeg: number;
+      readonly turnDeg: number;
+      readonly turnDelayFrames: number;
+      readonly logoOffsetDeg: number;
+      readonly whiteRadii: readonly [number, number, number];
     };
     readonly topBanner: {
       readonly polygon: readonly number[];
@@ -227,29 +182,13 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
       readonly softEdge?: number;
     };
     readonly foregroundHandBonePrefixes: readonly string[];
-    readonly shards?: ReadonlyArray<{
-      readonly points: readonly number[];
-      readonly tint: 'blue' | 'magenta';
-    }>;
     readonly guide: {
       readonly promptSpriteIndex: number;
       readonly orderPromptSpriteIndex: number;
       readonly promptX: number;
       readonly promptY: number;
-      readonly promptScale: number;
-      readonly labelSpriteIndex: number;
-      readonly labelX: number;
-      readonly labelY: number;
-      readonly labelScale: number;
-      readonly lineSpriteIndex: number;
-      readonly lineX: number;
-      readonly lineY: number;
-      readonly lineScaleX: number;
-      readonly lineScaleY: number;
       readonly keyhelpY: number;
       readonly keyhelpRightMargin: number;
-      readonly shadowOffsetX: number;
-      readonly shadowOffsetY: number;
     };
   };
   readonly characterDetail: Record<string, unknown>;
@@ -290,6 +229,36 @@ varying vec2 vUv;
 void main() {
   vUv = uv;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+const DISC_SHADOW_VERT = /* glsl */ `
+uniform vec2 uOffset;
+uniform vec2 uSize;
+varying vec2 vUv;
+varying vec2 vPos;
+void main() {
+  // The quad stays put and the picture slides: past the edge of the picture its last column carries on.
+  vUv = uv + vec2(-uOffset.x, uOffset.y) / uSize;
+  vPos = position.xy;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+/** uRadii: disc edge, ring inner edge, ring outer edge. */
+const DISC_SHADOW_FRAG = /* glsl */ `
+uniform sampler2D uTex;
+uniform vec4 uColor;
+uniform vec2 uCentre;
+uniform vec3 uRadii;
+varying vec2 vUv;
+varying vec2 vPos;
+void main() {
+  float d = distance(vPos, uCentre);
+  float disc = clamp(uRadii.x - d + 0.5, 0.0, 1.0);
+  float ring = clamp(d - uRadii.y + 0.5, 0.0, 1.0) * clamp(uRadii.z - d + 0.5, 0.0, 1.0);
+  gl_FragColor = vec4(uColor.rgb, uColor.a * texture2D(uTex, clamp(vUv, 0.0, 1.0)).a * max(disc, ring));
+  #include <colorspace_fragment>
 }
 `;
 
@@ -349,6 +318,10 @@ function createPolygonGeometry(verts: readonly number[]): THREE.BufferGeometry {
 
 function createRectGeometry(x: number, y: number, w: number, h: number): THREE.BufferGeometry {
   return createPolygonGeometry([x, y, x + w, y, x + w, y + h, x, y + h]);
+}
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
 }
 
 function createCircleGeometry(cx: number, cy: number, radius: number, segments = CIRCLE_SEGMENTS): THREE.BufferGeometry {
@@ -596,6 +569,25 @@ export function createStatsScreen(): StatsScreenModule {
   });
   const heroBlitMesh = createMesh2D(heroQuadGeom, heroBlitMat, C.charaOffsetX, C.charaOffsetY, 0);
 
+  const heroShadowMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTex: heroBlitMat.uniforms.uTex,
+      uOffset: { value: new THREE.Vector2() },
+      uSize: { value: new THREE.Vector2(meta.logicalWidth, meta.logicalHeight) },
+      uColor: { value: new THREE.Vector4(...srgbToLinearTuple(STATS_MEAS.colors.listShadow)) },
+      uCentre: { value: new THREE.Vector2(STATS_MEAS.partyList.centerCircle.x, STATS_MEAS.partyList.centerCircle.y) },
+      uRadii: { value: new THREE.Vector3(...STATS_MEAS.partyList.centerCircle.whiteRadii) },
+    },
+    vertexShader: DISC_SHADOW_VERT,
+    fragmentShader: DISC_SHADOW_FRAG,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const heroShadowMesh = createMesh2D(heroQuadGeom, heroShadowMat, 0, 0, 0);
+  heroShadowMesh.renderOrder = -1;
+
   const heroHandFgBlitMat = new THREE.ShaderMaterial({
     uniforms: {
       uTex: { value: null },
@@ -641,7 +633,6 @@ export function createStatsScreen(): StatsScreenModule {
   const whiteMat = makeMat(STATS_MEAS.colors.white);
   const blackMat = makeMat(STATS_MEAS.colors.black);
   const redMat = makeMat(STATS_MEAS.colors.selectedRed);
-  const topBannerMat = makeMat(STATS_MEAS.colors.topBannerGrey);
   const darkPanelMat = makeMat(STATS_MEAS.colors.detailDarkPanel);
   const greyOverlayMat = makeMat(STATS_MEAS.colors.detailGreyOverlay);
   const personaNavyMat = makeMat(STATS_MEAS.colors.personaNavyBg);
@@ -665,6 +656,9 @@ export function createStatsScreen(): StatsScreenModule {
   const LINEAR_CHARA_SHADOW = srgbToLinearTuple(STATS_MEAS.colors.charaShadowTint);
   const LINEAR_ATK_ICON_TINT = srgbToLinearTuple(STATS_MEAS.colors.attackTypeIconTint);
 
+  const rowPortraitBatch = createSpriteBatch();
+  const guidePrompt = createGuidePrompt();
+  let guideGroup: THREE.Group | null = null;
   const mainBatch = createSpriteBatch();
   const rotBatch = createSpriteBatch();
   const overlayBatch = createSpriteBatch();
@@ -716,7 +710,7 @@ export function createStatsScreen(): StatsScreenModule {
     if (hit) return hit;
     const run = buildRun();
     const tex = renderGlyphRunToTexture(run, { color, flipY: false });
-    const entry = { tex, w: Math.ceil(run.width), h: Math.ceil(run.height) };
+    const entry = { tex, w: Math.ceil(run.width), h: glyphRunCanvasHeight(run) };
     textTextureCache.set(cacheKey, entry);
     return entry;
   }
@@ -858,7 +852,7 @@ export function createStatsScreen(): StatsScreenModule {
       ...[...urls].map(async (url) => {
         const img = await loadTextureImage(url);
         if (img) {
-          const tex = glassUrls.has(url)
+          const tex = glassUrls.has(url) || sprites.SPR_UI_Camp.textures.includes(url)
             ? createImageTexture(img, false, { colorSpace: THREE.SRGBColorSpace })
             : createImageTexture(img, false);
           uiTextures.set(url, tex);
@@ -1162,45 +1156,51 @@ export function createStatsScreen(): StatsScreenModule {
     portraitScene.add(createMesh2D(geom, mat, x, y, 0));
   }
 
+  /** Angle of the disc's dark quarters: a quarter turn that eases out, then stays. */
+  function discAngle(elapsed: number): number {
+    const cc = STATS_MEAS.partyList.centerCircle;
+    const t = evaluateAnimFrames(
+      String(statusParams.StatListInKoshoAnimType),
+      elapsed,
+      Number(statusParams.StatListInKoshoWait) * FRAMES_PER_NATIVE_FRAME + cc.turnDelayFrames,
+      Number(statusParams.StatListInKoshoFrame) * FRAMES_PER_NATIVE_FRAME,
+    );
+    return cc.restAngleDeg + (1 - t) * cc.turnDeg;
+  }
+
+  /** The STATS lettering makes the same turn, then keeps drifting round. */
+  function logoAngle(elapsed: number): number {
+    const period = Number(statusParams.StatListKoshoLogoRotFrame) * FRAMES_PER_NATIVE_FRAME;
+    return discAngle(elapsed) - ((elapsed % period) / period) * C.fullAngleDeg + STATS_MEAS.partyList.centerCircle.logoOffsetDeg;
+  }
+
+  /** Makoto's shadow slides out from behind him; it only shows on the white disc and ring. */
+  function updateHeroShadow(elapsed: number): void {
+    const shadow = charaShadowOffset(statusParams, 'StatListIn', elapsed);
+    heroShadowMesh.visible = shadow !== null;
+    heroShadowMat.uniforms.uOffset.value.set(C.charaOffsetX + (shadow?.x ?? 0), C.charaOffsetY + (shadow?.y ?? 0));
+  }
+
   function renderPartyListOrOrder(frame: number, isOrderMode: boolean): void {
     const pl = STATS_MEAS.partyList;
     const elapsedEnter = Math.max(0, frame - screenEnterFrame);
     const inDist = Number(statusParams.StatListInDist ?? 0);
 
-    // Center PLG circles behind PC0051
+    // White disc and ring behind Makoto. On the way in the disc's two dark quarters turn 90 degrees into place.
     const cc = pl.centerCircle;
-    const rotDeg = ((elapsedEnter % Number(statusParams.StatListKoshoLogoRotFrame ?? C.fullAngleDeg)) /
-      Math.max(1, Number(statusParams.StatListKoshoLogoRotFrame ?? C.fullAngleDeg))) *
-      C.fullAngleDeg;
-    const senterShape = plg.PLG_UI_Camp.shapes.find((s) => s.name === 'Status_SenterCircle');
+    const senterShape = plg.PLG_UI_Camp.shapes.find((shape) => shape.name === 'Status_SenterCircle');
     if (senterShape) {
       underPlgScene.add(
-        createMesh2D(
-          createCircleGeometry(cc.x, cc.y, senterShape.maxX * cc.senterScale),
-          makeMat(STATS_MEAS.colors.circleCenterWhite),
-          0,
-          0,
-          0,
-        ),
+        createMesh2D(createCircleGeometry(cc.x, cc.y, senterShape.maxX), makeMat(STATS_MEAS.colors.circleCenterWhite), 0, 0, 0),
       );
     }
-    addPlgMesh(
-      underPlgScene,
-      plg.PLG_UI_Camp.shapes,
-      'Status_SenterCircle',
-      STATS_MEAS.colors.circleCenterChecker,
-      cc.x,
-      cc.y,
-      cc.senterScale,
-      cc.senterAngleDeg ?? 0,
-    );
-    addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_OutsideCircle', STATS_MEAS.colors.circleCenterWhite, cc.x, cc.y, cc.outsideScale);
-    addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_STATUS', STATS_MEAS.colors.plgWatermarkGrey, cc.x, cc.y, cc.statsScale, rotDeg);
+    addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_SenterCircle', STATS_MEAS.colors.listCheckerGrey, cc.x, cc.y, 1, discAngle(elapsedEnter));
+    addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_OutsideCircle', STATS_MEAS.colors.circleCenterWhite, cc.x, cc.y, 1);
+    addPlgMesh(underPlgScene, plg.PLG_UI_Camp.shapes, 'Status_STATUS', STATS_MEAS.colors.listCheckerGrey, cc.x, cc.y, 1, logoAngle(elapsedEnter));
 
     // Top L/R banner
     const tb = pl.topBanner;
     const tbOutline = (tb as { readonly bumperOutlinePx?: number }).bumperOutlinePx ?? 2;
-    underPolyScene.add(createMesh2D(createPolygonGeometry(tb.polygon), topBannerMat, 0, 0, 0));
     drawNavChevronPair(
       mainBatch,
       campFrames,
@@ -1231,13 +1231,6 @@ export function createStatsScreen(): StatsScreenModule {
     addTextQuad(textScene, 'partyList:R', () => buildDirectTextRun('R', FONT_ID_SKIP, tb.bumperFontSize), STATS_MEAS.colors.white, tb.rLabelX, tb.rLabelY, 1, C.detailRotationDeg);
     addTextQuad(textScene, 'partyList:title', () => buildDirectTextRun(tb.titleText, FONT_ID_SKIP, tb.titleFontSize), STATS_MEAS.colors.white, tb.titleX, tb.titleY, 1, C.detailRotationDeg);
 
-    if (pl.shards) {
-      for (const shard of pl.shards) {
-        const sColor = shard.tint === 'magenta' ? STATS_MEAS.colors.shardMagenta : STATS_MEAS.colors.shardBlue;
-        overlayPolyScene.add(createMesh2D(createPolygonGeometry(shard.points), makeMat(sColor), 0, 0, 0));
-      }
-    }
-
     // 3D PC0051 + Glass cutout
     if (heroStage) {
       const target = resolveHeroAnimForFrame(frame);
@@ -1245,7 +1238,7 @@ export function createStatsScreen(): StatsScreenModule {
         currentHeroAnim = target.animId;
         void heroStage.play(target.animId, target.startFrame);
       }
-      heroScene.add(heroBlitMesh);
+      heroScene.add(heroShadowMesh, heroBlitMesh);
     }
     const activeCharId = partyMembers[selectedPartyIndex]?.characterId ?? 'PC0001';
     const glassUrl = assets[resolveStatusTextureKey('Glass', activeCharId)];
@@ -1258,121 +1251,61 @@ export function createStatsScreen(): StatsScreenModule {
     });
 
     // Party rows
-    const tabAnimType = String(statusParams.StatListInTabAnimType ?? 'EOneAnimType::CurveUp2');
-    const tabWait = Number(statusParams.StatListInTabWait ?? 0);
-    const tabFrame = Number(statusParams.StatListInTabFrame ?? 1);
-    const outFrameLen = Number(statusParams.StatDetailBgNumSlideOutFrame ?? 1);
-
+    const row = CAMP_COMMON.partyRow;
     for (let i = 0; i < partyMembers.length; i += 1) {
       const m = partyMembers[i];
-      const rowT = evaluateAnimFrames(tabAnimType, elapsedEnter, tabWait + i, tabFrame);
-      if (rowT <= 0) continue;
+      const dropY = partyRowDropY(elapsedEnter + pl.dropLeadFrames, i, partyMembers.length, inDist);
+      if (dropY === null) continue;
       let exitOffset = 0;
       if (confirmExitFrame !== null && frame >= confirmExitFrame) {
-        const outT = evaluateAnimFrames(tabAnimType, frame - confirmExitFrame, 0, outFrameLen);
+        const outT = evaluateAnimFrames(
+          String(statusParams.StatListInTabAnimType),
+          frame - confirmExitFrame,
+          0,
+          Number(statusParams.StatDetailBgNumSlideOutFrame ?? 1),
+        );
         exitOffset = outT * inDist;
       }
-
-      const rowX = pl.startX + (1 - rowT) * inDist + exitOffset;
-      const rowY = pl.startY + i * pl.rowPitchY;
       const isSelected = isOrderMode ? i === partyOrderCursor : i === selectedPartyIndex;
       const isSwapSrc = isOrderMode && i === partyOrderSwapSource;
-      const rightTop = isSelected ? pl.selectedBarRightTopX : pl.barRightTopX;
-      const rightBot = isSelected ? pl.selectedBarRightBotX : pl.barRightBotX;
-
-      if (isSelected || isSwapSrc) {
-        const rx = rowX + pl.redCursorLeftX + pl.redCursorDx;
-        const ry = rowY + pl.redCursorDy;
-        const redGeom = createPolygonGeometry([
-          rx, ry,
-          rowX + rightTop + pl.redCursorDx, ry,
-          rowX + rightBot + pl.redCursorDx, ry + pl.rowHeight,
-          rx, ry + pl.rowHeight,
-        ]);
-        midPolyScene.add(createMesh2D(redGeom, redMat, 0, 0, 0));
+      // The chosen row steps out to the right once the list has landed.
+      const step = isSelected ? clamp01((elapsedEnter - pl.selectedStepStartFrame) / pl.selectedStepFrames) : 0;
+      const placement = { x: exitOffset + step * pl.selectedStepX, y: row.startY + i * row.pitchY + dropY, selected: isSelected };
+      const polys = partyRowPolygons(m.roleId, placement);
+      if ((isSelected || isSwapSrc) && elapsedEnter >= pl.redCursorDelayFrames) {
+        const top = placement.y + pl.redCursorDy;
+        const left = placement.x + pl.redCursorLeftX;
+        midPolyScene.add(
+          createMesh2D(
+            createPolygonGeometry([
+              left, top,
+              placement.x + row.barRightTopX + pl.redCursorDx, top,
+              placement.x + row.barRightBotX + pl.redCursorDx, top + row.height,
+              left, top + row.height,
+            ]),
+            redMat, 0, 0, 0,
+          ),
+        );
       }
-
-      const barMat = isSelected ? whiteMat : blackMat;
-      const barGeom = createPolygonGeometry([
-        rowX + pl.barExtendLeftX, rowY,
-        rowX + rightTop, rowY,
-        rowX + rightBot, rowY + pl.rowHeight,
-        rowX + pl.barExtendLeftX, rowY + pl.rowHeight,
-      ]);
-      midPolyScene.add(createMesh2D(barGeom, barMat, 0, 0, 0));
-
-      const badgeBoxGeom = createPolygonGeometry([
-        rowX, rowY,
-        rowX + pl.badgeBoxTopX, rowY,
-        rowX + pl.badgeBoxBotX, rowY + pl.rowHeight,
-        rowX, rowY + pl.rowHeight,
-      ]);
-      midPolyScene.add(createMesh2D(badgeBoxGeom, blackMat, 0, 0, 0));
-
-      const sprMap = isSelected ? pl.selectedSprites : pl.unselectedSprites;
-      const panelSpr = campFrames[sprMap[m.characterId] ?? pl.unselectedSprites[m.characterId]];
-      if (panelSpr) {
-        drawSprite(mainBatch, panelSpr, {
-          x: rowX + pl.portraitOffsetX,
-          y: rowY + pl.portraitOffsetY,
-          scaleX: pl.portraitScale,
-          scaleY: pl.portraitScale,
-          color: STATS_MEAS.colors.white,
-        });
-      }
-
-      const badgeIdx = pl.badgeSprites[m.roleId];
-      const badgeSpr = badgeIdx !== undefined ? campFrames[badgeIdx] : undefined;
-      if (badgeSpr) {
-        drawSprite(mainBatch, badgeSpr, {
-          x: rowX + pl.badgeX,
-          y: rowY + pl.badgeY,
-          scaleX: pl.badgeScale,
-          scaleY: pl.badgeScale,
-          angleDeg: pl.badgeAngleDeg,
-          color: STATS_MEAS.colors.white,
-        });
-      }
-
-      const nameCol = isSelected ? STATS_MEAS.colors.black : STATS_MEAS.colors.white;
-      addTextQuad(
-        textScene,
+      if (polys.roleBox) midPolyScene.add(createMesh2D(createPolygonGeometry(polys.roleBox), blackMat, 0, 0, 0));
+      midPolyScene.add(createMesh2D(createPolygonGeometry(polys.bar), isSelected ? whiteMat : blackMat, 0, 0, 0));
+      drawPartyRow(rowPortraitBatch, mainBatch, m, placement);
+      const nameEntry = getCachedTextTexture(
         `pl-name:${m.characterId}:${isSelected ? 's' : 'u'}`,
-        () => buildDirectTextRun(m.firstName, FONT_ID_SKIP, pl.nameFontSize),
-        nameCol,
-        rowX + pl.nameX,
-        rowY + pl.nameY,
-        rowT,
+        () => buildTextRun(m.firstName, FONT_ID_SKIP, CAMP_COMMON.textStyles.body),
+        isSelected ? STATS_MEAS.colors.black : STATS_MEAS.colors.white,
       );
-
-      const slashSpr = campFrames[pl.slashSpriteIndex];
-      const themeCol = srgbToLinearTuple(STATS_MEAS.colors.partyThemeColors[m.characterId] ?? STATS_MEAS.colors.white);
-      if (slashSpr) {
-        drawSprite(mainBatch, slashSpr, {
-          x: rowX + pl.slashX,
-          y: rowY + pl.slashY,
-          scaleX: pl.slashScale,
-          scaleY: pl.slashScale,
-          color: themeCol,
-        });
+      if (nameEntry) {
+        textScene.add(
+          createMesh2D(
+            createTopDownQuad(nameEntry.w, nameEntry.h),
+            createBasicMaterial2D({ map: nameEntry.tex, opacity: 1 }),
+            placement.x + row.nameCentreX - nameEntry.w * C.half,
+            placement.y + row.nameY,
+            0,
+          ),
+        );
       }
-
-      const lvSpr = campFrames[pl.lvSpriteIndex];
-      if (lvSpr) {
-        drawSprite(mainBatch, lvSpr, { x: rowX + pl.lvX, y: rowY + pl.lvY, scaleX: pl.lvScale, scaleY: pl.lvScale, color: nameCol });
-      }
-      drawDigitString(mainBatch, campFrames, m.level, pl.lvDigitStartIndex, rowX + pl.lvDigitX, rowY + pl.lvDigitY, pl.lvDigitScale, pl.lvDigitAdvance, nameCol);
-
-      const hpSpr = campFrames[pl.hpSpriteIndex];
-      const lineSpr = campFrames[pl.underlineSpriteIndex];
-      if (hpSpr) drawSprite(mainBatch, hpSpr, { x: rowX + pl.hpX, y: rowY + pl.hpY, scaleX: pl.hpScale, scaleY: pl.hpScale, color: LINEAR_HP_CYAN });
-      if (lineSpr) drawSprite(mainBatch, lineSpr, { x: rowX + pl.hpLineX, y: rowY + pl.lineY, scaleX: pl.lineScaleX, scaleY: pl.lineScaleY, color: LINEAR_HP_CYAN });
-      drawDigitString(mainBatch, campFrames, m.hp, pl.statDigitStartIndex, rowX + pl.hpDigitX, rowY + pl.statDigitY, pl.statDigitScale, pl.statDigitAdvance, LINEAR_HP_CYAN);
-
-      const spSpr = campFrames[pl.spSpriteIndex];
-      if (spSpr) drawSprite(mainBatch, spSpr, { x: rowX + pl.spX, y: rowY + pl.spY, scaleX: pl.spScale, scaleY: pl.spScale, color: LINEAR_SP_YELLOW });
-      if (lineSpr) drawSprite(mainBatch, lineSpr, { x: rowX + pl.spLineX, y: rowY + pl.lineY, scaleX: pl.lineScaleX, scaleY: pl.lineScaleY, color: LINEAR_SP_YELLOW });
-      drawDigitString(mainBatch, campFrames, m.sp, pl.statDigitStartIndex, rowX + pl.spDigitX, rowY + pl.statDigitY, pl.statDigitScale, pl.statDigitAdvance, LINEAR_SP_YELLOW);
     }
 
     if (isOrderMode) {
@@ -1389,19 +1322,12 @@ export function createStatsScreen(): StatsScreenModule {
 
     // Guide & KeyHelp
     const gd = pl.guide;
-    const guideShadow = {
-      color: STATS_MEAS.colors.helpShadow,
-      offsetX: gd.shadowOffsetX,
-      offsetY: gd.shadowOffsetY,
-    };
-    const pSpr = campFrames[isOrderMode ? gd.orderPromptSpriteIndex : gd.promptSpriteIndex];
-    if (pSpr) {
-      drawSpriteWithShadow(guideBatch, pSpr, { x: gd.promptX, y: gd.promptY, scaleX: gd.promptScale, scaleY: gd.promptScale, color: STATS_MEAS.colors.white }, guideShadow);
-    }
-    const gLbl = campFrames[gd.labelSpriteIndex];
-    if (gLbl) drawSpriteWithShadow(guideBatch, gLbl, { x: gd.labelX, y: gd.labelY, scaleX: gd.labelScale, scaleY: gd.labelScale, color: STATS_MEAS.colors.white }, guideShadow);
-    const gLine = campFrames[gd.lineSpriteIndex];
-    if (gLine) drawSpriteWithShadow(guideBatch, gLine, { x: gd.lineX, y: gd.lineY, scaleX: gd.lineScaleX, scaleY: gd.lineScaleY, color: STATS_MEAS.colors.white }, guideShadow);
+    guideGroup = guidePrompt.build(
+      isOrderMode ? gd.orderPromptSpriteIndex : gd.promptSpriteIndex,
+      gd.promptX,
+      gd.promptY,
+      resolveUiTexture,
+    );
 
     drawKeyHelpBar(
       guideBatch,
@@ -2121,8 +2047,8 @@ export function createStatsScreen(): StatsScreenModule {
       }
 
       for (let i = 0; i < partyMembers.length; i += 1) {
-        const ry = pl.startY + i * pl.rowPitchY;
-        hitRegions.addRect(`stats-party-${i}`, pl.startX, ry, pl.selectedBarRightTopX, pl.rowHeight, {
+        const ry = CAMP_COMMON.partyRow.startY + i * CAMP_COMMON.partyRow.pitchY;
+        hitRegions.addRect(`stats-party-${i}`, 0, ry, CAMP_COMMON.partyRow.barRightTopX + pl.selectedStepX, CAMP_COMMON.partyRow.height, {
           onHover: () => {
             if (sub === 'stats.partyList') {
               if (selectedPartyIndex !== i) {
@@ -2539,7 +2465,11 @@ export function createStatsScreen(): StatsScreenModule {
     const showBgShader = sub === 'stats.theurgy' || sub === 'stats.personaDetail';
     activeShowHero = showHero;
 
-    const settleFrames = Number(statusParams.StatListInTabFrame ?? 1) * 4 + partyMembers.length * 2;
+    if (showHero) updateHeroShadow(Math.max(0, frame - screenEnterFrame));
+    const settleFrames = Math.max(
+      Number(statusParams.StatListInKoshoFrame) * FRAMES_PER_NATIVE_FRAME + STATS_MEAS.partyList.centerCircle.turnDelayFrames,
+      partyRowDropFrames(partyMembers.length),
+    );
     const isSettled =
       frame - screenEnterFrame > settleFrames &&
       frame - tabChangeFrame > settleFrames &&
@@ -2549,12 +2479,7 @@ export function createStatsScreen(): StatsScreenModule {
     const uiKey = `${sub}|${selectedPartyIndex}|${selectedTheurgyIndex}|${personaShowBackground ? 1 : 0}|${personaViewAffinities ? 1 : 0}|${partyOrderCursor}|${partyOrderSwapSource ?? -1}|${activeBattleOrder.join(',')}|${getKeyHelpGlyphPlatform()}`;
     if (isSettled && uiKey === lastSteadyUiKey) {
       if (showHero && statusLogoRotatingMesh) {
-        const elapsedEnter = Math.max(0, frame - screenEnterFrame);
-        const rotDeg =
-          ((elapsedEnter % Number(statusParams.StatListKoshoLogoRotFrame ?? C.fullAngleDeg)) /
-            Math.max(1, Number(statusParams.StatListKoshoLogoRotFrame ?? C.fullAngleDeg))) *
-          C.fullAngleDeg;
-        statusLogoRotatingMesh.rotation.z = THREE.MathUtils.degToRad(rotDeg);
+        statusLogoRotatingMesh.rotation.z = THREE.MathUtils.degToRad(logoAngle(Math.max(0, frame - screenEnterFrame)));
       }
       if (showHero && heroStage) {
         const target = resolveHeroAnimForFrame(frame);
@@ -2584,9 +2509,11 @@ export function createStatsScreen(): StatsScreenModule {
     clearSceneMeshes(overlayPolyScene, false);
     clearSceneMeshes(overlayPlgScene, true);
     clearSceneMeshes(textScene, true);
-    heroScene.remove(heroBlitMesh);
+    heroScene.remove(heroShadowMesh, heroBlitMesh);
     heroScene.remove(personaBlitMesh);
 
+    rowPortraitBatch.clear();
+    guideGroup = null;
     mainBatch.clear();
     rotBatch.clear();
     overlayBatch.clear();
@@ -2617,6 +2544,7 @@ export function createStatsScreen(): StatsScreenModule {
     }
 
     clearSceneMeshes(mainSprScene, true);
+    mainSprScene.add(rowPortraitBatch.buildMeshes(resolveUiTexture));
     mainSprScene.add(mainBatch.buildMeshes(resolveUiTexture));
 
     const rotMeshes = rotBatch.buildMeshes(resolveUiTexture);
@@ -2632,6 +2560,7 @@ export function createStatsScreen(): StatsScreenModule {
     overlaySprScene.add(overlayBatch.buildMeshes(resolveUiTexture));
 
     clearSceneMeshes(guideScene, true);
+    if (guideGroup) guideScene.add(guideGroup);
     guideScene.add(guideBatch.buildMeshes(resolveUiTexture));
 
     compositor.render(frame);
@@ -2664,12 +2593,14 @@ export function createStatsScreen(): StatsScreenModule {
     theurgiaBgMat.dispose();
     personaBgMat.dispose();
     heroBlitMat.dispose();
+    heroShadowMat.dispose();
+    guidePrompt.dispose();
+    rowPortraitBatch.dispose?.();
     heroHandFgBlitMat.dispose();
     personaBlitMat.dispose();
     whiteMat.dispose();
     blackMat.dispose();
     redMat.dispose();
-    topBannerMat.dispose();
     darkPanelMat.dispose();
     greyOverlayMat.dispose();
     personaNavyMat.dispose();

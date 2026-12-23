@@ -22,6 +22,10 @@ import {
 import { buildPlgMesh, createPlgMaterial } from '../../render/plg';
 import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
+import { CAMP_COMMON } from '../shared/campCommon';
+import { createGuidePrompt } from '../shared/guidePrompt';
+import { drawPartyRow, partyRowDropFrames, partyRowDropY, partyRowPolygons } from '../shared/partyPanel';
+import { charaShadowOffset } from '../shared/charaShadow';
 import { evaluateAnimFrames } from '../shared/easing';
 import {
   clearKeyHelpHitRegions,
@@ -67,8 +71,10 @@ const HERO_MASK_KEY = 'textures/Xrd777/UI/Camp/Textures/HeroGaussMask/T_UI_HeroG
 
 const CHARA_MASK_VERT = /* glsl */ `
 varying vec2 vUv;
+varying float vLogicalY;
 void main() {
   vUv = uv;
+  vLogicalY = (modelMatrix * vec4(position, 1.0)).y;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
@@ -92,27 +98,17 @@ void main() {
 }
 `;
 
-const PORTRAIT_VERT = /* glsl */ `
+/** Flat grey shadow of the character; it falls on the white header only. */
+const CHARA_SHADOW_FRAG = /* glsl */ `
+uniform sampler2D uCharaTex;
+uniform float uHeaderBottomY;
+uniform vec3 uShadowTone;
+varying float vLogicalY;
 varying vec2 vUv;
-varying vec4 vColor;
 void main() {
-  vUv = uv;
-  vColor = color;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const PORTRAIT_FRAG = /* glsl */ `
-uniform sampler2D uMap;
-varying vec2 vUv;
-varying vec4 vColor;
-void main() {
-  vec4 tex = texture2D(uMap, vUv);
-  float chroma = clamp((tex.b - tex.r) / 0.65, 0.0, 1.0);
-  float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-  vec3 tinted = vColor.rgb * mix(0.55, 1.15, luma);
-  vec3 outRgb = mix(tex.rgb, tinted, chroma);
-  gl_FragColor = vec4(outRgb, tex.a * vColor.a);
+  float a = texture2D(uCharaTex, vUv).a * step(vLogicalY, uHeaderBottomY);
+  gl_FragColor = vec4(uShadowTone, a);
+  #include <colorspace_fragment>
 }
 `;
 
@@ -163,28 +159,16 @@ function createSlantedRectGeometry(
   ]);
 }
 
-function createRoundedCapsuleGeometry(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-): THREE.BufferGeometry {
-  const r = Math.max(0, Math.min(radius, width * HALF, height * HALF));
-  if (r <= 0) {
-    return createSlantedRectGeometry(x, y, width, height, 0);
-  }
+/** Horizontal pill with fully rounded ends, origin at its top-left corner. */
+function createCapsuleGeometry(width: number, height: number): THREE.BufferGeometry {
+  const r = height * HALF;
   const shape = new THREE.Shape();
-  shape.moveTo(x + r, y);
-  shape.lineTo(x + width - r, y);
-  shape.quadraticCurveTo(x + width, y, x + width, y + r);
-  shape.lineTo(x + width, y + height - r);
-  shape.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
-  shape.lineTo(x + r, y + height);
-  shape.quadraticCurveTo(x, y + height, x, y + height - r);
-  shape.lineTo(x, y + r);
-  shape.quadraticCurveTo(x, y, x + r, y);
-  return new THREE.ShapeGeometry(shape, 4);
+  shape.moveTo(r, 0);
+  shape.lineTo(width - r, 0);
+  shape.absarc(width - r, r, r, -Math.PI * HALF, Math.PI * HALF, false);
+  shape.lineTo(r, height);
+  shape.absarc(r, r, r, Math.PI * HALF, Math.PI * (1 + HALF), false);
+  return new THREE.ShapeGeometry(shape);
 }
 
 function disposeSceneMeshes(scene: THREE.Scene): void {
@@ -285,7 +269,6 @@ export function createItemScreen(): ItemScreenModule {
   const bgPlgScene = create2DScene('item-bg-plg');
   const charaScene = create2DScene('item-chara3d');
   const partyBarScene = create2DScene('item-party-bars');
-  const partyPortraitScene = create2DScene('item-party-portraits');
   const partyTextScene = create2DScene('item-party-text');
   const listCursorScene = create2DScene('item-list-cursor');
   const listSpriteScene = create2DScene('item-list-sprites');
@@ -305,6 +288,7 @@ export function createItemScreen(): ItemScreenModule {
     ? createMesh2D(buildPlgMesh(itemPlgShape), itemPlgMat, ITEM_MEAS.titlePlg.x, ITEM_MEAS.titlePlg.y, 0)
     : null;
   if (itemPlgMesh) {
+    itemPlgMesh.rotation.z = THREE.MathUtils.degToRad(ITEM_MEAS.titlePlg.angleDeg);
     itemPlgMesh.scale.set(ITEM_MEAS.titlePlg.scale, ITEM_MEAS.titlePlg.scale, 1);
   }
 
@@ -330,15 +314,30 @@ export function createItemScreen(): ItemScreenModule {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+  const charaShadowMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uCharaTex: { value: null },
+      uHeaderBottomY: { value: ITEM_MEAS.topWhiteWedge.vertices[ITEM_MEAS.topWhiteWedge.vertices.length - 1] },
+      uShadowTone: { value: new THREE.Vector3(...srgbToLinearTuple(ITEM_MEAS.hero.shadowTone).slice(0, 3)) },
+    },
+    vertexShader: CHARA_MASK_VERT,
+    fragmentShader: CHARA_SHADOW_FRAG,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const charaShadowMesh = createMesh2D(charaQuadGeom, charaShadowMat, 0, 0, 0);
+  charaShadowMesh.renderOrder = -1;
+  charaScene.add(charaShadowMesh);
   const charaBlitMesh = createMesh2D(charaQuadGeom, charaBlitMat, 0, 0, 0);
   charaScene.add(charaBlitMesh);
 
-  const partyBarBatch = createSpriteBatch();
+  const guidePrompt = createGuidePrompt();
   const partyPortraitBatch = createSpriteBatch();
-  const partyRoleBatch = createSpriteBatch();
+  const partyBarBatch = createSpriteBatch();
   const listSpriteBatch = createSpriteBatch();
   const overlayBatch = createSpriteBatch();
-  const portraitMatCache = new Map<string, THREE.ShaderMaterial>();
   let lastSteadyUiKey = '';
   const itemShardEntries = (ITEM_MEAS.hero.shards ?? []).map((shard) => {
     const sc =
@@ -359,31 +358,6 @@ export function createItemScreen(): ItemScreenModule {
     return uiTextures.get(url) ?? null;
   }
 
-  function createPortraitMaterial(tex: THREE.Texture | null, url: string): THREE.Material {
-    const cached = portraitMatCache.get(url);
-    if (cached) {
-      if (cached.uniforms.uMap.value !== tex) {
-        cached.uniforms.uMap.value = tex;
-      }
-      return cached;
-    }
-    const mat = new THREE.ShaderMaterial({
-      uniforms: {
-        uMap: { value: tex },
-      },
-      vertexShader: PORTRAIT_VERT,
-      fragmentShader: PORTRAIT_FRAG,
-      vertexColors: true,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    guardPooledDispose(mat);
-    portraitMatCache.set(url, mat);
-    return mat;
-  }
-
   function ensureUiTextures(): Promise<void> {
     if (uiTexturesPromise) return uiTexturesPromise;
     const urls = new Set<string>([
@@ -399,7 +373,7 @@ export function createItemScreen(): ItemScreenModule {
       [...urls].map(async (url) => {
         const img = await loadTextureImage(url);
         if (img) {
-          const tex = createImageTexture(img, false);
+          const tex = createImageTexture(img, false, { colorSpace: THREE.SRGBColorSpace });
           uiTextures.set(url, tex);
           if (maskUrl && url === maskUrl) {
             charaBlitMat.uniforms.uHeroMaskTex.value = tex;
@@ -447,12 +421,14 @@ export function createItemScreen(): ItemScreenModule {
             charaStage.setBackdropTexture(ctx.getTargetTexture(BACKDROP_FINAL_TARGET));
             charaStage.setBackdropOffsetPx(charaBlitMesh.position.x, charaBlitMesh.position.y);
             charaBlitMat.uniforms.uCharaTex.value = charaStage.render(ctx.frame);
+            charaShadowMat.uniforms.uCharaTex.value = charaBlitMat.uniforms.uCharaTex.value;
           },
           scene: charaScene,
           camera: cam,
         },
+        // MB_UI_P_Hologram shards: hard light over the scene; the game never shows them on the party rows or the list.
+        ...backdrop.buildHologramLayers(cam),
         { id: 'item-party-bars', target: null, blendMode: 'normal', scene: partyBarScene, camera: cam },
-        { id: 'item-party-portraits', target: null, blendMode: 'normal', scene: partyPortraitScene, camera: cam },
         { id: 'item-party-text', target: null, blendMode: 'normal', scene: partyTextScene, camera: cam },
         { id: 'item-list-cursor', target: null, blendMode: 'normal', scene: listCursorScene, camera: cam },
         { id: 'item-list-sprites', target: null, blendMode: 'normal', scene: listSpriteScene, camera: cam },
@@ -460,8 +436,6 @@ export function createItemScreen(): ItemScreenModule {
         { id: 'item-overlay', target: null, blendMode: 'normal', scene: overlayScene, camera: cam },
         { id: 'item-dialog', target: null, blendMode: 'normal', scene: dialogScene, camera: cam },
       ];
-      // MB_UI_P_Hologram shards: hard light over the finished frame (all screen layers below).
-      layers.push(...backdrop.buildHologramLayers(cam));
       compositor = createCompositor(appRef.renderer, layers);
     }
   }
@@ -784,15 +758,20 @@ export function createItemScreen(): ItemScreenModule {
   function renderPartyPanel(
     subState: SubStateId,
     selectedItem: ResolvedItemEntry | undefined,
+    elapsedEnter: number,
+    inDist: number,
   ): void {
-    const pp = ITEM_MEAS.partyPanel;
+    const pp = CAMP_COMMON.partyRow;
+    const cursor = ITEM_MEAS.partyPanel;
     const isTargetMode = subState === 'item.targetSelect' || subState === 'item.confirmDialog';
     const targetedIdx = validTargets[targetListPos] ?? 0;
     const targetAll = Boolean(selectedItem?.targetsAllAllies);
 
     for (let i = 0; i < partyMembers.length; i += 1) {
       const m = partyMembers[i];
-      const y = pp.startY + i * pp.rowPitchY;
+      const dropY = partyRowDropY(elapsedEnter, i, partyMembers.length, inDist);
+      if (dropY === null) continue;
+      const y = pp.startY + i * pp.pitchY + dropY;
 
       const isTargeted =
         isTargetMode && m.roleId !== 'ROLE_NAVI' && (targetAll || i === targetedIdx);
@@ -802,7 +781,7 @@ export function createItemScreen(): ItemScreenModule {
         setBasicColor(redMat, ITEM_MEAS.colors.selectedRed);
         partyBarScene.add(
           createMesh2D(
-            createSlantedRectGeometry(0, y + pp.targetCursorRedOffsetY, pp.targetCursorWidth, pp.targetCursorHeight, ITEM_MEAS.list.slantStepX),
+            createSlantedRectGeometry(0, y + cursor.targetCursorRedOffsetY, cursor.targetCursorWidth, cursor.targetCursorHeight, ITEM_MEAS.list.slantStepX),
             redMat,
             0,
             0,
@@ -811,174 +790,25 @@ export function createItemScreen(): ItemScreenModule {
         );
       }
 
-      const barMat = createBasicMaterial2D({ opacity: 1 });
-      setBasicColor(barMat, ITEM_MEAS.colors.black);
-      const rightTopX = pp.barRightTopX ?? pp.targetCursorWidth;
-      const rightBotX = pp.barRightBotX ?? pp.targetCursorWidth;
-      partyBarScene.add(
-        createMesh2D(
-          createPolygonQuadGeometry([
-            0, y,
-            rightTopX, y,
-            rightBotX, y + pp.rowHeight,
-            0, y + pp.rowHeight,
-          ]),
-          barMat,
-          0,
-          0,
-          0,
-        ),
-      );
-
-      const campPortraitIdx = pp.campPortraitSprites?.[m.characterId];
-      const campPortSpr = campPortraitIdx !== undefined ? campFrames[campPortraitIdx] : undefined;
-      if (campPortSpr) {
-        drawSprite(partyBarBatch, campPortSpr, {
-          x: pp.portraitX,
-          y: y + pp.portraitYOffset,
-          scaleX: pp.portraitScale,
-          scaleY: pp.portraitScale,
-          color: LINEAR_WHITE,
-        });
+      const placement = { x: 0, y, selected: false };
+      const polys = partyRowPolygons(m.roleId, placement);
+      for (const verts of [polys.roleBox, polys.bar]) {
+        if (!verts) continue;
+        const barMat = createBasicMaterial2D({ opacity: 1 });
+        setBasicColor(barMat, ITEM_MEAS.colors.black);
+        partyBarScene.add(createMesh2D(createPolygonQuadGeometry(verts), barMat, 0, 0, 0));
       }
-
-      const roleIdx =
-        m.roleId === 'ROLE_LEADER'
-          ? pp.leaderSpriteIndex
-          : m.roleId === 'ROLE_PARTY'
-            ? pp.partySpriteIndex
-            : m.roleId === 'ROLE_NAVI'
-              ? pp.naviSpriteIndex
-              : -1;
-      if (roleIdx >= 0 && campFrames[roleIdx]) {
-        drawSprite(partyRoleBatch, campFrames[roleIdx], {
-          x: pp.roleX,
-          y: y + pp.roleYOffset,
-          scaleX: pp.roleScale,
-          scaleY: pp.roleScale,
-          angleDeg: pp.roleAngleDeg,
-          color: LINEAR_WHITE,
-        });
-      }
-
-      if (!campPortSpr) {
-        const portSpr = partyFrames[m.portraitIndex];
-        if (portSpr && portSpr.width > 0 && portSpr.height > 0) {
-          const pCol = ITEM_MEAS.partyColors[m.characterId] ?? ITEM_MEAS.colors.white;
-          drawSprite(partyPortraitBatch, portSpr, {
-            x: pp.portraitX,
-            y: y + pp.portraitYOffset,
-            scaleX: pp.portraitScale,
-            scaleY: pp.portraitScale,
-            color: srgbToLinearTuple(pCol),
-          });
-        }
-      }
+      drawPartyRow(partyPortraitBatch, partyBarBatch, m, placement);
 
       textCache.draw(partyTextScene, {
-        fontId: pp.nameFontId,
+        ...CAMP_COMMON.textStyles.body,
+        fontId: ITEM_MEAS.partyPanel.nameFontId,
         textId: m.firstNameTextId,
-        x: pp.nameX,
-        y: y + pp.nameYOffset,
-        fontSize: pp.nameFontSize,
+        x: pp.nameCentreX,
+        y: y + pp.nameY,
         color: ITEM_MEAS.colors.white,
+        alignCenter: true,
       });
-
-      const slashSpr = campFrames[pp.slashSpriteIndex];
-      if (slashSpr) {
-        drawSprite(partyBarBatch, slashSpr, {
-          x: pp.slashX,
-          y: y + pp.slashYOffset,
-          scaleX: pp.slashScale,
-          scaleY: pp.slashScale,
-          color: LINEAR_WHITE,
-        });
-      }
-
-      const lvSpr = campFrames[pp.lvSpriteIndex];
-      if (lvSpr) {
-        drawSprite(partyBarBatch, lvSpr, {
-          x: pp.lvX,
-          y: y + pp.lvYOffset,
-          scaleX: pp.lvScale,
-          scaleY: pp.lvScale,
-          color: LINEAR_WHITE,
-        });
-      }
-
-      drawNumericSprites(
-        partyBarBatch,
-        campFrames,
-        m.level,
-        pp.lvDigitStartSpriteIndex,
-        pp.lvNumX,
-        y + pp.lvNumYOffset,
-        pp.lvNumAdvance,
-        pp.lvNumScale,
-        LINEAR_WHITE,
-      );
-
-      const hpLbl = campFrames[pp.hpLabelSpriteIndex];
-      if (hpLbl) {
-        drawSprite(partyBarBatch, hpLbl, {
-          x: pp.hpLabelX,
-          y: y + pp.hpLabelYOffset,
-          scaleX: pp.hpLabelScale,
-          scaleY: pp.hpLabelScale,
-          color: LINEAR_WHITE,
-        });
-      }
-      drawNumericSprites(
-        partyBarBatch,
-        campFrames,
-        m.hp,
-        pp.hpSpDigitStartSpriteIndex,
-        pp.hpNumX,
-        y + pp.hpNumYOffset,
-        pp.hpNumAdvance,
-        pp.hpNumScale,
-        LINEAR_HP_CYAN,
-      );
-
-      const spLbl = campFrames[pp.spLabelSpriteIndex];
-      if (spLbl) {
-        drawSprite(partyBarBatch, spLbl, {
-          x: pp.spLabelX,
-          y: y + pp.spLabelYOffset,
-          scaleX: pp.spLabelScale,
-          scaleY: pp.spLabelScale,
-          color: LINEAR_WHITE,
-        });
-      }
-      drawNumericSprites(
-        partyBarBatch,
-        campFrames,
-        m.sp,
-        pp.hpSpDigitStartSpriteIndex,
-        pp.spNumX,
-        y + pp.spNumYOffset,
-        pp.spNumAdvance,
-        pp.spNumScale,
-        LINEAR_SP_YELLOW,
-      );
-
-      const lineSpr = campFrames[pp.lineSpriteIndex];
-      if (lineSpr) {
-        drawSprite(partyBarBatch, lineSpr, {
-          x: pp.hpLineX,
-          y: y + pp.hpLineYOffset,
-          scaleX: pp.hpLineScaleX,
-          scaleY: pp.hpLineScaleY,
-          color: LINEAR_HP_CYAN,
-        });
-        drawSprite(partyBarBatch, lineSpr, {
-          x: pp.spLineX,
-          y: y + pp.spLineYOffset,
-          scaleX: pp.spLineScaleX,
-          scaleY: pp.spLineScaleY,
-          color: LINEAR_SP_YELLOW,
-        });
-      }
     }
   }
 
@@ -1003,23 +833,25 @@ export function createItemScreen(): ItemScreenModule {
       LINEAR_BLACK[2],
       LINEAR_BLACK[3] * paneAlpha,
     ];
-    const arrowSpr = campFrames[t.arrowSpriteIndex];
-    if (arrowSpr) {
-      drawSprite(overlayBatch, arrowSpr, {
-        x: t.leftArrowX + tabOffsetX,
-        y: t.leftArrowY,
-        scaleX: t.arrowScale,
-        scaleY: t.arrowScale,
-        color: arrowCol,
-      });
-      drawSprite(overlayBatch, arrowSpr, {
-        x: t.rightArrowX + tabOffsetX,
-        y: t.rightArrowY,
-        scaleX: -t.arrowScale,
-        scaleY: t.arrowScale,
-        color: arrowCol,
-      });
-    }
+    const ringLinear = srgbToLinearTuple(ITEM_MEAS.colors.dotRingGrey);
+    const ringCol: RgbaTuple = [ringLinear[0], ringLinear[1], ringLinear[2], paneAlpha];
+    const addArrow = (x: number, y: number, direction: 1 | -1): void => {
+      const parts: ReadonlyArray<readonly [ReadonlyArray<readonly number[]>, RgbaTuple]> = [
+        [t.arrowOutline, ITEM_MEAS.colors.tabArrowRed],
+        [t.arrowTips, ITEM_MEAS.colors.black],
+        [t.arrowFill, ITEM_MEAS.colors.white],
+      ];
+      for (const [quads, color] of parts) {
+        for (const quad of quads) {
+          const mat = createBasicMaterial2D({ opacity: paneAlpha });
+          setBasicColor(mat, color);
+          const verts = quad.map((v, i) => (i % 2 === 0 ? v * direction : v));
+          overlayScene.add(createMesh2D(createPolygonQuadGeometry(verts), mat, x + tabOffsetX, y, 0));
+        }
+      }
+    };
+    addArrow(t.leftArrowX, t.leftArrowY, 1);
+    addArrow(t.rightArrowX, t.rightArrowY, -1);
 
     const lbSpr = getPlatformButtonSprite(t.lbSpriteIndex) ?? xsxButtonFrames[t.lbSpriteIndex];
     if (lbSpr) {
@@ -1048,7 +880,7 @@ export function createItemScreen(): ItemScreenModule {
       textId: tabDef.textId,
       x: t.titleCenterX + tabOffsetX,
       y: t.titleY,
-      fontSize: t.titleFontSize,
+      ...CAMP_COMMON.textStyles.body,
       color: ITEM_MEAS.colors.black,
       alignCenter: true,
       alpha: paneAlpha,
@@ -1078,7 +910,7 @@ export function createItemScreen(): ItemScreenModule {
           originY: HALF,
           scaleX: t.dotScale,
           scaleY: t.dotScale,
-          color: blackCol,
+          color: ringCol,
         });
       }
     }
@@ -1184,15 +1016,10 @@ export function createItemScreen(): ItemScreenModule {
       const slantX = r * l.slantStepX + listOffsetX;
       const isSelected = idx === selectedIndex;
 
-      if (item.isNew && campFrames[l.newBadgeSpriteIndex]) {
-        drawSprite(listSpriteBatch, campFrames[l.newBadgeSpriteIndex], {
-          x: l.newBadgeX + slantX,
-          y: rowY + l.newBadgeYOffset,
-          scaleX: l.newBadgeScale,
-          scaleY: l.newBadgeScale,
-          color: rowWhiteTint,
-        });
-      }
+      const rowInk = (dim: number): RgbaTuple =>
+        item.usableInCamp
+          ? rowWhiteTint
+          : [rowWhiteTint[0] * dim, rowWhiteTint[1] * dim, rowWhiteTint[2] * dim, rowWhiteTint[3]];
 
       const itemIconIdx = l.itemIconSprites[item.iconKind] ?? l.skillCardSpriteIndex;
       const itemIconSpr = itemIconFrames[itemIconIdx];
@@ -1202,6 +1029,16 @@ export function createItemScreen(): ItemScreenModule {
           y: rowY + l.iconYOffset,
           scaleX: l.iconScale,
           scaleY: l.iconScale,
+          color: rowInk(l.unusableIconTint),
+        });
+      }
+
+      if (item.isNew && campFrames[l.newBadgeSpriteIndex]) {
+        drawSprite(listSpriteBatch, campFrames[l.newBadgeSpriteIndex], {
+          x: l.newBadgeX + slantX,
+          y: rowY + l.newBadgeYOffset,
+          scaleX: l.newBadgeScale,
+          scaleY: l.newBadgeScale,
           color: rowWhiteTint,
         });
       }
@@ -1221,42 +1058,23 @@ export function createItemScreen(): ItemScreenModule {
         textId: item.nameTextId,
         x: l.nameX + slantX,
         y: rowY + l.nameYOffset,
-        fontSize: l.nameFontSize,
+        ...CAMP_COMMON.textStyles.list,
         color: nameColor,
         alpha: isSelected && isListInactive ? nameColor[3] : paneAlpha,
       });
 
-      if (l.qtyBoxWidth !== undefined && l.qtyBoxHeight !== undefined) {
-        const pillMat = createBasicMaterial2D({ opacity: paneAlpha });
-        setBasicColor(pillMat, ITEM_MEAS.colors.black);
-        pillMat.opacity = paneAlpha;
-        listCursorScene.add(
-          createMesh2D(
-            createRoundedCapsuleGeometry(
-              l.qtyPillX + slantX,
-              rowY + l.qtyPillYOffset,
-              l.qtyBoxWidth,
-              l.qtyBoxHeight,
-              l.qtyBoxCornerRadius ?? 0,
-            ),
-            pillMat,
-            0,
-            0,
-            0,
-          ),
-        );
-      } else {
-        const pillSpr = campFrames[l.qtyPillSpriteIndex];
-        if (pillSpr) {
-          drawSprite(listSpriteBatch, pillSpr, {
-            x: l.qtyPillX + slantX,
-            y: rowY + l.qtyPillYOffset,
-            scaleX: l.qtyPillScaleX,
-            scaleY: l.qtyPillScaleY,
-            color: rowBlackTint,
-          });
-        }
-      }
+      const pillMat = createBasicMaterial2D({ opacity: paneAlpha });
+      setBasicColor(pillMat, ITEM_MEAS.colors.black);
+      listCursorScene.add(
+        createMesh2D(
+          createCapsuleGeometry(l.qtyPillWidth, l.qtyPillHeight),
+          pillMat,
+          l.qtyPillX + slantX,
+          rowY + l.qtyPillYOffset,
+          0,
+        ),
+      );
+
       const crossSpr = campFrames[l.qtyCrossSpriteIndex];
       if (crossSpr) {
         drawSprite(listSpriteBatch, crossSpr, {
@@ -1264,21 +1082,21 @@ export function createItemScreen(): ItemScreenModule {
           y: rowY + l.qtyCrossYOffset,
           scaleX: l.qtyCrossScale,
           scaleY: l.qtyCrossScale,
-          color: rowWhiteTint,
+          color: rowInk(l.unusableCountTint),
         });
       }
       const qtyStr = String(item.quantity);
-      const digitOffsetX = qtyStr.length > 1 ? 0 : l.qtyDigitAdvance * HALF;
+      const digitSpanX = ((qtyStr.length - 1) * l.qtyDigitAdvance + campFrames[l.qtyDigitStartSpriteIndex].width) * HALF;
       drawNumericSprites(
         listSpriteBatch,
         campFrames,
         item.quantity,
         l.qtyDigitStartSpriteIndex,
-        l.qtyDigitX + slantX + digitOffsetX,
+        l.qtyDigitCentreX + slantX - digitSpanX,
         rowY + l.qtyDigitYOffset,
         l.qtyDigitAdvance,
         l.qtyDigitScale,
-        rowWhiteTint,
+        rowInk(l.unusableCountTint),
       );
     }
 
@@ -1303,7 +1121,8 @@ export function createItemScreen(): ItemScreenModule {
       );
 
       const innerH = l.scrollbarHeight - l.scrollbarBorderPx * 2;
-      const visFrac = Math.min(1, l.visibleRows / list.length);
+      const listTotal = Math.max(list.length, l.scrollbarListTotals[ITEM_TAB_DEFS[activeTabIndex].id] ?? 0);
+      const visFrac = Math.min(1, l.visibleRows / listTotal);
       const thumbH = Math.max(TEN, innerH * visFrac);
       const maxScroll = Math.max(1, list.length - l.visibleRows);
       const frac = list.length > l.visibleRows ? scrollOffset / maxScroll : 0;
@@ -1362,70 +1181,18 @@ export function createItemScreen(): ItemScreenModule {
         textId: selectedItem.helpTextId,
         x: info.descX,
         y: info.descY,
-        fontSize: info.descFontSize,
+        ...CAMP_COMMON.textStyles.body,
         color: ITEM_MEAS.colors.descCyan,
         maxWidth: info.descMaxWidth,
         lineHeight: info.descLineHeight,
       });
     }
 
-    const guideShadow = {
-      color: ITEM_MEAS.colors.helpShadow,
-      offsetX: hb.shadowOffsetX ?? 2,
-      offsetY: hb.shadowOffsetY ?? 2,
-    };
-
     const promptIdx =
       subState === 'item.targetSelect' || subState === 'item.confirmDialog'
         ? hb.promptTargetSpriteIndex
         : hb.promptListSpriteIndex;
-    const promptSpr = campFrames[promptIdx];
-    if (promptSpr) {
-      drawSpriteWithShadow(
-        overlayBatch,
-        promptSpr,
-        {
-          x: hb.promptX,
-          y: hb.promptY,
-          scaleX: hb.promptScale,
-          scaleY: hb.promptScale,
-          color: LINEAR_WHITE,
-        },
-        guideShadow,
-      );
-    }
-
-    const guideSpr = campFrames[hb.guideSpriteIndex];
-    if (guideSpr) {
-      drawSpriteWithShadow(
-        overlayBatch,
-        guideSpr,
-        {
-          x: hb.guideX,
-          y: hb.guideY,
-          scaleX: hb.guideScale,
-          scaleY: hb.guideScale,
-          color: LINEAR_WHITE,
-        },
-        guideShadow,
-      );
-    }
-
-    const lineSpr = campFrames[hb.lineSpriteIndex];
-    if (lineSpr) {
-      drawSpriteWithShadow(
-        overlayBatch,
-        lineSpr,
-        {
-          x: hb.lineX,
-          y: hb.lineY,
-          scaleX: hb.lineScaleX,
-          scaleY: hb.lineScaleY,
-          color: LINEAR_WHITE,
-        },
-        guideShadow,
-      );
-    }
+    overlayScene.add(guidePrompt.build(promptIdx, hb.promptX, hb.promptY, resolveUiTexture));
 
     clearKeyHelpHitRegions();
     drawKeyHelpBar(overlayBatch, [
@@ -1562,13 +1329,6 @@ export function createItemScreen(): ItemScreenModule {
       Number(itemParams.ItemListWait ?? 2),
       Number(itemParams.ItemListFrame ?? TEN),
     );
-    const silT = evaluateAnimFrames(
-      String(itemParams.ItemSilhouetteAnimType ?? 'EOneAnimType::CurveUp2'),
-      elapsedEnter,
-      Number(itemParams.ItemSilhouetteWait ?? TEN),
-      Number(itemParams.ItemSilhouetteFrame ?? TEN * 2),
-    );
-
     const siroOffsetX = (1 - siroT) * -inDist;
     const tabOffsetX = (1 - tabT) * -inDist;
     const listOffsetX = (1 - listT) * -inDist;
@@ -1583,20 +1343,19 @@ export function createItemScreen(): ItemScreenModule {
         void charaStage.play(targetAnim, animStart);
       }
 
-      const orig = itemParams.ItemSilhouetteOriginal as { X?: number; Y?: number } | undefined;
-      const target = itemParams.ItemSilhouetteTarget as { X?: number; Y?: number } | undefined;
-      const ox = (orig?.X ?? 0) + ((target?.X ?? 0) - (orig?.X ?? 0)) * silT;
-      const oy = (orig?.Y ?? 0) + ((target?.Y ?? 0) - (orig?.Y ?? 0)) * silT;
-      charaBlitMesh.position.set(ITEM_MEAS.hero.offsetX + ox, ITEM_MEAS.hero.offsetY + oy, 0);
+      const { offsetX, offsetY } = ITEM_MEAS.hero;
+      charaBlitMesh.position.set(offsetX, offsetY, 0);
+      const shadow = charaShadowOffset(itemParams, 'Item', elapsedEnter);
+      charaShadowMesh.visible = shadow !== null;
+      charaShadowMesh.position.set(offsetX + (shadow?.x ?? 0), offsetY + (shadow?.y ?? 0), 0);
     }
 
     const slideElapsed = Math.max(0, frame - cursorSlideStartFrame);
-    const settleFrames = TEN * 3;
+    const settleFrames = Math.max(TEN * 3, partyRowDropFrames(partyMembers.length));
     const isSettled =
       siroT >= 1 &&
       tabT >= 1 &&
       listT >= 1 &&
-      silT >= 1 &&
       elapsedEnter > settleFrames &&
       slideElapsed > settleFrames;
     const activeList = getActiveList();
@@ -1616,14 +1375,12 @@ export function createItemScreen(): ItemScreenModule {
         itemPlgMesh.position.set(ITEM_MEAS.titlePlg.x + (1 - siroT) * inDist, ITEM_MEAS.titlePlg.y, 0);
       }
 
-      partyBarBatch.clear();
       partyPortraitBatch.clear();
-      partyRoleBatch.clear();
+    partyBarBatch.clear();
       listSpriteBatch.clear();
       overlayBatch.clear();
 
       disposeSceneMeshes(partyBarScene);
-      disposeSceneMeshes(partyPortraitScene);
       disposeSceneMeshes(partyTextScene);
       disposeSceneMeshes(listCursorScene);
       disposeSceneMeshes(listSpriteScene);
@@ -1635,7 +1392,7 @@ export function createItemScreen(): ItemScreenModule {
       for (const entry of itemShardEntries) {
         listCursorScene.add(entry.mesh);
       }
-      renderPartyPanel(subState, selectedItem);
+      renderPartyPanel(subState, selectedItem, elapsedEnter, inDist);
       renderTabsHeader(tabOffsetX, subState !== 'item.list');
       renderInfoAndHelp(subState, selectedItem);
 
@@ -1646,12 +1403,10 @@ export function createItemScreen(): ItemScreenModule {
       // Batch groups are pooled across rebuilds, so their ids can sort before this frame's
       // bars at the same z and get painted under them. renderOrder keeps them on top.
       const partyBarGroup = partyBarBatch.buildMeshes(resolveUiTexture);
-      partyBarGroup.renderOrder = 1;
-      partyBarScene.add(partyBarGroup);
-      const partyPortraitGroup = partyPortraitBatch.buildMeshes(resolveUiTexture, createPortraitMaterial);
-      partyPortraitGroup.renderOrder = 1;
-      partyPortraitScene.add(partyPortraitGroup);
-      partyTextScene.add(partyRoleBatch.buildMeshes(resolveUiTexture));
+      partyBarGroup.renderOrder = 2;
+      const portraitGroup = partyPortraitBatch.buildMeshes(resolveUiTexture);
+      portraitGroup.renderOrder = 1;
+      partyBarScene.add(portraitGroup, partyBarGroup);
       listSpriteScene.add(listSpriteBatch.buildMeshes(resolveUiTexture));
       overlayScene.add(overlayBatch.buildMeshes(resolveUiTexture));
     }
@@ -1665,16 +1420,14 @@ export function createItemScreen(): ItemScreenModule {
   function dispose(): void {
     disposeSceneMeshes(bgPlgScene);
     disposeSceneMeshes(partyBarScene);
-    disposeSceneMeshes(partyPortraitScene);
     disposeSceneMeshes(partyTextScene);
     disposeSceneMeshes(listCursorScene);
     disposeSceneMeshes(listSpriteScene);
     disposeSceneMeshes(listTextScene);
     disposeSceneMeshes(overlayScene);
     disposeSceneMeshes(dialogScene);
-    partyBarBatch.clear();
     partyPortraitBatch.clear();
-    partyRoleBatch.clear();
+    partyBarBatch.clear();
     listSpriteBatch.clear();
     overlayBatch.clear();
     topWhiteGeom.dispose();
@@ -1683,6 +1436,7 @@ export function createItemScreen(): ItemScreenModule {
     itemPlgMat.dispose();
     charaQuadGeom.dispose();
     charaBlitMat.dispose();
+    charaShadowMat.dispose();
     for (const tex of uiTextures.values()) {
       tex.dispose();
     }

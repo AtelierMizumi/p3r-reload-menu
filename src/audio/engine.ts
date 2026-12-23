@@ -29,6 +29,8 @@ export interface AudioSettings {
 export interface AudioEngine {
   play(cueId: string | number, frame: number): void;
   startBgm(trackId: string): void;
+  /** Open the audio device silently while the menu loads; opening it on the first key press froze that press. */
+  prepare(): void;
   unlock(): void;
   scheduledEvents(): readonly ScheduledAudioEvent[];
   getSettings(): AudioSettings;
@@ -42,13 +44,24 @@ export interface AudioEngine {
   dispose(): void;
 }
 
+interface BgmTrackMeasurement extends BgmTrackOption {
+  /** Integrated loudness of the file (ITU-R BS.1770). */
+  readonly lufs?: number;
+}
+
 interface AudioRuntimeConfig {
   readonly storageKey: string;
   readonly defaultMasterVolume: number;
   readonly defaultBgmVolume: number;
   readonly defaultSeVolume: number;
   readonly defaultBgmTrackId?: string;
-  readonly bgmTracks?: readonly BgmTrackOption[];
+  /** Default before the settings carried a revision; stored only because another setting was changed. */
+  readonly previousDefaultBgmTrackId?: string;
+  readonly bgmTracks?: readonly BgmTrackMeasurement[];
+  /** Integrated loudness every track is brought to before the volume settings apply. */
+  readonly bgmTargetLufs: number;
+  readonly bgmFadeInSec: number;
+  readonly bgmFadeOutSec: number;
   readonly defaultUnfocusedDucking: number;
   readonly focusLowpassHz: number;
   readonly unfocusedLowpassHz: number;
@@ -94,6 +107,10 @@ interface AudioGainsMeasurement {
   readonly cursorCueIds?: readonly string[];
   readonly cues: Record<string, AudioGainEntry>;
 }
+
+const SETTINGS_REVISION = 2;
+/** Decibels per factor ten of amplitude. */
+const DB_PER_DECADE = 4 * (4 + 1);
 
 function getAudioRuntimeConfig(): AudioRuntimeConfig {
   const rootMeas = measurements['root-layout'] as {
@@ -147,7 +164,7 @@ function resolveValidBgmTrackId(cfg: AudioRuntimeConfig, candidate: unknown, fal
 }
 
 function readStoredSettings(cfg: AudioRuntimeConfig): AudioSettings {
-  const defaultTrackId = cfg.defaultBgmTrackId ?? 'bgm_045';
+  const defaultTrackId = cfg.defaultBgmTrackId ?? '';
   const defaults: AudioSettings = {
     masterVolume: cfg.defaultMasterVolume,
     bgmVolume: cfg.defaultBgmVolume,
@@ -162,7 +179,11 @@ function readStoredSettings(cfg: AudioRuntimeConfig): AudioSettings {
     if (!store || typeof store.getItem !== 'function') return defaults;
     const raw = store.getItem(cfg.storageKey);
     if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<AudioSettings>;
+    const parsed = JSON.parse(raw) as Partial<AudioSettings> & { revision?: number };
+    const storedTrackId =
+      parsed.revision === undefined && parsed.bgmTrackId === cfg.previousDefaultBgmTrackId
+        ? defaults.bgmTrackId
+        : parsed.bgmTrackId;
     return {
       masterVolume: clampUnit(parsed.masterVolume, defaults.masterVolume),
       bgmVolume: clampUnit(parsed.bgmVolume, defaults.bgmVolume),
@@ -170,7 +191,7 @@ function readStoredSettings(cfg: AudioRuntimeConfig): AudioSettings {
       seMuted: typeof parsed.seMuted === 'boolean' ? parsed.seMuted : defaults.seMuted,
       bgmMuted: typeof parsed.bgmMuted === 'boolean' ? parsed.bgmMuted : defaults.bgmMuted,
       unfocusedDucking: clampUnit(parsed.unfocusedDucking, defaults.unfocusedDucking),
-      bgmTrackId: resolveValidBgmTrackId(cfg, parsed.bgmTrackId, defaults.bgmTrackId),
+      bgmTrackId: resolveValidBgmTrackId(cfg, storedTrackId, defaults.bgmTrackId),
     };
   } catch {
     return defaults;
@@ -181,7 +202,7 @@ function writeStoredSettings(cfg: AudioRuntimeConfig, settings: AudioSettings): 
   try {
     const store = getSafeLocalStorage();
     if (!store || typeof store.setItem !== 'function') return;
-    store.setItem(cfg.storageKey, JSON.stringify(settings));
+    store.setItem(cfg.storageKey, JSON.stringify({ ...settings, revision: SETTINGS_REVISION }));
   } catch {
     // Ignore storage quota or private-mode restrictions.
   }
@@ -222,10 +243,12 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
   let bgmFilter: BiquadFilterNode | null = null;
   let windowFocused = true;
   let unlocked = false;
+  let prepared = false;
   let disposed = false;
   let pendingBgmTrackId: string | null = null;
   let activeBgmTrackId: string | null = null;
   let activeBgmSource: AudioBufferSourceNode | null = null;
+  let activeBgmFade: GainNode | null = null;
   let activeCursorVoice: { src: AudioBufferSourceNode; gainNode: GainNode | null } | null = null;
   let lastCursorPlayMs = -1;
   const activeCueSources = new Set<AudioBufferSourceNode>();
@@ -327,7 +350,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
   }
 
   function ensureContext(): AudioContext | null {
-    if (disposed || !unlocked) return null;
+    if (disposed || !(unlocked || prepared)) return null;
     if (ctx) return ctx;
     const Ctor = getAudioContextCtor();
     if (!Ctor) return null;
@@ -378,16 +401,40 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
     return pending;
   }
 
+  /** Gain that brings a track to the common loudness, so no song starts louder than another. */
+  function trackGain(trackId: string): number {
+    const lufs = cfg.bgmTracks?.find((t) => t.id === trackId)?.lufs;
+    return lufs === undefined ? 1 : Math.pow(DB_PER_DECADE / 2, (cfg.bgmTargetLufs - lufs) / DB_PER_DECADE);
+  }
+
   function stopBgmSource(): void {
-    if (!activeBgmSource) return;
+    const src = activeBgmSource;
+    const fade = activeBgmFade;
+    // A decoded song takes tens of MB: keep only the one that plays.
+    const url = activeBgmTrackId ? resolveBgmUrl(activeBgmTrackId) : null;
+    if (url) bufferCache.delete(url);
+    activeBgmSource = null;
+    activeBgmFade = null;
+    activeBgmTrackId = null;
+    if (!src) return;
     try {
-      activeBgmSource.stop();
-      activeBgmSource.disconnect();
+      if (fade && ctx && !disposed && typeof fade.gain.linearRampToValueAtTime === 'function') {
+        const end = ctx.currentTime + cfg.bgmFadeOutSec;
+        fade.gain.cancelScheduledValues?.(ctx.currentTime);
+        fade.gain.setValueAtTime?.(fade.gain.value, ctx.currentTime);
+        fade.gain.linearRampToValueAtTime(0, end);
+        src.onended = () => {
+          src.disconnect();
+          fade.disconnect();
+        };
+        src.stop(end);
+      } else {
+        src.stop();
+        src.disconnect();
+      }
     } catch {
       // Source may already be stopped.
     }
-    activeBgmSource = null;
-    activeBgmTrackId = null;
   }
 
   function resolvePerCueGain(url: string, cueIdStr: string, resolvedId: number | null): number {
@@ -493,7 +540,22 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.loop = true;
-      src.connect(bgmFilter ?? bgmDuckGain ?? bgmGain ?? ctx.destination);
+      const dest = bgmFilter ?? bgmDuckGain ?? bgmGain ?? ctx.destination;
+      if (typeof ctx.createGain === 'function') {
+        const fade = ctx.createGain();
+        const level = trackGain(trackId);
+        if (typeof fade.gain.linearRampToValueAtTime === 'function') {
+          fade.gain.setValueAtTime?.(0, ctx.currentTime);
+          fade.gain.linearRampToValueAtTime(level, ctx.currentTime + cfg.bgmFadeInSec);
+        } else {
+          fade.gain.value = level;
+        }
+        src.connect(fade);
+        fade.connect(dest);
+        activeBgmFade = fade;
+      } else {
+        src.connect(dest);
+      }
       activeBgmSource = src;
       src.start();
     });
@@ -525,14 +587,19 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
     }
   }
 
-  function prewarmCoreUiCues(audioCtx: AudioContext): void {
+  /** Load every cue the menu can play, so none is late the first time. */
+  function prewarmUiCues(audioCtx: AudioContext): void {
     if (settings.seMuted) return;
-    for (const cueKey of ['0', '1', '2']) {
-      const { url } = resolveCue(cueKey);
-      if (url) {
-        void loadAudioBuffer(audioCtx, url);
-      }
+    const urls = new Set(Object.values(timelineMap).map(pickUrl));
+    for (const url of urls) {
+      if (url) void loadAudioBuffer(audioCtx, url);
     }
+  }
+
+  function prepare(): void {
+    prepared = true;
+    const audioCtx = ensureContext();
+    if (audioCtx) prewarmUiCues(audioCtx);
   }
 
   function unlock(): void {
@@ -544,7 +611,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
       void audioCtx.resume();
     }
     if (audioCtx) {
-      prewarmCoreUiCues(audioCtx);
+      prewarmUiCues(audioCtx);
     }
     if (pendingBgmTrackId && activeBgmTrackId !== pendingBgmTrackId) {
       triggerBgmPlayback(pendingBgmTrackId);
@@ -587,7 +654,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
   }
 
   function getBgmTracks(): readonly BgmTrackOption[] {
-    return [...(cfg.bgmTracks ?? [])];
+    return (cfg.bgmTracks ?? []).map(({ id, title }) => ({ id, title }));
   }
 
   function setBgmTrack(trackId: string): void {
@@ -671,6 +738,7 @@ export function createAudio(cues: GeneratedAudio): AudioEngine {
   return {
     play,
     startBgm,
+    prepare,
     unlock,
     scheduledEvents,
     getSettings,

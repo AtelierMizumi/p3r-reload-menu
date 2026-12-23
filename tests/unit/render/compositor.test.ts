@@ -161,12 +161,16 @@ describe('2D layer compositor', () => {
     applyBlendState(mat, resolveBlendState('mask'));
     expect(mat.version).toBe(vAfterFirst);
 
+    // three.js r170 WebGLPrograms: `opaque` = not transparent AND NormalBlending. NoBlending is plain GL state.
     applyBlendState(mat, resolveBlendState('opaque'));
-    expect(mat.version).toBeGreaterThan(vAfterFirst);
-    const vAfterOpaque = mat.version;
-    applyBlendState(mat, resolveBlendState('opaque'));
-    expect(mat.version).toBe(vAfterOpaque);
+    expect(mat.version).toBe(vAfterFirst);
     mat.dispose();
+
+    const solid = new THREE.MeshBasicMaterial();
+    const vSolid = solid.version;
+    applyBlendState(solid, spec);
+    expect(solid.version).toBeGreaterThan(vSolid);
+    solid.dispose();
   });
   it('shares one GPU texture per image and sampler settings across screens (no per-screen re-upload)', () => {
     const img = { width: 4, height: 4 } as unknown as HTMLImageElement;

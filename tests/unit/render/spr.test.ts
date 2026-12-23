@@ -4,7 +4,7 @@ import { sprites } from '../../../src/generated';
 import {
   computeTransformMatrix2D,
   createSpriteBatch,
-  drawSprite,
+  drawSprite, drawSpriteSlantedEnd,
   unpackRgbaU32,
   type SpriteDef,
 } from '../../../src/render/spr';
@@ -128,5 +128,27 @@ describe('2D sprite primitive (SPR)', () => {
     expect(posAttr.getY(2) - posAttr.getY(0)).toBeCloseTo(6, 4);
     expect(uvAttr.getX(0)).toBeCloseTo(0.1, 6);
     expect(uvAttr.getY(0)).toBeCloseTo(0.2, 6);
+  });
+});
+
+describe('drawSpriteSlantedEnd', () => {
+  it('recolours only the right end along the slant and keeps the texture in place', () => {
+    const batch = createSpriteBatch();
+    const pill = sprites.SPR_UI_Camp.frames['0'][192]!;
+    drawSpriteSlantedEnd(batch, pill, { x: 10, y: 20, color: [1, 1, 0, 1] }, 124, 91);
+    const geom = batch.getGeometry(pill.texture)!;
+    const pos = geom.getAttribute('position');
+    const uv = geom.getAttribute('uv');
+    const corners = [0, 1, 2, 3].map((i) => [pos.getX(i), pos.getY(i)]);
+    expect(corners).toEqual([
+      [10 + 124, 20],
+      [10 + pill.width, 20],
+      [10 + 91, 20 + pill.height],
+      [10 + pill.width, 20 + pill.height],
+    ]);
+    for (let i = 0; i < 4; i += 1) {
+      const share = (pos.getX(i) - 10) / pill.width;
+      expect(uv.getX(i)).toBeCloseTo(pill.u0 + (pill.u1 - pill.u0) * share, 5);
+    }
   });
 });

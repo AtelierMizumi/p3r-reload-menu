@@ -155,7 +155,7 @@ describe('createSocialLinkScreen', () => {
     expect(fsm.state().subStateId).toBe('root.idle');
   });
 
-  it('keeps < L / R > clear of SOCIAL LINK PLG, constrains Mitsuru bio heading clear of portrait border, frames Makoto cleanly, and uses Camp Sans', () => {
+  it('lets < L / R > straddle the title and the black band, constrains Mitsuru bio heading clear of portrait border, frames Makoto cleanly, and uses Camp Sans', () => {
     expect(resolveSocialLinkFontFamily()).toBe('FOT-SkipPro-E');
     expect(cssFontFamily(resolveSocialLinkFontFamily())).toBe('"FOT-SkipPro-E", sans-serif');
     const repoRoot = resolve(__dirname, '../../..');
@@ -174,24 +174,29 @@ describe('createSocialLinkScreen', () => {
     for (let i = 0; i < commuShape.vertices.length; i += 3) {
       maxPlgY = Math.max(maxPlgY, commuShape.vertices[i + 1]);
     }
-    const commuBottomY = d.commuPlgY + maxPlgY * d.commuPlgScaleY;
+    const commuBottomY = d.commuPlgY + maxPlgY * d.commuPlgScale;
     const chevSpr = sprites.SPR_UI_Camp.frames['0'][SL_MEAS.sprites.chevronFilled];
     const chevTopY = d.chevronY - (chevSpr.height * d.chevronScale) * 0.5;
-    const bumperTopY = d.bumperY - d.bumperFontSize * 0.5;
-    expect(chevTopY).toBeGreaterThan(commuBottomY);
-    expect(bumperTopY).toBeGreaterThan(commuBottomY);
+    const bandTopY = Math.min(...d.panelBlack.filter((_, i) => i % 2 === 1));
+    // Footage: the title stands on the white panel; both controls overlap its feet and the black band.
+    for (const [topY, bottomY] of [
+      [chevTopY, d.chevronY * 2 - chevTopY],
+      [d.bumperY - d.bumperHitSize * 0.5, d.bumperY + d.bumperHitSize * 0.5],
+    ]) {
+      expect(topY).toBeLessThan(commuBottomY);
+      expect(bottomY).toBeGreaterThan(bandTopY);
+    }
 
-    // Bio heading (e.g. Mitsuru Kirijo sprite 837, width 660) stays inside profileNameMaxWidth and clear of right portrait border
+    // Footage: the bio heading is drawn at its native size. Its 660 px cell is mostly blank on the right, so only the
+    // glyphs (not the cell) have to clear the portrait border.
     const mitsuruSpr = sprites.SPR_UI_Camp.frames['0'][837];
     const effectiveScale = Math.min(d.profileNameScale, d.profileNameMaxWidth / mitsuruSpr.width);
-    const nameRightX = d.profileNameX + mitsuruSpr.width * effectiveScale;
     const nameBottomY = d.profileNameY + mitsuruSpr.height * effectiveScale;
-    expect(d.profileNameMaxWidth).toBeGreaterThan(0);
-    expect(nameRightX).toBeLessThanOrEqual(1500);
+    expect(effectiveScale).toBe(1);
+    expect(d.profileNameX + mitsuruSpr.width).toBeLessThan(1920);
     expect(nameBottomY).toBeLessThan(d.profileDescY);
 
-    // Makoto 3D framing offsets on socialLink.detail prevent top-center nose cropping
-    expect(d.heroOffsetY).toBeGreaterThan(0);
-    expect(d.heroCameraOffsetY).toBeGreaterThan(0);
+    // Makoto uses the game's own Commu camera row: no hand-tuned screen or camera offsets.
+    expect(Object.keys(d).filter((key) => key.startsWith('hero'))).toEqual([]);
   });
 });

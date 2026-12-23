@@ -52,3 +52,24 @@ pnpm run deploy           # Build + incremental R2 sync + wrangler deploy
 - **Phase 2:** Playground (`?mode=playground`) — `PC0005` Kirijo Mitsuru + extracted MP3/Headphone prop from `PC0051` + `CharacterThemeToken` (1:1 Makoto locked as default).
 - **Phase 3:** P3R 3D Linux Rice (**Rust + `wgpu` Vulkan + Wayland Layer-Shell**; 3 layers `Background`/`Top` HUD/`Overlay` `Super` launcher; 150-250ms interruptible transitions; GLSL→WGSL `CaRtOp`/`OlOpCamp` + PipeWire backdrop).
 - **Phase 4:** Personal technical blog on apex `minhthuan.dev` linking/embedding `p3r-menu.minhthuan.dev`.
+
+## 8. Latest Handoff (2026-12-22) — read before touching motion or performance
+`~/.local/state/agent-artifacts/p3r-reload-menu/2026-12/handoff-2026-12-22-motion-perf.md`
+- **DT_CampParam frame counts are 30 fps units** (x2 on our clock). Applied to the opening wipe, party rows and Skill shadow only; verify others against footage first.
+- **Opening wipe:** frozen root capture, zoom 1/0.7, multiplied by blue in `Wipe_In_Mask_A`; new screen in `Wipe_In_Mask_B`; both rotate 42.1 deg per unit of scale (`camp-wipe.json`).
+- **Character shadow:** a separate flat grey copy that slides out (`shared/charaShadow.ts`, `<Screen>Silhouette*`); it never moves or tints the character. Applied to Skill, Item, Equip and Stats; Social Link and Persona not checked. Item hero sits at the native (0, 0).
+- **Motion check:** `p3r verify motion` + `data/motion-windows.json`. Item PASS, Skill FAIL (arm swing 2-4 frames late), close wipe not analysed.
+- **Performance rules:** images go through `render/textureUpload.ts` (three.js r170 internals); flat 2D materials need `forceSinglePass`; layers that rarely change use `LayerDef.contentKey`; never toggle `needsUpdate` per frame.
+- **Never benchmark on the NVIDIA card while a game runs** (driver deadlock, forced reboot).
+- **Bone scale:** Unreal multiplies parent and child scale axis by axis; three.js shears. Camp clips shorten the upper arm (0.923) and undo it on the forearm (1.084), so every pose goes through `render/boneScale.ts`. Without it hands and the Evoker sit 25-40 px off and too large.
+- **Skill light streaks:** native sprites `SPR_UI_Camp` 171/172/173 about one centre at the gun hand (173 is the long lower-left arm). `UIM_UI_Camp_Skill_Gun_L_In`/`_S_In` are empty in the game's own files. Opening: 150 deg back (`GunRefOffset`), every input: 90 deg back, always easing to the same rest angle.
+- **Root cursor:** `screens/root/cursorMotion.ts`. Triangles keep 1/3 of the distance per frame (no overshoot), label pops 1/1.2/1.05/1, pink pulses every 48 frames. `UIM_UI_Camp_Cursor_In_Bounce` is NOT used on item changes. Label tones depend on the selected item (`menuItemTones`).
+- **Project a bone with its frame** (`projectBoneToCanvas(bones, frame)`), or the point belongs to the previous frame.
+- **Audio:** every song is levelled to -18 LUFS before the volume settings and fades in over 3 s; opening song `bgm_037`. A new song needs its measured `lufs` in `root-layout.json`.
+- **Known gaps:** the shared `anim-easeinout` fit came from a wrong reading of the Skill streaks (they ease symmetrically); Makoto on Equip sits some 10-25 px off as a whole.
+- **One time source for the pose (2026-12-23):** Makoto's pose comes from the menu's time in both modes (ADR 0007 amendment). Never add a second clock, never restart a clip on a repeated scene request, never loop a one-shot clip.
+- **Party lists:** Equip and Stats share `shared/partyPanel.ts` and `shared/guidePrompt.ts`. Equip rows drop bottom first, then a white plate is swept in along a diagonal.
+- **`ScreenModule.enter(from, frame)` gets the state being LEFT.** Read the state to show from `app.fsm`. Persona misread this and never played its opening live.
+- **Colours:** sprite and text textures that get tinted need `SRGBColorSpace`. See-through hair and jacket show the plain backdrop: the per-screen tints on Equip and Stats were invented and are gone.
+- **Deploy:** always run `node scripts/keep-recent-assets.mjs` between build and `wrangler deploy` (`pnpm run deploy` does). Without older script files, visitors who get the old page during a deploy cannot start the menu. The retry lives inside `index.html` (`p3r-boot-guard`) and reacts only to `/assets/` scripts: Cloudflare adds an analytics script that ad blockers stop. After a deploy, open the live page as a new visitor.
+- **Still different from the game:** Persona status, Stats character detail, brightness of the classroom behind Persona, the "+" crosshair on Equip (an older test, BUG-UX-03, demands it stays out).
