@@ -200,6 +200,9 @@
     },
     "checkJobsSpriteIndex": 106,
     "socialStatsSpriteIndex": 73,
+    "backgroundSpriteIndex": 78,
+    "viewSkillsAffinitySpriteIndex": 77,
+    "personalitySpriteIndex": 92,
     "dimmedAlpha": 0.45
   },
   "runtime": {

@@ -1042,10 +1042,10 @@
         },
         "stats": {
           "st": {
-            "value": 39,
+            "value": 40,
             "cite": {
               "footageId": "4d6x1CIgLSc",
-              "frame": 3747
+              "frame": 3770
             }
           },
           "ma": {
@@ -1056,17 +1056,17 @@
             }
           },
           "en": {
-            "value": 33,
+            "value": 34,
             "cite": {
               "footageId": "4d6x1CIgLSc",
-              "frame": 3747
+              "frame": 3770
             }
           },
           "ag": {
-            "value": 25,
+            "value": 26,
             "cite": {
               "footageId": "4d6x1CIgLSc",
-              "frame": 3747
+              "frame": 3770
             }
           },
           "lu": {

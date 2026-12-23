@@ -874,6 +874,7 @@ uniform float uIsSilhouette;
 uniform float uIsFillOnly;
 uniform float uIsEye;
 uniform float uIsPersona;
+uniform float uPersonaStatus;
 uniform float uCampConvertMode;
 uniform float uFCampDarkLumaMax;
 uniform float uFCampBrightLumaMin;
@@ -980,6 +981,16 @@ void shadeCamp(out bool isCutout) {
 
   // Persona 3D stage keeps its dedicated multi-band shading & subtle astral rim
   if (uIsPersona > 0.5) {
+    if (uPersonaStatus > 0.5) {
+      // Status pages, fitted to interior pixels of four personas: a cool light from the front, tinted shade under it,
+      // and a thin glint of the game's HiLightColor where the surface faces the light behind the left shoulder.
+      vec3 n = normalize(vViewNormal);
+      float key = smoothstep(0.42, 0.62, dot(n, normalize(vec3(-0.22, 0.36, 0.91))));
+      float glint = smoothstep(0.5, 0.6, dot(n, normalize(vec3(-0.553, 0.576, -0.602))));
+      vec3 painted = texSample.rgb * mix(vec3(0.32, 0.54, 1.04), vec3(0.92, 1.21, 1.61), key);
+      gl_FragColor = vec4(clamp(painted + vec3(0.8, 1.3, 2.0) * 0.4 * glint, 0.0, 1.0), 1.0);
+      return;
+    }
     // Fitted to the footage: a bright cool key from the upper left with a crisp edge, readable shade, and a pale rim on
     // the lit side.
     vec3 vn = normalize(vViewNormal);
@@ -1786,6 +1797,7 @@ export function createCharaStage(
         uIsFillOnly: { value: cls.isFillOnly ? 1 : 0 },
         uIsEye: { value: cls.isEye ? 1 : 0 },
         uIsPersona: { value: personaEnv ? 1 : 0 },
+        uPersonaStatus: { value: options.personaCaptureMode === 'status' ? 1 : 0 },
         uCampConvertMode: { value: cls.campConvertMode },
         uFCampDarkLumaMax: { value: campShaderCfg.fCamp.darkLumaMax },
         uFCampBrightLumaMin: { value: campShaderCfg.fCamp.brightLumaMin },

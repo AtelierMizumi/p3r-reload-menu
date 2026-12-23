@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { measurements, meta, plg } from '../../generated';
-import type { ScreenId } from '../../engine/fsm';
+import type { ScreenId, SubStateId } from '../../engine/fsm';
 import { create2DCamera } from '../../render/compositor';
 import type { RgbaTuple } from '../../render/color';
 import { buildPlgMesh } from '../../render/plg';
@@ -155,14 +155,22 @@ export function isCloseWipe(from: ScreenId, to: ScreenId): boolean {
   return from !== 'root' && to === 'root';
 }
 
+/** `change` is the blue bubble into a sub-screen, `close` the two bubbles on the way back. */
+export type CampWipeKind = 'change' | 'close';
+
 export interface ActiveCampWipe {
   readonly from: ScreenId;
+  readonly kind: CampWipeKind;
+  /** Set when the wipe runs between two pages of one screen: the page being left. */
+  readonly fromPage: SubStateId | null;
   readonly elapsed: number;
 }
 
 /** Remembers the last screen change; the wipe phase is a pure function of its start frame and the current frame. */
 export interface CampWipeTracker {
   onScreenChange(from: ScreenId, to: ScreenId, frame: number, realtime?: boolean): void;
+  /** A page change inside one screen; `kind` null means this one has no wipe and ends a running page wipe. */
+  onPageChange(screen: ScreenId, fromPage: SubStateId, kind: CampWipeKind | null, frame: number, realtime?: boolean): void;
   /** The incoming screen actually started later (realtime preload hold). */
   restart(to: ScreenId, frame: number, realtime?: boolean): void;
   /** The wipe the incoming (current) screen is in, if any. */
@@ -175,6 +183,8 @@ export function createCampWipeTracker(): CampWipeTracker {
   let wipe: {
     from: ScreenId;
     to: ScreenId;
+    kind: CampWipeKind;
+    fromPage: SubStateId | null;
     start: number;
     realtime: boolean;
     startMs: number;
@@ -186,10 +196,10 @@ export function createCampWipeTracker(): CampWipeTracker {
   }
   function elapsedAt(frame: number): number | null {
     if (!wipe) return null;
-    const duration = wipe.from === 'root' ? CHANGE_WIPE_FRAMES : closeMeas.holeFrames;
+    const duration = wipe.kind === 'change' ? CHANGE_WIPE_FRAMES : closeMeas.holeFrames;
     if (wipe.realtime) {
       const durationMs =
-        wipe.from === 'root'
+        wipe.kind === 'change'
           ? (meas.realtimeDurationMs ?? 0)
           : (closeMeas.realtimeDurationMs ?? 0);
       if (durationMs > 0) {
@@ -204,8 +214,15 @@ export function createCampWipeTracker(): CampWipeTracker {
     onScreenChange(from, to, frame, realtime = false) {
       wipe =
         isChangeWipe(from, to) || isCloseWipe(from, to)
-          ? { from, to, start: frame, realtime, startMs: readNowMs() }
+          ? { from, to, kind: from === 'root' ? 'change' : 'close', fromPage: null, start: frame, realtime, startMs: readNowMs() }
           : null;
+    },
+    onPageChange(screen, fromPage, kind, frame, realtime = false) {
+      if (kind) {
+        wipe = { from: screen, to: screen, kind, fromPage, start: frame, realtime, startMs: readNowMs() };
+      } else if (wipe?.fromPage) {
+        wipe = null;
+      }
     },
     restart(to, frame, realtime = false) {
       if (wipe && wipe.to === to) {
@@ -217,10 +234,10 @@ export function createCampWipeTracker(): CampWipeTracker {
     active(current, frame) {
       if (!wipe || wipe.to !== current) return null;
       const elapsed = elapsedAt(frame);
-      return elapsed === null ? null : { from: wipe.from, elapsed };
+      return elapsed === null ? null : { from: wipe.from, kind: wipe.kind, fromPage: wipe.fromPage, elapsed };
     },
     outgoing(screen, frame) {
-      if (!wipe || wipe.from !== screen) return null;
+      if (!wipe || wipe.fromPage || wipe.from !== screen) return null;
       return elapsedAt(frame);
     },
   };

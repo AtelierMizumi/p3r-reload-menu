@@ -44,10 +44,15 @@ import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '..
 import { CAMP_COMMON } from '../shared/campCommon';
 import { charaShadowOffset, FRAMES_PER_NATIVE_FRAME } from '../shared/charaShadow';
 import { evaluateAnimFrames } from '../shared/easing';
+import { outsideWindow, toPoints } from '../shared/polygon';
+import { createSocialStatsPage, socialDim, type SocialClock, type SocialStatsLayout } from './socialStatsPage';
+import { createTheurgyPage, type TheurgyLayout } from './theurgyPage';
 import { createGuidePrompt } from '../shared/guidePrompt';
 import { addSpritesAbove, createLabelFactory, createTiltedGroup, SPRITES_ABOVE_SHAPES, tiltedToScreen } from '../shared/tilted';
+import type { CampWipeKind } from '../shared/campWipe';
 import type { PersonaScreenApi } from '../persona';
-import type { StockPersona } from '../persona/data';
+import { createPersonaStatusPage, isSwitchActive, modelAlpha, shownStat, type StatusPageClock } from '../persona/statusPage';
+import { PERSONA_MEAS, type StockPersona } from '../persona/data';
 import type { CharacterDetailLayout } from './detailLayout';
 import {
   clearKeyHelpHitRegions,
@@ -65,9 +70,9 @@ import {
   applyPartyOrderSwap,
   buildInitialStatsParty,
   resolveCharacterTheurgies,
-  resolvePersonaCaptureAnimType,
   resolvePersonaSnapshot,
   resolveSocialStatsSnapshot,
+  resolveStatusPagePersona,
   type AffinityKind,
   type StatsMeasurementData,
   type StatsPartyMember,
@@ -125,13 +130,6 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
     readonly circleCenterBlue: RgbaTuple;
     readonly shardBlue: RgbaTuple;
     readonly shardMagenta: RgbaTuple;
-    readonly socialOverlayBg: RgbaTuple;
-    readonly socialCharmCircle: RgbaTuple;
-    readonly socialCourageCircle: RgbaTuple;
-    readonly socialAcademicsCircle: RgbaTuple;
-    readonly socialRingTint: RgbaTuple;
-    readonly theurgiaWatermarkGrey: RgbaTuple;
-    readonly theurgiaPillNavy: RgbaTuple;
     readonly theurgiaBlueHighlight: RgbaTuple;
     readonly helpShadow: RgbaTuple;
     readonly guideNavy: RgbaTuple;
@@ -197,9 +195,8 @@ interface StatsLayoutMeasurement extends StatsMeasurementData {
     };
   };
   readonly characterDetail: Record<string, unknown>;
-  readonly theurgy: Record<string, unknown>;
-  readonly personaDetail: Record<string, unknown>;
-  readonly socialStats: Record<string, unknown>;
+  readonly theurgy: TheurgyLayout;
+  readonly socialStats: SocialStatsLayout;
   readonly partyOrder: {
     readonly titlePlgName: string;
     readonly titleX: number;
@@ -281,10 +278,16 @@ void main() {
 const TINTED_PORTRAIT_FRAG = /* glsl */ `
 uniform sampler2D uTex;
 uniform vec4 uTint;
+uniform vec3 uDimColor;
+uniform float uDimAlpha;
+uniform vec2 uDimSpan;
+uniform float uTop;
+uniform float uHeight;
 varying vec2 vUv;
 void main() {
   vec4 c = texture2D(uTex, vUv);
-  gl_FragColor = vec4(c.rgb * uTint.rgb, c.a * uTint.a);
+  float down = clamp((uTop + vUv.y * uHeight - uDimSpan.x) / (uDimSpan.y - uDimSpan.x), 0.0, 1.0);
+  gl_FragColor = vec4(mix(c.rgb * uTint.rgb, uDimColor, down * uDimAlpha), c.a * uTint.a);
   #include <colorspace_fragment>
 }
 `;
@@ -484,10 +487,10 @@ function resolveStatusTextureKey(kind: 'Character' | 'Glass' | 'Shadow', charact
 
 /** Create the Camp Stats screen module covering all 6 sub-states. */
 export function createStatsScreen(): StatsScreenModule {
+  const TH = STATS_MEAS.theurgy;
   const statusParams = params.DT_CampParamStatus.NewRow as Record<string, unknown>;
   const campFrames = sprites.SPR_UI_Camp.frames['0'];
   const theurgiaFrames = sprites.SPR_UI_Camp_Theurgia.frames['0'];
-  const keyhelpLabelFrames = sprites.SPR_UI_Keyhelp_Camp.frames['0'] as unknown as SpriteDef[];
 
   let appRef: P3RApp | null = null;
   let unsubFsmTransition: (() => void) | null = null;
@@ -508,6 +511,17 @@ export function createStatsScreen(): StatsScreenModule {
   let subTabEnterFrame = 0;
   /** Member shown before the last change on the character page; null when the page was just opened. */
   let detailFromIndex: number | null = null;
+  /** Page the character page was opened from; coming back from a sub-page it is already complete. */
+  let detailOpenedFrom: SubStateId = 'stats.partyList';
+  /** Numbers the PERSONA page showed before the last member change, so the new ones run on from there. */
+  let isLeavingPage = false;
+  let personaPreviousStats: readonly number[] = [];
+  const statusPage = createPersonaStatusPage();
+  const theurgyPage = createTheurgyPage();
+  const socialPage = createSocialStatsPage();
+  /** Theurgy shown before the last selection change, and when that happened; null until it does. */
+  let theurgyFromIndex = 0;
+  let theurgyChangeFrame: number | null = null;
   const detailBatch = createSpriteBatch();
   const chromeBatch = createSpriteBatch();
   const detailLabels = createLabelFactory();
@@ -521,13 +535,12 @@ export function createStatsScreen(): StatsScreenModule {
   let currentHeroAnim = '';
   let personaStage: CharaStage | null = null;
   let loadedPersonaId = '';
-  let loadedPersonaAnim = '';
+  let personaLoads: Promise<void> = Promise.resolve();
   let uiTexturesPromise: Promise<void> | null = null;
   const uiTextures = new Map<string, THREE.Texture>();
   const textTextureCache = new Map<string, { tex: THREE.CanvasTexture; w: number; h: number }>();
 
   const cam = create2DCamera(meta.logicalWidth, meta.logicalHeight);
-  const bgShaderScene = create2DScene('stats-bg-shader');
   const underPolyScene = create2DScene('stats-under-poly');
   const underPlgScene = create2DScene('stats-under-plg');
   const heroScene = create2DScene('stats-hero3d');
@@ -547,24 +560,6 @@ export function createStatsScreen(): StatsScreenModule {
   const overlaySprScene = create2DScene('stats-overlay-spr');
   const textScene = create2DScene('stats-text');
   const guideScene = create2DScene('stats-guide');
-
-  const theurgiaBgMat = createMaterial('MI_UI_Camp_Theurgia_BG', {
-    depthTest: false,
-    depthWrite: false,
-  });
-  theurgiaBgMat.uniforms.u_Resolution.value = new THREE.Vector2(meta.logicalWidth, meta.logicalHeight);
-
-  const personaBgMat = createMaterial('MI_UI_Camp_PersonaStatus_BG', {
-    depthTest: false,
-    depthWrite: false,
-  });
-  personaBgMat.uniforms.u_Resolution.value = new THREE.Vector2(meta.logicalWidth, meta.logicalHeight);
-
-  const bgQuadGeom = createTopDownQuad(meta.logicalWidth, meta.logicalHeight);
-  const theurgiaBgMesh = createMesh2D(bgQuadGeom, theurgiaBgMat, 0, 0, 0);
-  const personaBgMesh = createMesh2D(bgQuadGeom, personaBgMat, 0, 0, 0);
-  bgShaderScene.add(theurgiaBgMesh);
-  bgShaderScene.add(personaBgMesh);
 
   const heroQuadGeom = createFullscreenQuadGeometry();
   const heroBlitMat = new THREE.ShaderMaterial({
@@ -627,12 +622,11 @@ export function createStatsScreen(): StatsScreenModule {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  const pdMeas = STATS_MEAS.personaDetail as Record<string, unknown>;
   const personaBlitMesh = createMesh2D(
     heroQuadGeom,
     personaBlitMat,
-    Number(pdMeas.personaStageOffsetX ?? 0),
-    Number(pdMeas.personaStageOffsetY ?? 0),
+    0,
+    0,
     0,
   );
 
@@ -647,15 +641,6 @@ export function createStatsScreen(): StatsScreenModule {
   const redMat = makeMat(STATS_MEAS.colors.selectedRed);
   const darkPanelMat = makeMat(STATS_MEAS.colors.detailDarkPanel);
   const greyOverlayMat = makeMat(STATS_MEAS.colors.detailGreyOverlay);
-  const personaNavyMat = makeMat(STATS_MEAS.colors.personaNavyBg);
-  const personaRowMat = makeMat(STATS_MEAS.colors.personaSkillRowBg);
-  const personaBlueStripMat = makeMat(STATS_MEAS.colors.personaBlueStrip);
-  const statBarBgMat = makeMat(STATS_MEAS.colors.statBarBg);
-  const statBarFillMat = makeMat(STATS_MEAS.colors.statBlue);
-  const socialBgMat = makeMat(STATS_MEAS.colors.socialOverlayBg);
-  const charmCircleMat = makeMat(STATS_MEAS.colors.socialCharmCircle);
-  const courageCircleMat = makeMat(STATS_MEAS.colors.socialCourageCircle);
-  const academicsCircleMat = makeMat(STATS_MEAS.colors.socialAcademicsCircle);
   const orderPanelMat = makeMat(STATS_MEAS.colors.personaNavyBg);
 
   const LINEAR_HP_CYAN = srgbToLinearTuple(STATS_MEAS.colors.hpCyan);
@@ -663,8 +648,6 @@ export function createStatsScreen(): StatsScreenModule {
   const LINEAR_INFO_CYAN = srgbToLinearTuple(STATS_MEAS.colors.infoCyan);
   const LINEAR_GUIDE_NAVY = srgbToLinearTuple(STATS_MEAS.colors.guideNavy);
   const LINEAR_HELP_SHADOW = srgbToLinearTuple(STATS_MEAS.colors.helpShadow);
-  const LINEAR_ARCANA_GREY = srgbToLinearTuple(STATS_MEAS.colors.personaArcanaGrey);
-  const LINEAR_NEXT_BLUE = srgbToLinearTuple(STATS_MEAS.colors.personaNextBlue);
   const LINEAR_CHARA_SHADOW = srgbToLinearTuple(STATS_MEAS.colors.charaShadowTint);
   const LINEAR_ATK_ICON_TINT = srgbToLinearTuple(STATS_MEAS.colors.attackTypeIconTint);
 
@@ -676,7 +659,6 @@ export function createStatsScreen(): StatsScreenModule {
   const overlayBatch = createSpriteBatch();
   const guideBatch = createSpriteBatch();
 
-  let layerBgShader: LayerDef | null = null;
   let layerStatsUnderPolyScreen: LayerDef | null = null;
   let layerStatsUnderPlgScreen: LayerDef | null = null;
   let layerHero: LayerDef | null = null;
@@ -845,13 +827,16 @@ export function createStatsScreen(): StatsScreenModule {
       ...sprites.SPR_UI_Camp.textures,
       ...sprites.SPR_UI_Camp_PartyPanel.textures,
       ...sprites.SPR_UI_Camp_Theurgia.textures,
+      ...sprites.SPR_UI_ItemIcon_00_XSX.textures,
       ...getKeyHelpTextureUrls(),
-      ...collectMaterialBindingUrls('MI_UI_Camp_Theurgia_BG'),
-      ...collectMaterialBindingUrls('MI_UI_Camp_PersonaStatus_BG'),
     ]);
     const maskUrl = assets[HERO_MASK_KEY];
     if (maskUrl) urls.add(maskUrl);
-    const colourUrls = new Set<string>();
+    const colourUrls = new Set<string>([
+      ...sprites.SPR_UI_Camp.textures,
+      ...sprites.SPR_UI_Camp_Theurgia.textures,
+      ...sprites.SPR_UI_ItemIcon_00_XSX.textures,
+    ]);
     for (const member of partyMembers) {
       for (const kind of ['Character', 'Glass', 'Shadow'] as const) {
         const u = assets[resolveStatusTextureKey(kind, member.characterId)];
@@ -866,16 +851,13 @@ export function createStatsScreen(): StatsScreenModule {
       ...[...urls].map(async (url) => {
         const img = await loadTextureImage(url);
         if (img) {
-          const tex = colourUrls.has(url) || sprites.SPR_UI_Camp.textures.includes(url)
+          const tex = colourUrls.has(url)
             ? createImageTexture(img, false, { colorSpace: THREE.SRGBColorSpace })
             : createImageTexture(img, false);
           uiTextures.set(url, tex);
         }
       }),
-    ]).then(() => {
-      bindMaterialTextures('MI_UI_Camp_Theurgia_BG', theurgiaBgMat);
-      bindMaterialTextures('MI_UI_Camp_PersonaStatus_BG', personaBgMat);
-    });
+    ]).then(() => undefined);
     return uiTexturesPromise;
   }
 
@@ -902,29 +884,26 @@ export function createStatsScreen(): StatsScreenModule {
     return heroReadyPromise;
   }
 
-  async function ensurePersonaStageForActive(): Promise<void> {
+  /** Loads run one after another: the page must never show the previous member's persona under a new name. */
+  function ensurePersonaStageForActive(): Promise<void> {
+    personaLoads = personaLoads.then(loadActivePersona, loadActivePersona);
+    return personaLoads;
+  }
+
+  async function loadActivePersona(): Promise<void> {
     if (!appRef?.renderer) return;
     if (!personaStage) {
-      personaStage = createCharaStage(appRef.renderer, 'stats', { personaCaptureMode: 'status' });
+      personaStage = createCharaStage(appRef.renderer, 'persona', { personaCaptureMode: 'status' });
     }
     const member = partyMembers[selectedPartyIndex];
     if (!member) return;
-    const snap = resolvePersonaSnapshot(member, personaShowBackground, personaViewAffinities, equippedStockPersona(member));
-    if (!(snap.personaId in characters.personas)) return;
-
-    if (loadedPersonaId !== snap.personaId) {
-      loadedPersonaId = snap.personaId;
-      loadedPersonaAnim = '';
-      await personaStage.setCharacter(snap.personaId as CharacterId);
-    }
-    const animKind = resolvePersonaCaptureAnimType(snap.personaId);
-    const animSuffix = animKind === 'magic' ? String(pdMeas.animMagic) : String(pdMeas.animPhysics);
-    const pAnims = characters.personas[snap.personaId as keyof typeof characters.personas].anims;
-    const animKey = Object.keys(pAnims).find((k) => k.endsWith(animSuffix)) ?? Object.keys(pAnims)[0];
-    if (animKey && loadedPersonaAnim !== animKey) {
-      loadedPersonaAnim = animKey;
-      await personaStage.play(animKey, subTabEnterFrame);
-    }
+    const { personaId } = resolvePersonaSnapshot(member, true, false, equippedStockPersona(member));
+    if (!(personaId in characters.personas) || loadedPersonaId === personaId) return;
+    loadedPersonaId = '';
+    const [animKey] = Object.keys(characters.personas[personaId as keyof typeof characters.personas].anims);
+    await personaStage.setCharacter(personaId as CharacterId);
+    if (animKey) await personaStage.play(animKey, Math.max(subTabEnterFrame, tabChangeFrame));
+    loadedPersonaId = personaId;
   }
 
   function ensurePipeline(): void {
@@ -937,7 +916,6 @@ export function createStatsScreen(): StatsScreenModule {
       });
     }
     if (!compositor) {
-      layerBgShader = { id: 'stats-bg-shader', target: null, blendMode: 'normal', scene: bgShaderScene, camera: cam };
       layerStatsUnderPolyScreen = { id: 'stats-under-poly', target: null, blendMode: 'normal', scene: underPolyScene, camera: cam };
       layerStatsUnderPlgScreen = { id: 'stats-under-plg', target: null, blendMode: 'normal', scene: underPlgScene, camera: cam };
       layerGlassMask = { id: 'stats-glass-mask', target: null, blendMode: 'mask', stencilRef: 1, scene: glassMaskScene, camera: cam };
@@ -977,14 +955,13 @@ export function createStatsScreen(): StatsScreenModule {
       frontShards = backdrop.buildHologramLayers(cam);
       const layers: LayerDef[] = [
         ...backdrop.buildLayers(cam),
-        layerBgShader,
         layerStatsUnderPlgScreen,
         layerStatsUnderPolyScreen,
+        ...detailShards,
         layerHero,
         layerGlassMask,
         layerGlassSpr,
         layerHeroHandFg,
-        ...detailShards,
         { id: 'stats-mid-poly', target: null, blendMode: 'normal', scene: midPolyScene, camera: cam },
         { id: 'stats-mid-plg', target: null, blendMode: 'normal', scene: midPlgScene, camera: cam },
         layerPortraitMask,
@@ -1067,60 +1044,6 @@ export function createStatsScreen(): StatsScreenModule {
     });
   }
 
-  function drawPersonaDetailKeyHelp(gd: Record<string, number>): void {
-    const entries: ReadonlyArray<{ role: PlatformButtonRole; labelIdx: number; action: Action }> = [
-      { role: 'BG', labelIdx: gd.bgLabelIndex, action: 'bgToggle' },
-      { role: 'Y', labelIdx: gd.skillsAffinityLabelIndex, action: 'detail' },
-      { role: 'A', labelIdx: gd.backLabelIndex, action: 'cancel' },
-    ];
-    const shadowSpec = {
-      color: STATS_MEAS.colors.helpShadow,
-      offsetX: gd.shadowOffsetX,
-      offsetY: gd.shadowOffsetY,
-    };
-    let cursorX = meta.logicalWidth - gd.keyhelpRightMargin;
-    for (let i = entries.length - 1; i >= 0; i -= 1) {
-      const item = entries[i];
-      const lbl = keyhelpLabelFrames[item.labelIdx];
-      const btn = getPlatformButtonSprite(item.role);
-      if (!lbl || !btn) continue;
-      const lblW = lbl.width * gd.labelScale;
-      const lblH = lbl.height * gd.labelScale;
-      const btnW = btn.width * gd.buttonScale;
-      const btnH = btn.height * gd.buttonScale;
-      const totalW = btnW + gd.buttonLabelGap + lblW;
-      const boxH = Math.max(btnH, lblH);
-      const yOffsetBtn = (lblH - btnH) * C.half;
-      const startX = cursorX - totalW;
-      registerKeyHelpHitRegion(startX, gd.keyhelpY, totalW, boxH, item.action);
-      drawSpriteWithShadow(
-        guideBatch,
-        btn,
-        {
-          x: startX,
-          y: gd.keyhelpY + yOffsetBtn,
-          scaleX: gd.buttonScale,
-          scaleY: gd.buttonScale,
-          color: STATS_MEAS.colors.white,
-        },
-        shadowSpec,
-      );
-      drawSpriteWithShadow(
-        guideBatch,
-        lbl,
-        {
-          x: startX + btnW + gd.buttonLabelGap,
-          y: gd.keyhelpY,
-          scaleX: gd.labelScale,
-          scaleY: gd.labelScale,
-          color: STATS_MEAS.colors.white,
-        },
-        shadowSpec,
-      );
-      cursorX = startX - gd.itemGap;
-    }
-  }
-
   function drawTopDots(
     batch: SpriteBatch,
     startX: number,
@@ -1154,6 +1077,7 @@ export function createStatsScreen(): StatsScreenModule {
     y: number,
     scale: number,
     tint: RgbaTuple,
+    dim = 0,
   ): void {
     if (!tex || !tex.image) return;
     const w = tex.image.width * scale;
@@ -1164,6 +1088,11 @@ export function createStatsScreen(): StatsScreenModule {
       uniforms: {
         uTex: { value: tex },
         uTint: { value: new THREE.Vector4(linearTint[0], linearTint[1], linearTint[2], linearTint[3]) },
+        uDimColor: { value: new THREE.Color().setRGB(TH.dim.color[0], TH.dim.color[1], TH.dim.color[2], THREE.SRGBColorSpace) },
+        uDimAlpha: { value: TH.dim.alpha * dim },
+        uDimSpan: { value: new THREE.Vector2(TH.dim.top, meta.logicalHeight) },
+        uTop: { value: y },
+        uHeight: { value: h },
       },
       vertexShader: SIMPLE_COPY_VERT,
       fragmentShader: TINTED_PORTRAIT_FRAG,
@@ -1372,20 +1301,38 @@ export function createStatsScreen(): StatsScreenModule {
    * Character page. Everything on the card is laid out on the tilted sheet at native sprite size; the portrait sits behind
    * a pane of glass. Opening slides the card up; a member change swaps number, badge and portrait under a grey wipe.
    */
-  function renderCharacterDetail(frame: number, overlaySocialStats: boolean): void {
+  function renderCharacterDetail(frame: number, page: 'stats' | 'theurgy' | 'social'): void {
     const T = CD.timing;
+    const isTheurgy = page === 'theurgy';
     const member = partyMembers[selectedPartyIndex] ?? partyMembers[0];
     const started = Math.max(subTabEnterFrame, tabChangeFrame);
-    const isSwitch = detailFromIndex !== null && tabChangeFrame > subTabEnterFrame;
-    const elapsed = overlaySocialStats ? CD.settleFrames : Math.max(0, frame - started);
+    const isSwitch = page !== 'social' && detailFromIndex !== null && tabChangeFrame > subTabEnterFrame;
+    const isReturn = !isSwitch && (isTheurgy || detailOpenedFrom !== 'stats.partyList');
+    const isSliding = !isSwitch && page !== 'social' && (isTheurgy || detailOpenedFrom === 'stats.theurgy');
+    const sinceSlide = isSliding ? Math.max(0, frame - subTabEnterFrame) : CD.settleFrames;
+    // The THEURGY page is this same sheet slid sideways: 0 is the character page, 1 the THEURGY page.
+    const along = isSliding ? evaluateAnimFrames(TH.slideCurve, sinceSlide, 0, TH.slideFrames) : 1;
+    const ahead = 1 - (1 - along) ** TH.slidePowerX;
+    const slideX = isTheurgy ? ahead : 1 - ahead;
+    const slideY = isTheurgy ? along : 1 - along;
+    const shifted = ([x, y]: readonly number[], parent: THREE.Object3D): THREE.Group => {
+      const group = new THREE.Group();
+      group.position.set(x * slideX, y * slideY, 0);
+      parent.add(group);
+      return group;
+    };
+    const sincePage = Math.max(0, frame - subTabEnterFrame);
+    const isFolding = page === 'stats' && !isSwitch && detailOpenedFrom === 'stats.socialStats' && sincePage < STATS_MEAS.socialStats.closeFrames;
+    const social: SocialClock | null = page === 'social' || isFolding ? { elapsed: sincePage, closing: isFolding } : null;
+    const elapsed = page === 'social' || isReturn ? CD.settleFrames : Math.max(0, frame - started);
     const previous = isSwitch ? partyMembers[detailFromIndex ?? 0] ?? member : member;
     const ramp = (wait: number, frames: number): number => clamp01((elapsed - wait) / frames);
     const native = (key: string): number => Number(statusParams[key] ?? 0) * FRAMES_PER_NATIVE_FRAME;
     // Three edges run down the glass: grey covers it, a deeper grey follows, and right behind that the new portrait shows.
     const cover = isSwitch
-      ? evaluateAnimFrames(T.coverCurve, elapsed, T.coverChangeWait, T.coverChangeFrames)
+      ? evaluateAnimFrames(T.coverCurve, elapsed, T.coverChangeWait + (isTheurgy ? TH.coverLag : 0), T.coverChangeFrames)
       : evaluateAnimFrames(T.coverCurve, elapsed, T.coverWait, T.coverFrames);
-    const clearWait = isSwitch ? T.clearChangeWait : T.clearWait;
+    const clearWait = isSwitch ? T.clearChangeWait + (isTheurgy ? TH.clearLag : 0) : T.clearWait;
     const clearAfter = (lag: number): number =>
       evaluateAnimFrames(T.clearCurve, elapsed, clearWait + lag, isSwitch ? T.clearChangeFrames : T.clearFrames);
     const deepen = clearAfter(0);
@@ -1397,20 +1344,24 @@ export function createStatsScreen(): StatsScreenModule {
     const cc = STATS_MEAS.partyList.centerCircle;
     const shapes = plg.PLG_UI_Camp.shapes;
     const senterShape = shapes.find((shape) => shape.name === 'Status_SenterCircle');
+    const disc = shifted(TH.discShift, underPlgScene);
     if (senterShape) {
-      underPlgScene.add(createMesh2D(createCircleGeometry(cc.x, cc.y, senterShape.maxX), makeMat(CD.colors.floor), 0, 0, 0));
+      disc.add(createMesh2D(createCircleGeometry(cc.x, cc.y, senterShape.maxX), makeMat(CD.colors.floor), 0, 0, 0));
     }
     const sinceList = Math.max(0, frame - screenEnterFrame);
-    addPlgMesh(underPlgScene, shapes, 'Status_SenterCircle', CD.colors.checker, cc.x, cc.y, 1, discAngle(sinceList));
-    addPlgMesh(underPlgScene, shapes, 'Status_OutsideCircle', CD.colors.floor, cc.x, cc.y, 1);
-    addPlgMesh(underPlgScene, shapes, 'Status_STATUS', CD.colors.checker, cc.x, cc.y, 1, logoAngle(sinceList));
-    underPolyScene.add(createMesh2D(createPolygonGeometry(CD.floorPolygon), makeMat(CD.colors.floor), 0, 0, 0));
+    addPlgMesh(disc, shapes, 'Status_SenterCircle', CD.colors.checker, cc.x, cc.y, 1, discAngle(sinceList));
+    addPlgMesh(disc, shapes, 'Status_OutsideCircle', CD.colors.floor, cc.x, cc.y, 1);
+    addPlgMesh(disc, shapes, 'Status_STATUS', CD.colors.checker, cc.x, cc.y, 1, logoAngle(sinceList));
+    const floor = shifted(TH.floorShift, underPolyScene);
+    for (const piece of outsideWindow(toPoints(CD.floorPolygon), toPoints(TH.floorGap))) {
+      floor.add(createMesh2D(new THREE.ShapeGeometry(new THREE.Shape(piece)), makeMat(CD.colors.floor), 0, 0, 0));
+    }
 
     // Card.
     const away = isSwitch ? 0 : 1 - evaluateAnimFrames(T.slideCurve, elapsed, 0, native('StatDetailPanelSlideFrame'));
     const card = createTiltedGroup();
     const slide = new THREE.Group();
-    slide.position.set(CD.slideFrom[0] * away, CD.slideFrom[1] * away, 0);
+    slide.position.set(CD.slideFrom[0] * away + TH.cardShift[0] * slideX, CD.slideFrom[1] * away + TH.cardShift[1] * slideY, 0);
     card.add(slide);
     midPolyScene.add(card);
     const rect = (parent: THREE.Object3D, box: readonly number[], color: RgbaTuple): void => {
@@ -1419,39 +1370,56 @@ export function createStatsScreen(): StatsScreenModule {
     if (chromeAlpha > 0) rect(slide, CD.shade, [CD.colors.shade[0], CD.colors.shade[1], CD.colors.shade[2], CD.colors.shade[3] * chromeAlpha]);
     rect(slide, CD.card, cream);
     if (chromeAlpha > 0) {
-      const line = createRectGeometry(CD.redLine[0], CD.redLine[1], CD.redLine[2] - CD.redLine[0], CD.redLine[3] - CD.redLine[1]);
-      const pink = srgbToLinearTuple(CD.colors.lineLeft);
-      const red = srgbToLinearTuple(CD.colors.lineRight);
-      line.setAttribute(
-        'color',
-        new THREE.Float32BufferAttribute([...pink.slice(0, 3), ...red.slice(0, 3), ...red.slice(0, 3), ...pink.slice(0, 3)], 3),
-      );
-      slide.add(createMesh2D(line, createBasicMaterial2D({ vertexColors: true, opacity: chromeAlpha }), 0, 0, 0));
+      const [pinkEnd, redStart] = CD.redLineBlend.map((x, i) => x + (TH.redLineBlend[i] - x) * slideX);
+      const [left, top, right, bottom] = CD.redLine;
+      const pink = srgbToLinearTuple(CD.colors.lineLeft).slice(0, 3);
+      const red = srgbToLinearTuple(CD.colors.lineRight).slice(0, 3);
+      for (const [from, to, start, end] of [
+        [left, pinkEnd, pink, pink],
+        [pinkEnd, redStart, pink, red],
+        [redStart, right, red, red],
+      ] as const) {
+        const line = createRectGeometry(from, top, to - from, bottom - top);
+        line.setAttribute('color', new THREE.Float32BufferAttribute([...start, ...end, ...end, ...start], 3));
+        slide.add(createMesh2D(line, createBasicMaterial2D({ vertexColors: true, opacity: chromeAlpha }), 0, 0, 0));
+      }
     }
 
     // Big number: its shape carries both black bars to the right, the tails carry them to the left.
     let shown = member;
     let numberX = 0;
     if (isSwitch) {
-      const outWait = T.numberOutWait;
+      const lead = isTheurgy ? TH.numberLead : 0;
+      const outWait = T.numberOutWait - lead;
       const outFrames = native('StatDetailBgNumSlideOutFrame');
       if (elapsed < outWait + outFrames) {
         shown = previous;
         numberX = CD.numberOutDist * evaluateAnimFrames(T.numberOutCurve, elapsed, outWait, outFrames);
       } else {
-        const inT = evaluateAnimFrames(T.numberInCurve, elapsed, T.numberInWait, native('StatDetailBgNumSlideInFrame'));
+        const inT = evaluateAnimFrames(T.numberInCurve, elapsed, T.numberInWait - lead, native('StatDetailBgNumSlideInFrame'));
         numberX = -CD.numberInDist * (1 - inT);
       }
     }
     const numberGroup = new THREE.Group();
     numberGroup.position.set(numberX, 0, 0);
-    for (const tail of CD.barTails) numberGroup.add(createMesh2D(createPolygonGeometry(tail), blackMat, 0, 0, 0));
+    CD.barTails.forEach((tail, i) => {
+      const x = i === CD.lowerLeftTail ? TH.lowerTailShift * slideX : 0;
+      numberGroup.add(createMesh2D(createPolygonGeometry(tail), blackMat, x, 0, 0));
+    });
     addPlgMesh(numberGroup, shapes, `Status_${shown.seesNumber}`, STATS_MEAS.colors.black, CD.number[0], CD.number[1], 1);
+    if (slideX > 0) {
+      const { shape, at, scale, color } = TH.watermark;
+      addPlgMesh(numberGroup, plg.PLG_UI_Camp_Theurgia.shapes, shape, color, at[0], at[1], scale);
+    }
     slide.add(numberGroup);
 
     // Card text: gone at once on a member change, back once the new number has landed.
     const leaving = isSwitch && elapsed < T.infoOutFrames;
-    const infoAlpha = leaving
+    const infoAlpha = isTheurgy
+      ? 0
+      : isSliding
+        ? clamp01((sinceSlide - T.infoSlideWait) / T.infoSlideFrames)
+        : leaving
       ? 1 - elapsed / T.infoOutFrames
       : isSwitch
         ? ramp(T.infoChangeWait, T.infoFrames)
@@ -1459,9 +1427,10 @@ export function createStatsScreen(): StatsScreenModule {
     if (infoAlpha > 0) slide.add(buildDetailInfo(leaving ? previous : member, infoAlpha));
 
     // Pane of glass: tint, coloured shadow, portrait, and the grey wipe on top of them.
-    portraitMaskScene.add(createMesh2D(createPolygonGeometry(CD.glass), whiteMat, 0, 0, 0));
-    const add = (points: readonly number[], color: RgbaTuple): void => {
-      portraitScene.add(createMesh2D(createPolygonGeometry(points), makeMat(color), 0, 0, 0));
+    shifted(TH.glassShift, portraitMaskScene).add(createMesh2D(createPolygonGeometry(CD.glass), whiteMat, 0, 0, 0));
+    const glassPane = shifted(TH.glassShift, portraitScene);
+    const add = (points: readonly number[], color: RgbaTuple, parent: THREE.Object3D = glassPane): void => {
+      parent.add(createMesh2D(createPolygonGeometry(points), makeMat(color), 0, 0, 0));
     };
     const { start } = CD.mask;
     const coverAt = start + CD.mask.coverTravel * cover;
@@ -1474,26 +1443,36 @@ export function createStatsScreen(): StatsScreenModule {
         const shadowUrl = assets[resolveStatusTextureKey('Shadow', pane.characterId)];
         const charUrl = assets[resolveStatusTextureKey('Character', pane.characterId)];
         const [px, py] = CD.portrait;
-        addPortraitQuad(shadowUrl ? resolveUiTexture(shadowUrl) : null, CD.portraitShadow[0], CD.portraitShadow[1], CD.portraitShadowScale, CD.colors.portraitShadow);
-        addPortraitQuad(charUrl ? resolveUiTexture(charUrl) : null, px, py, 1, cream);
+        if (slideX > 0) portraitScene.add(buildSlate(slideX));
+        addPortraitQuad(shadowUrl ? resolveUiTexture(shadowUrl) : null, CD.portraitShadow[0] + TH.shadowShift[0] * slideX, CD.portraitShadow[1] + TH.shadowShift[1] * slideX, CD.portraitShadowScale, CD.colors.portraitShadow);
+        addPortraitQuad(charUrl ? resolveUiTexture(charUrl) : null, px + TH.portraitShift[0] * slideX, py + TH.portraitShift[1] * slideX, 1, cream, slideX);
       }
-      if (coverAt > clearAt) add(sweepBand(clearAt, coverAt), CD.colors.wipe);
-      if (deepAt > clearAt) add(sweepBand(clearAt, deepAt), CD.colors.wipeDeep);
+      const wipes = shifted(TH.glassShift, portraitScene);
+      if (coverAt > clearAt) add(sweepBand(clearAt, coverAt), CD.colors.wipe, wipes);
+      if (deepAt > clearAt) add(sweepBand(clearAt, deepAt), CD.colors.wipeDeep, wipes);
     }
 
     // Glass edges, page navigation and the two side tabs, all above the portrait.
     if (isSwitch || cover > CD.mask.edgesFrom) {
+      const edges = shifted(TH.glassShift, overlayPolyScene);
       for (const edge of CD.glassEdges) {
-        overlayPolyScene.add(createMesh2D(createPolygonGeometry(edge.points), makeMat(edge.color), 0, 0, 0));
+        edges.add(createMesh2D(createPolygonGeometry(edge.points), makeMat(edge.color), 0, 0, 0));
       }
     }
-    if (chromeAlpha > 0) overlayPolyScene.add(buildDetailChrome(chromeAlpha));
+    const tabWait = isTheurgy ? TH.tab.wait : T.infoSlideWait;
+    const tabAlpha = isSliding ? clamp01((sinceSlide - tabWait) / (isTheurgy ? TH.tab.frames : T.infoSlideFrames)) : 1;
+    if (chromeAlpha > 0) overlayPolyScene.add(buildDetailChrome(chromeAlpha, isTheurgy, tabAlpha, [slideX, slideY], sinceSlide, social ? 1 - socialDim(social) : 1));
 
-    if (overlaySocialStats) return;
+    if (isTheurgy) {
+      renderTheurgyParts(frame, member, isSwitch);
+      return;
+    }
 
     // Role badge swings in.
     const badgeOut = isSwitch ? 1 - ramp(0, T.badgeOutFrames) : 0;
-    const badgeIn = ramp(isSwitch ? T.badgeChangeWait : T.badgeWait, native('StatDetailLeaderRotInFrame'));
+    const badgeIn = isSliding
+      ? clamp01((sinceSlide - T.infoSlideWait) / native('StatDetailLeaderRotInFrame'))
+      : ramp(isSwitch ? T.badgeChangeWait : T.badgeWait, native('StatDetailLeaderRotInFrame'));
     const badgeMember = badgeOut > 0 ? previous : member;
     const badgeAlpha = badgeOut > 0 ? badgeOut : badgeIn;
     const roleSpr = campFrames[CD.roleBadgeSprites[badgeMember.roleId] ?? CD.roleBadgeSprites.ROLE_PARTY];
@@ -1506,6 +1485,11 @@ export function createStatsScreen(): StatsScreenModule {
         angleDeg: CD.roleBadgeAngleDeg + (badgeOut > 0 ? 0 : (1 - badgeIn) * CD.roleBadgeSwingDeg),
         color: [1, 1, 1, badgeAlpha],
       });
+    }
+
+    if (social) {
+      drawSocialStats(social);
+      return;
     }
 
     const gd = STATS_MEAS.partyList.guide;
@@ -1639,10 +1623,61 @@ export function createStatsScreen(): StatsScreenModule {
     return group;
   }
 
-  /** L/R page letters with arrows and member dots, and the THEURGY / PERSONA tabs. */
-  function buildDetailChrome(alpha: number): THREE.Group {
+  /** Flat slate behind the portrait on the THEURGY page, fading out behind the face. */
+  function buildSlate(amount: number): THREE.Group {
+    const { color, solidTo, goneAt } = TH.slate;
+    const rgb = srgbToLinearTuple(color).slice(0, 3);
+    const group = new THREE.Group();
+    for (const [from, to, start, end] of [
+      [0, solidTo, amount, amount],
+      [solidTo, goneAt, amount, 0],
+    ] as const) {
+      const geom = createRectGeometry(from, 0, to - from, meta.logicalHeight);
+      geom.setAttribute('color', new THREE.Float32BufferAttribute([...rgb, start, ...rgb, end, ...rgb, end, ...rgb, start], 4));
+      group.add(createMesh2D(geom, createBasicMaterial2D({ vertexColors: true }), 0, 0, 0));
+    }
+    return group;
+  }
+
+  function renderTheurgyParts(frame: number, member: StatsPartyMember, isSwitch: boolean): void {
+    theurgyPage.draw({
+      target: overlayPolyScene,
+      ownerName: member.fullName,
+      entries: resolveCharacterTheurgies(member.characterId),
+      selected: selectedTheurgyIndex,
+      previous: theurgyFromIndex,
+      clock: {
+        sinceOpen: frame - subTabEnterFrame,
+        sinceMember: isSwitch ? frame - tabChangeFrame : null,
+        sinceSkill: theurgyChangeFrame === null ? null : frame - theurgyChangeFrame,
+      },
+      labels: detailLabels,
+      resolveTexture: resolveUiTexture,
+    });
+    const gd = STATS_MEAS.partyList.guide;
+    guideGroup = guidePrompt.build(TH.promptSprite, TH.promptX, gd.promptY, resolveUiTexture, theurgiaFrames);
+    drawKeyHelpBar(
+      guideBatch,
+      [
+        { button: 'Y', label: 'personality' },
+        { button: 'A', label: 'back', action: 'cancel' },
+      ],
+      { y: gd.keyhelpY, rightX: meta.logicalWidth - gd.keyhelpRightMargin, color: STATS_MEAS.colors.white },
+    );
+  }
+
+  /** L/R page letters with arrows and member dots, and the tabs to the neighbouring pages. */
+  function buildDetailChrome(
+    alpha: number,
+    isTheurgy: boolean,
+    tabAlpha: number,
+    [slideX, slideY]: readonly number[],
+    sinceSlide: number,
+    arrowRed: number,
+  ): THREE.Group {
     const N = CD.nav;
     const sheet = createTiltedGroup();
+    const [navX, navY] = [TH.navShift[0] * slideX, TH.navShift[1] * slideY];
     const tint = (color: RgbaTuple): RgbaTuple => {
       const lin = srgbToLinearTuple(color);
       return [lin[0], lin[1], lin[2], lin[3] * alpha];
@@ -1656,17 +1691,29 @@ export function createStatsScreen(): StatsScreenModule {
       [N.arrowLeft, 1, 0],
       [N.arrowRight, -1, C.halfAngleDeg],
     ] as const) {
-      put(N.arrowFillSprite, at[0], at[1], tint(CD.colors.arrow), angleDeg);
-      put(N.arrowSprite, at[0] + N.arrowShift[0] * turn, at[1] + N.arrowShift[1] * turn, white, angleDeg);
+      const out = navX - turn * TH.arrowSpread * slideX;
+      put(N.arrowFillSprite, at[0] + out, at[1] + navY, tint([CD.colors.arrow[0], CD.colors.arrow[1], CD.colors.arrow[2], arrowRed]), angleDeg);
+      put(N.arrowSprite, at[0] + out + N.arrowShift[0] * turn, at[1] + navY + N.arrowShift[1] * turn, white, angleDeg);
     }
     partyMembers.forEach((_, i) => {
       const isActive = i === selectedPartyIndex;
-      put(isActive ? N.activeDotSprite : N.dotSprite, N.dots[0] + i * N.dotStep, N.dots[1], white);
+      put(isActive ? N.activeDotSprite : N.dotSprite, N.dots[0] + navX + i * N.dotStep, N.dots[1] + navY, white);
     });
-    for (const tab of CD.tabs) {
-      put(tab.pillSprite, tab.pill[0], tab.pill[1], tint(CD.colors.pill));
-      put(tab.wordSprite, tab.word[0], tab.word[1], white);
-      drawPlatformBadge(chromeBatch, tab.badge as PlatformButtonRole, tab.badgeAt[0], tab.badgeAt[1], N.badgeScale, 0, alpha);
+    const pill = tint(CD.colors.pill);
+    const faded = (color: RgbaTuple): RgbaTuple => [color[0], color[1], color[2], color[3] * tabAlpha];
+    if (isTheurgy) {
+      const { tab } = TH;
+      const slide = tab.slide * (1 - clamp01((sinceSlide - tab.slideWait) / tab.slideFrames));
+      put(tab.pillSprite, tab.pill[0] + slide, tab.pill[1], faded(pill));
+      const word = theurgiaFrames[tab.wordSprite];
+      if (word) drawSprite(chromeBatch, word, { x: tab.word[0] + slide, y: tab.word[1], originX: C.half, originY: C.half, color: faded(white) });
+      drawPlatformBadge(chromeBatch, 'RT', tab.badgeAt[0] + slide, tab.badgeAt[1], N.badgeScale, 0, alpha * tabAlpha);
+    } else {
+      for (const tab of CD.tabs) {
+        put(tab.pillSprite, tab.pill[0], tab.pill[1], faded(pill));
+        put(tab.wordSprite, tab.word[0], tab.word[1], faded(white));
+        drawPlatformBadge(chromeBatch, tab.badge as PlatformButtonRole, tab.badgeAt[0], tab.badgeAt[1], N.badgeScale, 0, alpha * tabAlpha);
+      }
     }
     addSpritesAbove(sheet, chromeBatch, resolveUiTexture);
     for (const [letter, box] of [
@@ -1674,7 +1721,10 @@ export function createStatsScreen(): StatsScreenModule {
       ['R', N.letterR],
     ] as const) {
       const mesh = detailLabels.letter(letter, box, N.letterOutlinePx, alpha);
-      if (mesh) sheet.add(mesh);
+      if (!mesh) continue;
+      mesh.position.x += navX;
+      mesh.position.y += navY;
+      sheet.add(mesh);
     }
     return sheet;
   }
@@ -1686,356 +1736,73 @@ export function createStatsScreen(): StatsScreenModule {
     return personaScreen?.getEquippedPersona?.() ?? null;
   }
 
-  function renderTheurgy(frame: number): void {
-    const th = STATS_MEAS.theurgy as Record<string, unknown>;
-    const member = partyMembers[selectedPartyIndex] ?? partyMembers[0];
-    const entries = resolveCharacterTheurgies(member.characterId);
-    const active = entries[Math.min(selectedTheurgyIndex, Math.max(0, entries.length - 1))] ?? entries[0];
-
-    theurgiaBgMesh.visible = false;
-    personaBgMesh.visible = false;
-
-    // Right dark panel & left portrait mask
-    const rightDarkPoly = th.leftDarkPanelPolygon as number[];
-    const maskPoly = (th.portraitMaskPolygon as number[] | undefined) ?? rightDarkPoly;
-    underPolyScene.add(createMesh2D(createPolygonGeometry(rightDarkPoly), darkPanelMat, 0, 0, 0));
-    portraitMaskScene.add(createMesh2D(createPolygonGeometry(maskPoly), whiteMat, 0, 0, 0));
-
-    const shadowUrl = assets[resolveStatusTextureKey('Shadow', member.characterId)];
-    const charUrl = assets[resolveStatusTextureKey('Character', member.characterId)];
-    addPortraitQuad(
-      shadowUrl ? resolveUiTexture(shadowUrl) : null,
-      Number(th.portraitX) + Number(th.shadowOffsetX),
-      Number(th.portraitY) + Number(th.shadowOffsetY),
-      Number(th.portraitScale),
-      STATS_MEAS.colors.partyThemeColors[member.characterId] ?? STATS_MEAS.colors.charaShadowTint,
-    );
-    addPortraitQuad(
-      charUrl ? resolveUiTexture(charUrl) : null,
-      Number(th.portraitX),
-      Number(th.portraitY),
-      Number(th.portraitScale) * C.half,
-      STATS_MEAS.colors.white,
-    );
-
-    // Top nav + character full name
-    const tn = th.topNav as Record<string, number>;
-    drawNavChevronPair(
-      mainBatch,
-      campFrames,
-      STATS_MEAS.partyList.topBanner.leftArrowSpriteIndex,
-      STATS_MEAS.partyList.topBanner.leftArrowOutlineIndex ?? STATS_MEAS.partyList.topBanner.leftArrowSpriteIndex,
-      tn.leftArrowX,
-      tn.leftArrowY,
-      tn.rightArrowX,
-      tn.rightArrowY,
-      tn.leftArrowScale,
-      STATS_MEAS.colors.selectedRed,
-      STATS_MEAS.colors.white,
-    );
-    drawPlatformBadge(mainBatch, 'LB', tn.lX, tn.lY, tn.bumperScale, C.detailRotationDeg);
-    drawPlatformBadge(mainBatch, 'RB', tn.rX, tn.rY, tn.bumperScale, C.detailRotationDeg);
-    addTextQuad(textScene, `th:full:${member.characterId}`, () => buildDirectTextRun(member.fullName, FONT_ID_SKIP, tn.nameFontSize), STATS_MEAS.colors.white, tn.nameX, tn.nameY, 1, C.detailRotationDeg);
-    drawTopDots(mainBatch, tn.dotsStartX, tn.dotsStartY, tn.dotsPitchX, tn.dotsPitchY, tn.dotSpriteIndex, tn.dotActiveSpriteIndex, tn.dotScale);
-
-    // Personality section (bottom left)
-    const ps = th.personality as Record<string, unknown>;
-    const persSpr = theurgiaFrames[Number(ps.headerSpriteIndex)];
-    if (persSpr) drawSprite(overlayBatch, persSpr, { x: Number(ps.headerX), y: Number(ps.headerY), scaleX: Number(ps.headerScale), scaleY: Number(ps.headerScale), angleDeg: Number(ps.headerAngleDeg), color: STATS_MEAS.colors.black });
-    addPlgMesh(overlayPlgScene, plg.PLG_UI_Camp_Theurgia.shapes, String(ps.sparkleShapeName), STATS_MEAS.colors.selectedRed, Number(ps.sparkle1X), Number(ps.sparkle1Y), Number(ps.sparkle1Scale));
-    addPlgMesh(overlayPlgScene, plg.PLG_UI_Camp_Theurgia.shapes, String(ps.sparkleShapeName), STATS_MEAS.colors.selectedRed, Number(ps.sparkle2X), Number(ps.sparkle2Y), Number(ps.sparkle2Scale));
-    if (active) {
-      addTextQuad(
-        textScene,
-        `th:flavor:${member.characterId}`,
-        () => wrapGlyphRun(buildDirectTextRun(active.flavorText, FONT_ID_SKIP, Number(ps.flavorFontSize)), Number(ps.flavorMaxWidth), Number(ps.flavorLineHeight)),
-        STATS_MEAS.colors.white,
-        Number(ps.flavorX),
-        Number(ps.flavorY),
-      );
-      addTextQuad(
-        textScene,
-        `th:charskill:${member.characterId}`,
-        () => buildDirectTextRun(active.characteristicName, FONT_ID_SKIP, Number(ps.charSkillFontSize)),
-        STATS_MEAS.colors.white,
-        Number(ps.charSkillX),
-        Number(ps.charSkillY),
-      );
-    }
-
-    // STATS ZR pill
-    const sp = th.statsPill as Record<string, number>;
-    const pillSpr = campFrames[(th.statsPill as Record<string, number>).pillSpriteIndex];
-    if (pillSpr) drawSprite(mainBatch, pillSpr, { x: sp.pillX, y: sp.pillY, scaleX: (th.statsPill as Record<string, number>).pillScaleX, scaleY: (th.statsPill as Record<string, number>).pillScaleY, angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.theurgiaPillNavy });
-    const statsWord = theurgiaFrames[sp.wordSpriteIndex];
-    if (statsWord) drawSprite(mainBatch, statsWord, { x: sp.wordX, y: sp.wordY, scaleX: sp.wordScale, scaleY: sp.wordScale, color: STATS_MEAS.colors.white });
-    drawPlatformBadge(mainBatch, 'RT', sp.zrX, sp.zrY, sp.badgeScale, C.detailRotationDeg);
-
-    // Right white card + THEURGY watermark + SEES number + Theurgy card
-    const rc = th.rightCard as Record<string, unknown>;
-    midPolyScene.add(createMesh2D(createPolygonGeometry(th.rightWhiteCardPolygon as number[]), whiteMat, 0, 0, 0));
-    midPolyScene.add(createMesh2D(createPolygonGeometry(th.redTopLinePolygon as number[]), redMat, 0, 0, 0));
-    midPolyScene.add(createMesh2D(createPolygonGeometry(rc.blackStripPolygon as number[]), blackMat, 0, 0, 0));
-    addPlgMesh(midPlgScene, plg.PLG_UI_Camp_Theurgia.shapes, String(rc.watermarkShapeName), STATS_MEAS.colors.theurgiaWatermarkGrey, Number(rc.watermarkX), Number(rc.watermarkY), Number(rc.watermarkScale), C.detailRotationDeg);
-    addPlgMesh(midPlgScene, plg.PLG_UI_Camp.shapes, `Status_${member.seesNumber}`, STATS_MEAS.colors.black, Number(rc.seesNumberX), Number(rc.seesNumberY), Number(rc.seesNumberScale), C.detailRotationDeg);
-
-    if (active) {
-      const cx = Number(rc.cardX);
-      const cy = Number(rc.cardY);
-      const cs = Number(rc.cardScale);
-      const cardBorder = theurgiaFrames[Number(rc.cardBorderSpriteIndex)];
-      const cbScale = cs * Number(rc.cardBorderScale ?? 1);
-      if (cardBorder) drawSprite(overlayBatch, cardBorder, { x: cx, y: cy, scaleX: cbScale, scaleY: cbScale, originX: C.half, originY: C.half, color: STATS_MEAS.colors.white });
-      const cardBg = theurgiaFrames[Number(rc.cardBgSpriteIndex)];
-      if (cardBg) drawSprite(overlayBatch, cardBg, { x: cx, y: cy, scaleX: cs, scaleY: cs, originX: C.half, originY: C.half, color: STATS_MEAS.colors.white });
-      const stripeIdx = STATS_MEAS.characterMap.theurgiaAttrStripes[String(active.attr)];
-      const stripeSpr = stripeIdx !== undefined ? theurgiaFrames[stripeIdx] : undefined;
-      if (stripeSpr) drawSprite(overlayBatch, stripeSpr, { x: cx, y: cy, scaleX: cs * 2, scaleY: cs * 2, originX: C.half, originY: C.half, color: STATS_MEAS.colors.white });
-      const silSpr = theurgiaFrames[active.silhouetteSpriteIndex];
-      if (silSpr) drawSprite(overlayBatch, silSpr, { x: cx, y: cy, scaleX: cs, scaleY: cs, originX: C.half, originY: C.half, color: STATS_MEAS.colors.white });
-      const cardFrame = theurgiaFrames[Number(rc.cardFrameSpriteIndex)];
-      if (cardFrame) drawSprite(overlayBatch, cardFrame, { x: cx, y: cy, scaleX: cs, scaleY: cs, originX: C.half, originY: C.half, color: STATS_MEAS.colors.white });
-
-      if (entries.length > 1) {
-        const arrSpr = theurgiaFrames[Number(rc.leftArrowSpriteIndex)];
-        if (arrSpr) {
-          drawSprite(overlayBatch, arrSpr, { x: Number(rc.leftArrowX), y: Number(rc.leftArrowY), scaleX: Number(rc.arrowScale), scaleY: Number(rc.arrowScale), originX: C.half, originY: C.half, color: STATS_MEAS.colors.white });
-          drawSprite(overlayBatch, arrSpr, { x: Number(rc.rightArrowX), y: Number(rc.rightArrowY), scaleX: Number(rc.arrowScale), scaleY: Number(rc.arrowScale), originX: C.half, originY: C.half, angleDeg: C.halfAngleDeg, color: STATS_MEAS.colors.white });
-        }
-      }
-
-      addTextQuad(textScene, `th:skill:${active.skillId}`, () => buildDirectTextRun(active.name, FONT_ID_SKIP, Number(rc.skillNameFontSize)), STATS_MEAS.colors.black, Number(rc.skillNameX), Number(rc.skillNameY));
-      const iPill = theurgiaFrames[Number(rc.infoPillSpriteIndex)];
-      const iWord = theurgiaFrames[Number(rc.infoWordSpriteIndex)];
-      if (iPill) drawSprite(overlayBatch, iPill, { x: Number(rc.infoX), y: Number(rc.infoY), scaleX: Number(rc.infoScale), scaleY: Number(rc.infoScale), originX: C.half, originY: C.half, angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.black });
-      if (iWord) drawSprite(overlayBatch, iWord, { x: Number(rc.infoX), y: Number(rc.infoY), scaleX: Number(rc.infoScale), scaleY: Number(rc.infoScale), originX: C.half, originY: C.half, angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.white });
-      addTextQuad(
-        textScene,
-        `th:desc:${active.skillId}`,
-        () => wrapGlyphRun(buildDirectTextRun(active.description, FONT_ID_SKIP, Number(rc.descFontSize)), Number(rc.descMaxWidth), Number(rc.descLineHeight)),
-        STATS_MEAS.colors.black,
-        Number(rc.descX),
-        Number(rc.descY),
-      );
-    }
-
-    const gd = th.guide as Record<string, number>;
-    const pSpr = theurgiaFrames[gd.promptSpriteIndex];
-    if (pSpr) drawSprite(guideBatch, pSpr, { x: gd.promptX, y: gd.promptY, scaleX: gd.promptScale, scaleY: gd.promptScale, color: STATS_MEAS.colors.white });
-    const gLbl = campFrames[gd.labelSpriteIndex];
-    if (gLbl) drawSprite(guideBatch, gLbl, { x: gd.labelX, y: gd.labelY, scaleX: gd.labelScale, scaleY: gd.labelScale, color: STATS_MEAS.colors.white });
-    const gLine = campFrames[gd.lineSpriteIndex];
-    if (gLine) drawSprite(guideBatch, gLine, { x: gd.lineX, y: gd.lineY, scaleX: gd.lineScaleX, scaleY: gd.lineScaleY, color: STATS_MEAS.colors.white });
-    drawKeyHelpBar(guideBatch, [{ button: 'A', label: 'back' }], { y: gd.keyhelpY, rightX: meta.logicalWidth - gd.keyhelpRightMargin, color: STATS_MEAS.colors.white });
+  /** The PERSONA tab is the same page the Persona screen opens for a stock persona. */
+  function personaPageClock(frame: number): StatusPageClock {
+    return {
+      sinceOpen: frame - subTabEnterFrame,
+      sinceSwitch: tabChangeFrame > subTabEnterFrame ? frame - tabChangeFrame : null,
+      previousStats: personaPreviousStats,
+    };
   }
 
   function renderPersonaDetail(frame: number): void {
-    const pd = pdMeas;
+    const S = PERSONA_MEAS.status;
     const member = partyMembers[selectedPartyIndex] ?? partyMembers[0];
-    const snap = resolvePersonaSnapshot(member, personaShowBackground, personaViewAffinities, equippedStockPersona(member));
-
-    theurgiaBgMesh.visible = false;
-    personaBgMesh.visible = personaShowBackground;
-    if (personaBgMat.uniforms.u_Time) {
-      personaBgMat.uniforms.u_Time.value = (frame - screenEnterFrame) / meta.fps;
-    }
-    if (personaBgMat.uniforms.u_Alpha) {
-      personaBgMat.uniforms.u_Alpha.value = 1;
-    }
-    if (personaBgMat.uniforms.u_RectScale) {
-      personaBgMat.uniforms.u_RectScale.value = 1;
-    }
-
-    // 3D Persona on right
-    if (personaStage && loadedPersonaId === snap.personaId) {
+    const stock = equippedStockPersona(member);
+    const clock = personaPageClock(frame);
+    const personaId = stock?.personaId ?? resolvePersonaSnapshot(member, true, false).personaId;
+    if (personaStage && loadedPersonaId === personaId) {
       personaBlitMat.uniforms.uTex.value = personaStage.render(frame);
+      personaBlitMat.uniforms.uAlpha.value = modelAlpha(clock.sinceSwitch);
+      const [pivotX, pivotY] = S.modelPivot;
+      const rest = 1 - S.modelScale;
+      personaBlitMesh.scale.set(S.modelScale, S.modelScale, 1);
+      personaBlitMesh.position.set(
+        PERSONA_MEAS.backdrop.statusHeroOffsetX + pivotX * rest,
+        PERSONA_MEAS.backdrop.statusHeroOffsetY + pivotY * rest,
+        0,
+      );
       heroScene.add(personaBlitMesh);
     }
-
-    // Top white banner + red top line + blue mid strip
-    underPolyScene.add(createMesh2D(createPolygonGeometry(pd.topBannerPolygon as number[]), whiteMat, 0, 0, 0));
-    underPolyScene.add(createMesh2D(createPolygonGeometry(pd.redTopLinePolygon as number[]), redMat, 0, 0, 0));
-    underPolyScene.add(createMesh2D(createPolygonGeometry(pd.midBlueStripPolygon as number[]), personaBlueStripMat, 0, 0, 0));
-
-    const hdr = pd.topHeader as Record<string, number>;
-    addTextQuad(textScene, `pd:player:${member.characterId}`, () => buildDirectTextRun(member.fullName, FONT_ID_SKIP, hdr.playerNameFontSize), STATS_MEAS.colors.statBlue, hdr.playerNameX, hdr.playerNameY, 1, C.detailRotationDeg);
-    drawNavChevronPair(
-      mainBatch,
-      campFrames,
-      STATS_MEAS.partyList.topBanner.leftArrowSpriteIndex,
-      STATS_MEAS.partyList.topBanner.leftArrowOutlineIndex ?? STATS_MEAS.partyList.topBanner.leftArrowSpriteIndex,
-      hdr.leftArrowX,
-      hdr.leftArrowY,
-      hdr.rightArrowX,
-      hdr.rightArrowY,
-      hdr.leftArrowScale,
-      STATS_MEAS.colors.selectedRed,
-      STATS_MEAS.colors.white,
+    if (!personaShowBackground) return;
+    const page = resolveStatusPagePersona(member, stock);
+    statusPage.draw({
+      scenes: { back: underPolyScene, panels: midPolyScene, sprites: mainSprScene, text: textScene },
+      persona: page.persona,
+      ownerName: member.fullName,
+      isEquipped: stock !== null,
+      clock,
+      opening: 'wipe',
+      hasLaterSkills: page.hasLaterSkills,
+      resolveTexture: resolveUiTexture,
+    });
+    const gd = STATS_MEAS.partyList.guide;
+    drawKeyHelpBar(
+      guideBatch,
+      [
+        { button: 'DPAD', label: 'background', action: 'bgToggle' },
+        { button: 'Y', label: 'viewSkillsAffinity', action: 'detail' },
+        { button: 'A', label: 'back', action: 'cancel' },
+      ],
+      { y: gd.keyhelpY, rightX: meta.logicalWidth - gd.keyhelpRightMargin, color: STATS_MEAS.colors.white },
     );
-    drawPlatformBadge(mainBatch, 'LB', hdr.lX, hdr.lY, hdr.bumperScale, C.detailRotationDeg);
-    drawPlatformBadge(mainBatch, 'RB', hdr.rX, hdr.rY, hdr.bumperScale, C.detailRotationDeg);
-
-    const arcCap = campFrames[hdr.arcanaCaptionSpriteIndex];
-    if (arcCap) drawSprite(mainBatch, arcCap, { x: hdr.arcanaCaptionX, y: hdr.arcanaCaptionY, scaleX: hdr.arcanaCaptionScale, scaleY: hdr.arcanaCaptionScale, angleDeg: C.detailRotationDeg, color: LINEAR_ARCANA_GREY });
-    const arcSpr = campFrames[hdr.arcanaSpriteStartIndex + Math.max(0, snap.race - 1)];
-    if (arcSpr) drawSprite(mainBatch, arcSpr, { x: hdr.arcanaX, y: hdr.arcanaY, scaleX: hdr.arcanaScale, scaleY: hdr.arcanaScale, angleDeg: C.detailRotationDeg, color: LINEAR_ARCANA_GREY });
-
-    addTextQuad(textScene, `pd:pname:${snap.personaId}`, () => buildDirectTextRun(snap.name, FONT_ID_SKIP, hdr.personaNameFontSize), STATS_MEAS.colors.black, hdr.personaNameX, hdr.personaNameY, 1, C.detailRotationDeg);
-
-    const lvSpr = campFrames[hdr.lvSpriteIndex];
-    if (lvSpr) drawSprite(mainBatch, lvSpr, { x: hdr.lvX, y: hdr.lvY, scaleX: hdr.lvScale, scaleY: hdr.lvScale, angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.black });
-    drawDigitString(mainBatch, campFrames, snap.level, hdr.digitStartIndex, hdr.lvDigitX, hdr.lvDigitY, hdr.lvDigitScale, hdr.lvDigitAdvance, STATS_MEAS.colors.black);
-
-    const nextSpr = campFrames[hdr.nextSpriteIndex];
-    const expSpr = campFrames[hdr.expSpriteIndex];
-    if (nextSpr) drawSprite(mainBatch, nextSpr, { x: hdr.nextX, y: hdr.nextY, scaleX: hdr.nextExpLabelScale, scaleY: hdr.nextExpLabelScale, angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.black });
-    if (expSpr) drawSprite(mainBatch, expSpr, { x: hdr.expX, y: hdr.expY, scaleX: hdr.nextExpLabelScale, scaleY: hdr.nextExpLabelScale, angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.black });
-    drawDigitString(mainBatch, campFrames, snap.nextExp, hdr.digitStartIndex, hdr.nextExpValX, hdr.nextExpValY, hdr.nextExpValScale, hdr.nextExpDigitAdvance, STATS_MEAS.colors.black, hdr.nextExpCommaIndex, hdr.nextExpCommaAdvance, Number(hdr.nextExpCommaOffsetY ?? 0));
-
-    // 9 Affinities
-    const af = pd.affinities as Record<string, number>;
-    const affSpriteMap: Record<AffinityKind, number> = {
-      neutral: af.neutralSpriteIndex,
-      weak: af.weakSpriteIndex,
-      res: af.resSpriteIndex,
-      repel: af.repelSpriteIndex,
-      null: af.nullSpriteIndex,
-      drain: af.resSpriteIndex,
-    };
-    for (let i = 0; i < snap.affinities.length; i += 1) {
-      const ix = af.startX + i * af.pitchX;
-      const iy = af.startY + i * af.pitchPitchY;
-      const iconSpr = campFrames[af.iconSpriteStartIndex + i];
-      if (iconSpr) {
-        drawSprite(mainBatch, iconSpr, { x: ix, y: iy, scaleX: af.iconScale, scaleY: af.iconScale, color: STATS_MEAS.colors.white });
-      }
-      const badgeSpr = campFrames[affSpriteMap[snap.affinities[i]]];
-      if (badgeSpr) {
-        drawSprite(mainBatch, badgeSpr, { x: ix + af.badgeOffsetX, y: iy + af.badgeOffsetY, scaleX: af.badgeScale, scaleY: af.badgeScale, color: STATS_MEAS.colors.white });
-      }
-    }
-
-    // Bottom-left skill panel (8 slots + Next Skill)
-    const sk = pd.skillPanel as Record<string, number>;
-    midPolyScene.add(createMesh2D(createRectGeometry(sk.boxX, sk.boxY, sk.boxW, sk.boxH), personaNavyMat, 0, 0, 0));
-    const halfSlots = Math.floor(C.personaSkillSlots / 2);
-    for (let s = 0; s < C.personaSkillSlots; s += 1) {
-      const col = Math.floor(s / halfSlots);
-      const row = s % halfSlots;
-      const rx = col === 0 ? sk.col0X : sk.col1X;
-      const ry = sk.rowStartY + row * sk.rowPitchY;
-      midPolyScene.add(createMesh2D(createRectGeometry(rx, ry, sk.rowW, sk.rowH), personaRowMat, 0, 0, 0));
-      const skill = snap.skills[s];
-      if (skill) {
-        const iconSpr = campFrames[af.iconSpriteStartIndex + (skill.attr < C.personaAffinityCount ? skill.attr : C.personaAffinityCount - 1)];
-        if (iconSpr) drawSprite(overlayBatch, iconSpr, { x: rx + sk.iconOffsetX, y: ry + sk.iconOffsetY, scaleX: sk.iconScale, scaleY: sk.iconScale, color: STATS_MEAS.colors.white });
-        addTextQuad(textScene, `pd:sk:${skill.skillId}`, () => buildDirectTextRun(skill.name, FONT_ID_SKIP, sk.nameFontSize), STATS_MEAS.colors.white, rx + sk.nameOffsetX, ry + sk.nameOffsetY);
-      } else {
-        const noneSpr = campFrames[sk.noneSpriteIndex];
-        if (noneSpr) drawSprite(overlayBatch, noneSpr, { x: rx + sk.nameOffsetX, y: ry + sk.nameOffsetY, scaleX: sk.nextSkillLvScale, scaleY: sk.nextSkillLvScale, color: LINEAR_ARCANA_GREY });
-      }
-    }
-
-    const nsLbl = campFrames[sk.nextSkillLabelSpriteIndex];
-    if (nsLbl) drawSprite(overlayBatch, nsLbl, { x: sk.nextSkillLabelX, y: sk.nextSkillLabelY, scaleX: sk.nextSkillLabelScale, scaleY: sk.nextSkillLabelScale, angleDeg: C.detailRotationDeg, color: LINEAR_NEXT_BLUE });
-    if (snap.nextSkill) {
-      if (lvSpr) drawSprite(overlayBatch, lvSpr, { x: sk.nextSkillLvX, y: sk.nextSkillLvY, scaleX: sk.nextSkillLvScale, scaleY: sk.nextSkillLvScale, angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.white });
-      drawDigitString(overlayBatch, campFrames, snap.nextSkill.level, hdr.digitStartIndex, sk.nextSkillLvX + sk.nextSkillLvScale * sk.nameFontSize * 2, sk.nextSkillLvY - C.maxSocialRank, sk.nextSkillLvScale, hdr.lvDigitAdvance * sk.nextSkillLvScale, STATS_MEAS.colors.white);
-      const nsIcon = campFrames[af.iconSpriteStartIndex + (snap.nextSkill.attr < C.personaAffinityCount ? snap.nextSkill.attr : 0)];
-      if (nsIcon) drawSprite(overlayBatch, nsIcon, { x: sk.nextSkillIconX, y: sk.nextSkillIconY, scaleX: sk.iconScale, scaleY: sk.iconScale, color: STATS_MEAS.colors.white });
-      addTextQuad(textScene, `pd:ns:${snap.nextSkill.skillId}`, () => buildDirectTextRun(snap.nextSkill!.name, FONT_ID_SKIP, sk.nameFontSize), STATS_MEAS.colors.white, sk.nextSkillNameX, sk.nextSkillNameY);
-      const qSpr = campFrames[sk.qMarkSpriteIndex];
-      if (qSpr) {
-        for (let q = 0; q < sk.qMarkCount; q += 1) {
-          drawSprite(overlayBatch, qSpr, { x: sk.qMarkStartX + q * sk.qMarkAdvance, y: sk.qMarkY, scaleX: sk.qMarkScale, scaleY: sk.qMarkScale, color: LINEAR_NEXT_BLUE });
-        }
-      }
-    }
-
-    // Rotated St/Ma/En/Ag/Lu bars on bottom right
-    const sb = pd.statsBox as Record<string, number>;
-    rotGroup.position.set(sb.originX, sb.originY, 0);
-    rotGroup.rotation.z = THREE.MathUtils.degToRad(C.detailRotationDeg);
-    const statVals = [snap.stats.st, snap.stats.ma, snap.stats.en, snap.stats.ag, snap.stats.lu];
-    for (let i = 0; i < statVals.length; i += 1) {
-      const sy = i * sb.rowPitchY;
-      const lblSpr = campFrames[sb.labelStartSpriteIndex + i];
-      if (lblSpr) drawSprite(rotBatch, lblSpr, { x: sb.labelX, y: sy, scaleX: sb.labelScale, scaleY: sb.labelScale, color: STATS_MEAS.colors.white });
-      drawDigitString(rotBatch, campFrames, statVals[i], hdr.digitStartIndex, sb.valX, sy, sb.valScale, sb.valAdvance, STATS_MEAS.colors.white);
-      rotGroup.add(createMesh2D(createRectGeometry(sb.barX, sy + sb.barY, sb.barW, sb.barH), statBarBgMat, 0, 0, 0));
-      const fillW = Math.min(1, statVals[i] / C.maxPersonaStat) * sb.barW;
-      rotGroup.add(createMesh2D(createRectGeometry(sb.barX, sy + sb.barY, fillW, sb.barH), statBarFillMat, 0, 0, 0));
-    }
-
-    const gd = pd.guide as Record<string, number>;
-    drawPersonaDetailKeyHelp(gd);
   }
 
-  function renderSocialStats(frame: number): void {
-    // Character detail remains visible on the top-left behind the Social Stats overlay
-    renderCharacterDetail(frame, true);
-    const ss = STATS_MEAS.socialStats as Record<string, unknown>;
-    const snap = resolveSocialStatsSnapshot();
-
-    overlayPolyScene.add(createMesh2D(createPolygonGeometry(ss.overlayPolygon as number[]), socialBgMat, 0, 0, 0));
-    addPlgMesh(
-      overlayPlgScene,
-      plg.PLG_UI_Camp.shapes,
-      String(ss.titlePlgName),
-      STATS_MEAS.colors.white,
-      Number(ss.titleX),
-      Number(ss.titleY),
-      Number(ss.titleScale),
-      Number(ss.titleAngleDeg),
-    );
-
-    const drawBubble = (
-      item: StatsSocialSnapshot['charm'],
-      cfg: Record<string, unknown>,
-      circleMat: THREE.MeshBasicMaterial,
-      key: string,
-    ): void => {
-      const cx = Number(cfg.cx);
-      const cy = Number(cfg.cy);
-      const radius = Number(cfg.radius);
-      overlayPolyScene.add(createMesh2D(createCircleGeometry(cx, cy, radius), circleMat, 0, 0, 0));
-      addPlgMesh(overlayPlgScene, plg.PLG_UI_Camp.shapes, String(cfg.outerRingShape), STATS_MEAS.colors.socialRingTint, cx, cy, Number(cfg.outerRingScale));
-      addPlgMesh(overlayPlgScene, plg.PLG_UI_Camp.shapes, `${String(ss.rankDigitPlgPrefix)}${item.rank}`, STATS_MEAS.colors.white, Number(cfg.digitX), Number(cfg.digitY), Number(cfg.digitScale), C.detailRotationDeg, 1, true);
-      const nameSpr = campFrames[Number(cfg.nameSpriteIndex)];
-      if (nameSpr) drawSprite(overlayBatch, nameSpr, { x: Number(cfg.nameX), y: Number(cfg.nameY), scaleX: Number(cfg.nameScale), scaleY: Number(cfg.nameScale), angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.white });
-      if (item.isMax) {
-        const charmCfg = ss.charm as Record<string, unknown>;
-        const maxSpr = campFrames[Number(charmCfg.maxSpriteIndex)];
-        if (maxSpr) drawSprite(overlayBatch, maxSpr, { x: Number(cfg.maxX), y: Number(cfg.maxY), scaleX: Number(charmCfg.maxScale), scaleY: Number(charmCfg.maxScale), angleDeg: C.detailRotationDeg, color: STATS_MEAS.colors.white });
-      }
-      overlayPolyScene.add(createMesh2D(createRectGeometry(Number(cfg.pillX), Number(cfg.pillY), Number(cfg.pillW), Number(cfg.pillH)), blackMat, 0, 0, 0));
-      const iconSpr = campFrames[Number(cfg.iconSpriteIndex)];
-      if (iconSpr) drawSprite(overlayBatch, iconSpr, { x: Number(cfg.iconX), y: Number(cfg.iconY), scaleX: Number(cfg.iconScale), scaleY: Number(cfg.iconScale), color: STATS_MEAS.colors.white });
-      addTextQuad(textScene, `ss:title:${key}:${item.rank}`, () => buildDirectTextRun(item.title, FONT_ID_SKIP, Number(cfg.rankTitleFontSize)), STATS_MEAS.colors.white, Number(cfg.rankTitleX), Number(cfg.rankTitleY));
-    };
-
-    drawBubble(snap.charm, ss.charm as Record<string, unknown>, charmCircleMat, 'charm');
-    drawBubble(snap.courage, ss.courage as Record<string, unknown>, courageCircleMat, 'courage');
-    drawBubble(snap.academics, ss.academics as Record<string, unknown>, academicsCircleMat, 'academics');
-
-    const triSpr = campFrames[Number(ss.centerTriSpriteIndex)];
-    const triGlowSpr = campFrames[Number(ss.centerTriSpriteIndex) + 1];
-    for (const sp of [triSpr, triGlowSpr]) {
-      if (sp) {
-        drawSprite(overlayBatch, sp, {
-          x: Number(ss.centerTriX),
-          y: Number(ss.centerTriY),
-          scaleX: Number(ss.centerTriScale),
-          scaleY: Number(ss.centerTriScale),
-          originX: C.half,
-          originY: C.half,
-          color: STATS_MEAS.colors.white,
-        });
-      }
-    }
-
-    const gd = ss.guide as Record<string, number>;
-    drawKeyHelpBar(guideBatch, [{ button: 'A', label: 'back' }], { y: gd.keyhelpY, rightX: meta.logicalWidth - gd.keyhelpRightMargin, color: STATS_MEAS.colors.white });
+  /** SOCIAL STATS lies over the finished character page, both while it is open and while it folds away. */
+  function drawSocialStats(clock: SocialClock): void {
+    socialPage.draw({
+      target: textScene,
+      snapshot: resolveSocialStatsSnapshot(),
+      clock,
+      labels: detailLabels,
+      resolveTexture: resolveUiTexture,
+    });
+    const gd = STATS_MEAS.partyList.guide;
+    drawKeyHelpBar(guideBatch, [{ button: 'A', label: 'back', action: 'cancel' }], {
+      y: gd.keyhelpY,
+      rightX: meta.logicalWidth - gd.keyhelpRightMargin,
+      color: STATS_MEAS.colors.white,
+    });
   }
 
   function setContext(app: P3RApp): void {
@@ -2044,6 +1811,7 @@ export function createStatsScreen(): StatsScreenModule {
     unsubFsmTransition = app.fsm.onTransition((ev) => {
       if (ev.from.screenId === 'stats' && ev.to.screenId === 'stats') {
         subTabEnterFrame = ev.to.frame;
+        if (ev.to.subStateId === 'stats.characterDetail') detailOpenedFrom = ev.from.subStateId;
         // An exit only applies to the sub-state it left. Clear the stale one on re-entry,
         // otherwise a finished cancel exit keeps drawing the full-screen grey wipe.
         if (ev.to.subStateId === 'stats.characterDetail') cancelExitFrame = null;
@@ -2081,6 +1849,19 @@ export function createStatsScreen(): StatsScreenModule {
   }
 
   const hitRegions = createHitRegionRegistry();
+
+  /** Clickable box over a tilted L / R letter and its arrow. */
+  function addLetterRegion(id: string, action: Action, box: readonly number[], arrowX: number, frame: number): void {
+    const a = tiltedToScreen(Math.min(box[0], arrowX), box[1]);
+    const b = tiltedToScreen(Math.max(box[2], arrowX), box[3]);
+    const top = Math.min(a.y, b.y);
+    hitRegions.addRect(id, a.x, top, b.x - a.x, Math.max(a.y, b.y) - top, {
+      onClick: () => {
+        triggerScreenAction(appRef, onAction, action, frame);
+        return true;
+      },
+    });
+  }
 
   function syncHitRegions(frame: number): void {
     hitRegions.clear();
@@ -2145,15 +1926,7 @@ export function createStatsScreen(): StatsScreenModule {
         ['stats-detail-prev-member', 'prevTab', CD.nav.letterL, CD.nav.arrowLeft[0]],
         ['stats-detail-next-member', 'nextTab', CD.nav.letterR, CD.nav.arrowRight[0]],
       ] as const) {
-        const a = tiltedToScreen(Math.min(box[0], arrowX), box[1]);
-        const b = tiltedToScreen(Math.max(box[2], arrowX), box[3]);
-        const top = Math.min(a.y, b.y);
-        hitRegions.addRect(id, a.x, top, b.x - a.x, Math.max(a.y, b.y) - top, {
-          onClick: () => {
-            triggerScreenAction(appRef, onAction, action, frame);
-            return true;
-          },
-        });
+        addLetterRegion(id, action, box, arrowX, frame);
       }
 
       const st = CD.subTabs;
@@ -2179,87 +1952,40 @@ export function createStatsScreen(): StatsScreenModule {
     }
 
     if (sub === 'stats.theurgy') {
-      const th = STATS_MEAS.theurgy as Record<string, unknown>;
-      const thTn = th.topNav as Record<string, number>;
-      const sp = th.statsPill as Record<string, number>;
-      const rc = th.rightCard as Record<string, number>;
-      const box = thTn.bumperFontSize;
-
-      hitRegions.addRect(
-        'stats-theurgy-prev-member',
-        thTn.leftArrowX,
-        thTn.rightArrowY,
-        thTn.dotsStartX - thTn.leftArrowX,
-        thTn.lY - thTn.rightArrowY + thTn.bumperFontSize,
-        {
+      const [dx] = TH.navShift;
+      for (const [id, action, box, arrowX] of [
+        ['stats-theurgy-prev-member', 'prevTab', CD.nav.letterL, CD.nav.arrowLeft[0]],
+        ['stats-theurgy-next-member', 'nextTab', CD.nav.letterR, CD.nav.arrowRight[0]],
+      ] as const) {
+        const moved = box.map((v, i) => v + TH.navShift[i % 2]);
+        addLetterRegion(id, action, moved, arrowX + dx, frame);
+      }
+      const { chevronSprite, left, right } = TH.arrows;
+      const { width, height } = theurgiaFrames[chevronSprite];
+      const [tabX, tabY, tabW, tabH] = TH.tabHit;
+      for (const [id, action, x, y, w, h] of [
+        ['stats-theurgy-back-stats', 'nextSubTab', tabX, tabY, tabW, tabH],
+        ['stats-theurgy-prev', 'left', left[0] - width * C.half, left[1] - height * C.half, width, height],
+        ['stats-theurgy-next', 'right', right[0] - width * C.half, right[1] - height * C.half, width, height],
+      ] as const) {
+        hitRegions.addRect(id, x, y, w, h, {
           onClick: () => {
-            triggerScreenAction(appRef, onAction, 'prevTab', frame);
+            triggerScreenAction(appRef, onAction, action, frame);
             return true;
           },
-        },
-      );
-      hitRegions.addRect(
-        'stats-theurgy-next-member',
-        thTn.rX,
-        thTn.rightArrowY,
-        thTn.rightArrowX - thTn.rX + thTn.bumperFontSize,
-        thTn.rY - thTn.rightArrowY + thTn.bumperFontSize,
-        {
-          onClick: () => {
-            triggerScreenAction(appRef, onAction, 'nextTab', frame);
-            return true;
-          },
-        },
-      );
-      hitRegions.addRect('stats-theurgy-back-stats', sp.pillX, sp.pillY, sp.hitW, sp.hitH, {
-        onClick: () => {
-          triggerScreenAction(appRef, onAction, 'nextSubTab', frame);
-          return true;
-        },
-      });
-      hitRegions.addRect('stats-theurgy-prev', rc.leftArrowX - box * C.half, rc.leftArrowY - box * C.half, box, box, {
-        onClick: () => {
-          triggerScreenAction(appRef, onAction, 'left', frame);
-          return true;
-        },
-      });
-      hitRegions.addRect('stats-theurgy-next', rc.rightArrowX - box * C.half, rc.rightArrowY - box * C.half, box, box, {
-        onClick: () => {
-          triggerScreenAction(appRef, onAction, 'right', frame);
-          return true;
-        },
-      });
+        });
+      }
       return;
     }
 
     if (sub === 'stats.personaDetail') {
-      const hdr = pdMeas.topHeader as Record<string, number>;
-      hitRegions.addRect(
-        'stats-pdetail-prev-member',
-        hdr.leftArrowX,
-        hdr.lY - hdr.bumperFontSize * C.half,
-        hdr.lX - hdr.leftArrowX + hdr.bumperFontSize,
-        hdr.bumperFontSize,
-        {
-          onClick: () => {
-            triggerScreenAction(appRef, onAction, 'prevTab', frame);
-            return true;
-          },
-        },
-      );
-      hitRegions.addRect(
-        'stats-pdetail-next-member',
-        hdr.rX - hdr.bumperFontSize * C.half,
-        hdr.rightArrowY,
-        hdr.rightArrowX - hdr.rX + hdr.bumperFontSize,
-        hdr.bumperFontSize,
-        {
-          onClick: () => {
-            triggerScreenAction(appRef, onAction, 'nextTab', frame);
-            return true;
-          },
-        },
-      );
+      const S = PERSONA_MEAS.status;
+      for (const [id, action, box, arrowX] of [
+        ['stats-pdetail-prev-member', 'prevTab', S.letterL, S.chevronLeft[0]],
+        ['stats-pdetail-next-member', 'nextTab', S.letterR, S.chevronRight[0]],
+      ] as const) {
+        addLetterRegion(id, action, box, arrowX, frame);
+      }
     }
   }
 
@@ -2268,6 +1994,7 @@ export function createStatsScreen(): StatsScreenModule {
     partyMembers = buildInitialStatsParty();
     selectedPartyIndex = 0;
     selectedTheurgyIndex = 0;
+    theurgyChangeFrame = null;
     personaShowBackground = true;
     personaViewAffinities = false;
     partyOrderCursor = 0;
@@ -2282,10 +2009,24 @@ export function createStatsScreen(): StatsScreenModule {
   }
 
   function stepPartyIndex(delta: number, frame: number): void {
+    const leaving = partyMembers[selectedPartyIndex];
+    if (leaving && appRef?.fsm.state().subStateId === 'stats.personaDetail') {
+      const { stats } = resolveStatusPagePersona(leaving, equippedStockPersona(leaving)).persona;
+      personaPreviousStats = stats.map((value, i) => shownStat(i, value, personaPageClock(frame)));
+    }
     detailFromIndex = selectedPartyIndex;
     selectedPartyIndex = (selectedPartyIndex + delta + partyMembers.length) % partyMembers.length;
     selectedTheurgyIndex = 0;
+    theurgyChangeFrame = null;
     tabChangeFrame = frame;
+  }
+
+  function stepTheurgy(delta: number, frame: number): void {
+    const count = resolveCharacterTheurgies(partyMembers[selectedPartyIndex]?.characterId ?? '').length;
+    if (count < 2) return;
+    theurgyFromIndex = selectedTheurgyIndex;
+    selectedTheurgyIndex = (selectedTheurgyIndex + delta + count) % count;
+    theurgyChangeFrame = frame;
   }
 
   function onAction(action: Action, frame: number): boolean | void {
@@ -2350,6 +2091,7 @@ export function createStatsScreen(): StatsScreenModule {
       if (action === 'prevSubTab') {
         subTabEnterFrame = frame;
         selectedTheurgyIndex = 0;
+        theurgyChangeFrame = null;
         appRef?.fsm.setState('stats.theurgy', frame);
         return true;
       }
@@ -2398,17 +2140,11 @@ export function createStatsScreen(): StatsScreenModule {
         return true;
       }
       if (action === 'down' || action === 'right') {
-        const list = resolveCharacterTheurgies(partyMembers[selectedPartyIndex]?.characterId ?? 'PC0001');
-        if (list.length > 0) {
-          selectedTheurgyIndex = (selectedTheurgyIndex + 1) % list.length;
-        }
+        stepTheurgy(1, frame);
         return true;
       }
       if (action === 'up' || action === 'left') {
-        const list = resolveCharacterTheurgies(partyMembers[selectedPartyIndex]?.characterId ?? 'PC0001');
-        if (list.length > 0) {
-          selectedTheurgyIndex = (selectedTheurgyIndex - 1 + list.length) % list.length;
-        }
+        stepTheurgy(-1, frame);
         return true;
       }
       if (action === 'nextSubTab') {
@@ -2496,32 +2232,50 @@ export function createStatsScreen(): StatsScreenModule {
     return handleKeyHelpPointer(ev, (act) => triggerScreenAction(appRef, onAction, act, frame));
   }
 
-  function render(frame: number): void {
+  function pageWipe(from: SubStateId, to: SubStateId): CampWipeKind | null {
+    if (from === 'stats.characterDetail' && to === 'stats.personaDetail') return 'change';
+    if (from === 'stats.personaDetail' && to === 'stats.characterDetail') return 'close';
+    return null;
+  }
+
+  /** The page a bubble wipe is leaving, fully open but without its key help. */
+  function renderPage(page: SubStateId, frame: number): void {
+    const kept = { subTabEnterFrame, tabChangeFrame, detailOpenedFrom };
+    subTabEnterFrame = frame - CD.settleFrames;
+    tabChangeFrame = subTabEnterFrame;
+    isLeavingPage = true;
+    render(frame, page);
+    isLeavingPage = false;
+    ({ subTabEnterFrame, tabChangeFrame, detailOpenedFrom } = kept);
+    lastSteadyUiKey = '';
+  }
+
+  function render(frame: number, page?: SubStateId): void {
     syncHitRegions(frame);
     if (!appRef) return;
     ensurePipeline();
     if (!compositor || !backdrop) return;
 
-    const rawSub = appRef.fsm.state().subStateId;
+    const rawSub = page ?? appRef.fsm.state().subStateId;
     const sub = (rawSub?.startsWith('stats.') ? rawSub : 'stats.partyList') as StatsSubState;
     backdrop.update(frame, campOpenFrame);
 
     const showHero = sub === 'stats.partyList' || sub === 'stats.partyOrder';
     const showGlass = false;
     const showPortrait = sub === 'stats.characterDetail' || sub === 'stats.theurgy' || sub === 'stats.socialStats';
-    const showBgShader = sub === 'stats.theurgy' || sub === 'stats.personaDetail';
     activeShowHero = showHero;
 
     if (showHero) updateHeroShadow(Math.max(0, frame - screenEnterFrame));
     const settleFrames = Math.max(
       Number(statusParams.StatListInKoshoFrame) * FRAMES_PER_NATIVE_FRAME + STATS_MEAS.partyList.centerCircle.turnDelayFrames,
       partyRowDropFrames(partyMembers.length),
-      sub === 'stats.characterDetail' ? CD.settleFrames : 0,
+      sub === 'stats.partyList' || sub === 'stats.partyOrder' ? 0 : CD.settleFrames,
     );
     const isSettled =
       frame - screenEnterFrame > settleFrames &&
       frame - tabChangeFrame > settleFrames &&
       frame - subTabEnterFrame > settleFrames &&
+      (theurgyChangeFrame === null || frame - theurgyChangeFrame > settleFrames) &&
       confirmExitFrame === null &&
       cancelExitFrame === null;
     const uiKey = `${sub}|${selectedPartyIndex}|${selectedTheurgyIndex}|${personaShowBackground ? 1 : 0}|${personaViewAffinities ? 1 : 0}|${partyOrderCursor}|${partyOrderSwapSource ?? -1}|${activeBattleOrder.join(',')}|${getKeyHelpGlyphPlatform()}`;
@@ -2557,6 +2311,10 @@ export function createStatsScreen(): StatsScreenModule {
     clearSceneMeshes(overlayPolyScene, false);
     clearSceneMeshes(overlayPlgScene, true);
     clearSceneMeshes(textScene, true);
+    clearSceneMeshes(mainSprScene, true);
+    statusPage.clear();
+    theurgyPage.clear();
+    socialPage.clear();
     heroScene.remove(heroShadowMesh, heroBlitMesh);
     heroScene.remove(personaBlitMesh);
 
@@ -2569,7 +2327,6 @@ export function createStatsScreen(): StatsScreenModule {
     overlayBatch.clear();
     guideBatch.clear();
 
-    if (layerBgShader) layerBgShader.visible = showBgShader;
     if (layerStatsUnderPolyScreen) layerStatsUnderPolyScreen.visible = true;
     if (layerStatsUnderPlgScreen) layerStatsUnderPlgScreen.visible = true;
     if (layerHero) layerHero.visible = showHero || sub === 'stats.personaDetail';
@@ -2578,7 +2335,7 @@ export function createStatsScreen(): StatsScreenModule {
     if (layerHeroHandFg) layerHeroHandFg.visible = false;
     if (layerPortraitMask) layerPortraitMask.visible = showPortrait;
     if (layerPortrait) layerPortrait.visible = showPortrait;
-    const shardsBehind = sub === 'stats.characterDetail';
+    const shardsBehind = sub === 'stats.characterDetail' || sub === 'stats.personaDetail' || sub === 'stats.theurgy';
     for (const layer of detailShards) layer.visible = shardsBehind;
     for (const layer of frontShards) layer.visible = !shardsBehind;
 
@@ -2587,16 +2344,15 @@ export function createStatsScreen(): StatsScreenModule {
     } else if (sub === 'stats.partyOrder') {
       renderPartyListOrOrder(frame, true);
     } else if (sub === 'stats.characterDetail') {
-      renderCharacterDetail(frame, false);
+      renderCharacterDetail(frame, 'stats');
     } else if (sub === 'stats.theurgy') {
-      renderTheurgy(frame);
+      renderCharacterDetail(frame, 'theurgy');
     } else if (sub === 'stats.personaDetail') {
       renderPersonaDetail(frame);
     } else if (sub === 'stats.socialStats') {
-      renderSocialStats(frame);
+      renderCharacterDetail(frame, 'social');
     }
 
-    clearSceneMeshes(mainSprScene, true);
     mainSprScene.add(rowPortraitBatch.buildMeshes(resolveUiTexture));
     mainSprScene.add(mainBatch.buildMeshes(resolveUiTexture));
 
@@ -2613,6 +2369,10 @@ export function createStatsScreen(): StatsScreenModule {
     overlaySprScene.add(overlayBatch.buildMeshes(resolveUiTexture));
 
     clearSceneMeshes(guideScene, true);
+    if (isLeavingPage) {
+      guideBatch.clear();
+      guideGroup = null;
+    }
     if (guideGroup) guideScene.add(guideGroup);
     guideScene.add(guideBatch.buildMeshes(resolveUiTexture));
 
@@ -2643,10 +2403,7 @@ export function createStatsScreen(): StatsScreenModule {
     chromeBatch.clear();
     overlayBatch.clear();
     guideBatch.clear();
-    bgQuadGeom.dispose();
     heroQuadGeom.dispose();
-    theurgiaBgMat.dispose();
-    personaBgMat.dispose();
     heroBlitMat.dispose();
     heroShadowMat.dispose();
     guidePrompt.dispose();
@@ -2658,21 +2415,13 @@ export function createStatsScreen(): StatsScreenModule {
     redMat.dispose();
     darkPanelMat.dispose();
     greyOverlayMat.dispose();
-    personaNavyMat.dispose();
-    personaRowMat.dispose();
-    personaBlueStripMat.dispose();
-    statBarBgMat.dispose();
-    statBarFillMat.dispose();
-    socialBgMat.dispose();
-    charmCircleMat.dispose();
-    courageCircleMat.dispose();
-    academicsCircleMat.dispose();
     orderPanelMat.dispose();
     for (const tex of uiTextures.values()) tex.dispose();
     uiTextures.clear();
     for (const entry of textTextureCache.values()) entry.tex.dispose();
     textTextureCache.clear();
     detailLabels.dispose();
+    statusPage.dispose();
     backdrop?.dispose();
     heroStage?.dispose();
     personaStage?.dispose();
@@ -2697,6 +2446,8 @@ export function createStatsScreen(): StatsScreenModule {
     enter,
     exit,
     render,
+    pageWipe,
+    renderPage,
     getExitFrames: () => ({ confirm: confirmExitFrame, cancel: cancelExitFrame }),
     getSelectedPartyIndex: () => selectedPartyIndex,
     getSelectedCharacterId: () => partyMembers[selectedPartyIndex]?.characterId ?? 'PC0001',

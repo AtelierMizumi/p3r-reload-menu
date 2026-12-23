@@ -936,7 +936,7 @@
     },
     {
       "start": 2441,
-      "end": 3259,
+      "end": 3257,
       "screenId": "stats",
       "subStateId": "stats.characterDetail",
       "notes": "Character detail browsing all 10 party members via R",
@@ -1114,8 +1114,8 @@
       ]
     },
     {
-      "start": 3259,
-      "end": 3567,
+      "start": 3257,
+      "end": 3566,
       "screenId": "stats",
       "subStateId": "stats.theurgy",
       "notes": "Theurgy tab browsing party members",
@@ -1133,14 +1133,34 @@
       ],
       "events": [
         {
-          "frame": 3259,
+          "frame": 3257,
           "type": "anim-onset",
           "value": "stats.theurgy.enter"
         },
         {
-          "frame": 3259,
+          "frame": 3257,
           "type": "input",
           "value": "prevSubTab"
+        },
+        {
+          "frame": 3331,
+          "type": "anim-onset",
+          "value": "stats.theurgy.right"
+        },
+        {
+          "frame": 3331,
+          "type": "input",
+          "value": "right"
+        },
+        {
+          "frame": 3370,
+          "type": "anim-onset",
+          "value": "stats.theurgy.right"
+        },
+        {
+          "frame": 3370,
+          "type": "input",
+          "value": "right"
         },
         {
           "frame": 3417,
@@ -1195,8 +1215,8 @@
       ]
     },
     {
-      "start": 3567,
-      "end": 3623,
+      "start": 3566,
+      "end": 3622,
       "screenId": "stats",
       "subStateId": "stats.characterDetail",
       "notes": "Return to character detail on Akihiko",
@@ -1205,24 +1225,19 @@
       ],
       "events": [
         {
-          "frame": 3567,
+          "frame": 3566,
           "type": "anim-onset",
           "value": "stats.theurgy.exit"
         },
         {
-          "frame": 3567,
+          "frame": 3566,
           "type": "input",
           "value": "nextSubTab"
-        },
-        {
-          "frame": 3622,
-          "type": "cue",
-          "value": "cue.stats.personaDetail.enter"
         }
       ]
     },
     {
-      "start": 3623,
+      "start": 3622,
       "end": 3808,
       "screenId": "stats",
       "subStateId": "stats.personaDetail",
@@ -1236,14 +1251,19 @@
       ],
       "events": [
         {
-          "frame": 3623,
+          "frame": 3622,
           "type": "anim-onset",
           "value": "stats.personaDetail.enter"
         },
         {
-          "frame": 3623,
+          "frame": 3622,
           "type": "input",
           "value": "nextSubTab"
+        },
+        {
+          "frame": 3622,
+          "type": "cue",
+          "value": "cue.stats.personaDetail.enter"
         },
         {
           "frame": 3690,
@@ -1284,10 +1304,10 @@
     },
     {
       "start": 3808,
-      "end": 3977,
+      "end": 3975,
       "screenId": "stats",
       "subStateId": "stats.characterDetail",
-      "notes": "Return to character detail and switch to Makoto",
+      "notes": "Return to character detail and step forward to Makoto",
       "checkpoints": [
         3841,
         3914,
@@ -1307,30 +1327,50 @@
           "value": "prevSubTab"
         },
         {
-          "frame": 3863,
+          "frame": 3860,
           "type": "anim-onset",
-          "value": "stats.characterDetail.prevTab"
+          "value": "stats.characterDetail.nextTab"
         },
         {
-          "frame": 3863,
+          "frame": 3860,
           "type": "input",
-          "value": "prevTab"
+          "value": "nextTab"
         },
         {
-          "frame": 3917,
+          "frame": 3877,
           "type": "anim-onset",
-          "value": "stats.characterDetail.prevTab"
+          "value": "stats.characterDetail.nextTab"
         },
         {
-          "frame": 3917,
+          "frame": 3877,
           "type": "input",
-          "value": "prevTab"
+          "value": "nextTab"
+        },
+        {
+          "frame": 3892,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.nextTab"
+        },
+        {
+          "frame": 3892,
+          "type": "input",
+          "value": "nextTab"
+        },
+        {
+          "frame": 3907,
+          "type": "anim-onset",
+          "value": "stats.characterDetail.nextTab"
+        },
+        {
+          "frame": 3907,
+          "type": "input",
+          "value": "nextTab"
         }
       ]
     },
     {
-      "start": 3977,
-      "end": 4145,
+      "start": 3975,
+      "end": 4144,
       "screenId": "stats",
       "subStateId": "stats.socialStats",
       "notes": "Protagonist Social Stats overlay",
@@ -1340,19 +1380,19 @@
       ],
       "events": [
         {
-          "frame": 3977,
+          "frame": 3975,
           "type": "anim-onset",
           "value": "stats.socialStats.enter"
         },
         {
-          "frame": 3977,
+          "frame": 3975,
           "type": "input",
           "value": "bgToggle"
         }
       ]
     },
     {
-      "start": 4145,
+      "start": 4144,
       "end": 4220,
       "screenId": "stats",
       "subStateId": "stats.characterDetail",
@@ -1362,12 +1402,12 @@
       ],
       "events": [
         {
-          "frame": 4145,
+          "frame": 4144,
           "type": "anim-onset",
           "value": "stats.socialStats.exit"
         },
         {
-          "frame": 4145,
+          "frame": 4144,
           "type": "input",
           "value": "cancel"
         },

@@ -10,6 +10,8 @@ export interface GuidePrompt {
     x: number,
     y: number,
     resolveTexture: (url: string) => THREE.Texture | null,
+    /** Sheet the question comes from, when it is not the Camp one. */
+    promptFrames?: typeof sprites.SPR_UI_Camp.frames['0'],
   ): THREE.Group;
   dispose(): void;
 }
@@ -47,21 +49,21 @@ export function createGuidePrompt(): GuidePrompt {
   }
 
   return {
-    build(promptIndex, x, y, resolveTexture) {
+    build(promptIndex, x, y, resolveTexture, promptFrames) {
       const g = CAMP_COMMON.guide;
       const frames = sprites.SPR_UI_Camp.frames['0'];
       shadowBatch.clear();
       textBatch.clear();
-      const parts: ReadonlyArray<readonly [number, number, number]> = [
-        [g.lineSpriteIndex, x + g.lineDx, y + g.lineDy],
-        [promptIndex, x, y],
-        [g.labelSpriteIndex, x + g.labelDx, y + g.labelDy],
-      ];
-      for (const [index, px, py] of parts) {
-        if (frames[index + 1]) drawSprite(shadowBatch, frames[index + 1], { x: px, y: py, color: white });
+      const parts = [
+        [frames, g.lineSpriteIndex, x + g.lineDx, y + g.lineDy],
+        [promptFrames ?? frames, promptIndex, x, y],
+        [frames, g.labelSpriteIndex, x + g.labelDx, y + g.labelDy],
+      ] as const;
+      for (const [sheet, index, px, py] of parts) {
+        if (sheet[index + 1]) drawSprite(shadowBatch, sheet[index + 1], { x: px, y: py, color: white });
       }
-      for (const [index, px, py] of parts) {
-        if (frames[index]) drawSprite(textBatch, frames[index], { x: px, y: py, color: white });
+      for (const [sheet, index, px, py] of parts) {
+        if (sheet[index]) drawSprite(textBatch, sheet[index], { x: px, y: py, color: white });
       }
       const group = new THREE.Group();
       const text = textBatch.buildMeshes(resolveTexture);

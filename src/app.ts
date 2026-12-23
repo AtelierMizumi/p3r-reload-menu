@@ -11,7 +11,7 @@ import { setLiveSubframe } from './render/liveTime';
 import { compileInsteadOfDraw, programsLinked } from './render/precompile';
 import { predecodeTexture, uploadTextureSliced } from './render/textureUpload';
 import { createScreenSurfaces } from './render/screenSurface';
-import { campWipeTracker, createCampWipeRenderer } from './screens/shared/campWipe';
+import { campWipeTracker, createCampWipeRenderer, type CampWipeKind } from './screens/shared/campWipe';
 import {
   createMenuMachine,
   type MenuMachine,
@@ -57,6 +57,10 @@ export interface ScreenModule {
   enter(from: MenuState, frame: number): void;
   exit(to: MenuState, frame: number): void;
   render(frame: number): void;
+  /** Bubble wipe between two pages of this screen, if that change has one. */
+  pageWipe?(from: SubStateId, to: SubStateId): CampWipeKind | null;
+  /** Draw a page that is being left, as it stood; needed by screens with a `pageWipe`. */
+  renderPage?(page: SubStateId, frame: number): void;
 }
 
 export interface AppConfig {
@@ -441,7 +445,8 @@ export function createApp(config: AppConfig): P3RApp {
         if (needOldRender) {
           setScreenOutputTarget(oldSurface);
           // The game freezes the root when it leaves; the return wipe keeps the sub-screen running.
-          outgoing.render(freezeOutgoing ? frame - wipe.elapsed : frame);
+          if (wipe.fromPage) outgoing.renderPage?.(wipe.fromPage, frame);
+          else outgoing.render(freezeOutgoing ? frame - wipe.elapsed : frame);
           capturedWipeKey = activeWipeKey;
         }
         setScreenOutputTarget(newSurface);
@@ -450,7 +455,7 @@ export function createApp(config: AppConfig): P3RApp {
         setScreenOutputTarget(null);
       }
       campWipeRenderer ??= createCampWipeRenderer(renderer);
-      if (wipe.from === 'root') {
+      if (wipe.kind === 'change') {
         campWipeRenderer.render(oldSurface.texture, newSurface.texture, wipe.elapsed);
       } else {
         campWipeRenderer.renderClose(oldSurface.texture, newSurface.texture, wipe.elapsed);
@@ -527,6 +532,12 @@ export function createApp(config: AppConfig): P3RApp {
       screens.get(to.screenId)?.enter(from, clock.frame);
       campWipe.onScreenChange(from.screenId, to.screenId, clock.frame, mode === 'realtime');
     }
+    const pageWipe =
+      from.screenId === to.screenId ? (screens.get(to.screenId)?.pageWipe?.(from.subStateId, to.subStateId) ?? null) : null;
+    if (from.screenId === to.screenId && from.subStateId !== to.subStateId) {
+      if (pageWipe) wipeSeq += 1;
+      campWipe.onPageChange(to.screenId, from.subStateId, pageWipe, clock.frame, mode === 'realtime');
+    }
     if (!seekReplayMode && from.subStateId !== to.subStateId) {
       const transitionFrame = clock.frame;
       const targetScreen = screens.get(to.screenId);
@@ -541,7 +552,7 @@ export function createApp(config: AppConfig): P3RApp {
           if (holdFrame) uploadPendingTextures();
           if (awaitingPreloadFor === to.subStateId) setLoadingHold(null);
           if (!seekReplayMode && isReady && fsm.state().subStateId === to.subStateId) {
-            if (holdFrame && from.screenId !== to.screenId && clock.frame > transitionFrame) {
+            if (holdFrame && (from.screenId !== to.screenId || pageWipe) && clock.frame > transitionFrame) {
               wipeSeq += 1;
               targetScreen?.enter(from, clock.frame);
               campWipe.restart(to.screenId, clock.frame, true);

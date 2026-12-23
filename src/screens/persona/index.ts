@@ -41,6 +41,7 @@ import {
 } from '../shared/keyhelp';
 import {
   createInitialStock,
+  createPersonaCapsuleGeometry,
   createPolygonGeometry,
   createRectGeometry,
   createConcaveGeometry,
@@ -57,6 +58,7 @@ import {
   srgbToLinearTuple,
   type StockPersona,
 } from './data';
+import { createPersonaStatusPage, isSwitchActive, modelAlpha, shownStat, type StatusPageClock } from './statusPage';
 
 const CHARA_BLIT_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -75,17 +77,6 @@ void main() {
   if (c.a <= 0.004) discard;
   vec3 straightRgb = clamp(c.rgb / c.a, 0.0, 1.0);
   gl_FragColor = vec4(straightRgb * uAlpha, c.a * uAlpha);
-}
-`;
-
-const STAT_PANEL_FRAG = /* glsl */ `
-uniform vec3 uColor;
-uniform vec2 uFade;
-varying vec2 vUv;
-void main() {
-  float a = smoothstep(0.0, uFade.x, vUv.x) * (1.0 - smoothstep(uFade.y, 1.0, vUv.x));
-  gl_FragColor = vec4(uColor, a);
-  #include <colorspace_fragment>
 }
 `;
 
@@ -214,32 +205,11 @@ export function createPersonaScreen(): PersonaScreenApi {
     setBasicColor(mat, color);
     return mat;
   }
-  /** Blue sheet under the five stats: see-through at its left edge, solid under the numbers. */
-  const statPanelMat = new THREE.ShaderMaterial({
-    uniforms: {
-      uColor: { value: new THREE.Color().setRGB(C.statusPanel[0], C.statusPanel[1], C.statusPanel[2], THREE.SRGBColorSpace) },
-      uFade: { value: new THREE.Vector2(M.status.statPanelFade[0], M.status.statPanelFade[1]) },
-    },
-    vertexShader: CHARA_BLIT_VERT,
-    fragmentShader: STAT_PANEL_FRAG,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const labels = createLabelFactory();
 
   const whiteMat = createBasicMaterial2D({ opacity: 1 });
   setBasicColor(whiteMat, C.white);
   const redMat = createBasicMaterial2D({ opacity: 1 });
   setBasicColor(redMat, C.selectedRed);
-  const navyMat = solidMat(C.statusNavy);
-  const blueMat = solidMat(C.statusBlue);
-  const stripeMat = solidMat(C.statusStripe);
-  const statusRedMat = solidMat(C.statusRed);
-  const trackMat = solidMat(C.statusTrack);
-  const barShadowMat = solidMat(C.statusBarShadow);
-  const fillMat = solidMat(C.statusCyan);
   const dimMat = createBasicMaterial2D({ opacity: C.dialogOverlayDim[3] });
   setBasicColor(dimMat, C.dialogOverlayDim);
   const dialogBorderMat = createBasicMaterial2D({ opacity: 1 });
@@ -291,12 +261,8 @@ export function createPersonaScreen(): PersonaScreenApi {
 
   let arcanaWordMat: THREE.MeshBasicMaterial | null = null;
   const guidePrompt = createGuidePrompt();
+  const statusPage = createPersonaStatusPage();
   const sprBatch = createSpriteBatch();
-  const bannerBatch = createSpriteBatch();
-  const wordBatch = createSpriteBatch();
-  const nextBatch = createSpriteBatch();
-  const statBatch = createSpriteBatch();
-  const iconBatch = createSpriteBatch();
   const overlayBatch = createSpriteBatch();
   let lastSteadyUiKey = '';
   function clearSceneChildren(scene: THREE.Scene, disposeGeoAndMat: boolean): void {
@@ -316,42 +282,6 @@ export function createPersonaScreen(): PersonaScreenApi {
         });
       }
     }
-  }
-
-  function createPersonaCapsuleGeometry(
-    cx: number,
-    cy: number,
-    width: number,
-    height: number,
-    radius: number,
-    leftSquare = false,
-  ): THREE.BufferGeometry {
-    const half = 1 / 2;
-    const r = Math.max(0, Math.min(radius, width * half, height * half));
-    const x0 = cx - (leftSquare ? 0 : width * half);
-    const x1 = x0 + width;
-    const y0 = cy - (leftSquare ? 0 : height * half);
-    const y1 = y0 + height;
-    const shape = new THREE.Shape();
-    if (leftSquare) {
-      shape.moveTo(x0, y0);
-      shape.lineTo(x1 - r, y0);
-      shape.quadraticCurveTo(x1, y0, x1, y0 + r);
-      shape.lineTo(x1, y1 - r);
-      shape.quadraticCurveTo(x1, y1, x1 - r, y1);
-      shape.lineTo(x0, y1);
-    } else {
-      shape.moveTo(x0 + r, y0);
-      shape.lineTo(x1 - r, y0);
-      shape.quadraticCurveTo(x1, y0, x1, y0 + r);
-      shape.lineTo(x1, y1 - r);
-      shape.quadraticCurveTo(x1, y1, x1 - r, y1);
-      shape.lineTo(x0 + r, y1);
-      shape.quadraticCurveTo(x0, y1, x0, y1 - r);
-      shape.lineTo(x0, y0 + r);
-      shape.quadraticCurveTo(x0, y0, x0 + r, y0);
-    }
-    return new THREE.ShapeGeometry(shape, 4);
   }
 
   function resolveUiTexture(url: string): THREE.Texture | null {
@@ -884,25 +814,17 @@ export function createPersonaScreen(): PersonaScreenApi {
     }
   }
 
-  /** Numbers and bars count up on opening, and run from the previous persona's values after a switch. */
-  function shownStat(index: number, value: number, frame: number): number {
-    const S = M.status;
-    const curve = String(personaParams.PersonaInListAnimType);
-    if (switchFrame >= subStateEnterFrame && switchFrom.length > 0) {
-      const t = evaluateAnimFrames(curve, frame - switchFrame, S.rollSwitchWait, S.rollSwitchFrames);
-      const from = switchFrom[index] ?? value;
-      return Math.round(from + (value - from) * t);
-    }
-    return Math.round(value * evaluateAnimFrames(curve, frame - subStateEnterFrame, S.rollOpenWait, S.rollOpenFrames));
-  }
-
-  function isStatRollActive(frame: number): boolean {
-    const S = M.status;
-    return switchFrame >= 0 && frame - switchFrame <= S.rollSwitchWait + S.rollSwitchFrames + 1;
+  /** Persona shown before the last switch and the frame of that switch, for the counting numbers. */
+  function statusClock(frame: number): StatusPageClock {
+    const isSwitch = switchFrame >= subStateEnterFrame && switchFrom.length > 0;
+    return {
+      sinceOpen: frame - subStateEnterFrame,
+      sinceSwitch: isSwitch ? frame - switchFrame : null,
+      previousStats: switchFrom,
+    };
   }
 
   function renderStatus(frame: number, backgroundVisible: boolean): void {
-    const S = M.status;
     if (titlePlgMesh) {
       titlePlgMesh.visible = false;
     }
@@ -910,220 +832,15 @@ export function createPersonaScreen(): PersonaScreenApi {
     if (!backgroundVisible || !current) {
       return;
     }
-    const isEquipped = selectedIndex === equippedIndex;
-    const curve = String(personaParams.ItemPerListInAnimType);
-    const elapsed = frame - subStateEnterFrame;
-    const away = (wait: number, frames: number): number => 1 - evaluateAnimFrames(curve, elapsed, wait, frames);
-    const bannerAway = away(S.openWaitFrames, S.openFrames);
-    const boxAway = away(S.boxWaitFrames, S.boxFrames);
-    const panelAway = away(S.panelWaitFrames, S.panelFrames);
-
-    const plain = (batch: SpriteBatch, index: number, at: readonly number[], color: RgbaTuple, scale = 1): void => {
-      const spr = campFrames[index];
-      if (spr) drawSprite(batch, spr, { x: at[0], y: at[1], scaleX: scale, scaleY: scale, color });
-    };
-    const digits = (batch: SpriteBatch, value: string, at: readonly number[], color: RgbaTuple): void => {
-      let x = at[0];
-      for (let i = 0; i < value.length; i += 1) {
-        if (value[i] === ',') {
-          plain(batch, S.commaSpriteIndex, [x, at[1] + S.commaDy], color);
-          x += S.commaAdvance;
-        } else {
-          plain(batch, S.digitSpriteBase + Number(value[i]), [x, at[1]], color);
-          x += value[i + 1] === ',' ? S.digitBeforeCommaAdvance : S.digitAdvance;
-        }
-      }
-    };
-    const addTo = (parent: THREE.Object3D, mesh: THREE.Object3D | null): void => {
-      if (mesh) parent.add(mesh);
-    };
-
-    // Bright blue panels crossing the classroom.
-    const panels = new THREE.Group();
-    panels.position.set(S.panelOffset[0] * panelAway, S.panelOffset[1] * panelAway, 0);
-    for (const points of S.bluePanels) panels.add(createMesh2D(createConcaveGeometry(points), blueMat));
-    bgPolyScene.add(panels);
-
-    // Banner sheet: navy corner, red rule, white band, blue band.
-    const bannerX = S.openOffset[0] * bannerAway;
-    const bannerY = S.openOffset[1] * bannerAway;
-    const sheetW = S.sheetRight - S.sheetLeft;
-    const sheet = createTiltedGroup();
-    sheet.position.x += bannerX;
-    sheet.position.y += bannerY;
-    for (const [top, bottom, mat] of [
-      [S.sheetTop, S.redTop, navyMat],
-      [S.redTop, S.redBottom, statusRedMat],
-      [S.redBottom, S.bannerBottom, whiteMat],
-      [S.bannerBottom, S.bandBottom, blueMat],
-    ] as const) {
-      sheet.add(createMesh2D(createRectGeometry(S.sheetLeft, top, sheetW, bottom - top), mat));
-    }
-    bgPolyScene.add(sheet);
-
-    plain(bannerBatch, S.arcanaCaptionSpriteIndex, S.arcanaCaption, LINEAR_ARCANA_GREY);
-    // The arcana word leans; when the persona is equipped it gives way to the card, keeping its right edge.
-    const ink = S.arcanaInk[current.raceId] ?? [0, 0];
-    const wordScale = isEquipped ? S.arcanaScaleEquipped : S.arcanaScale;
-    plain(wordBatch, S.arcanaNameSpriteBase + current.raceId, [0, 0], LINEAR_ARCANA_GREY);
-    const word = new THREE.Group();
-    word.matrixAutoUpdate = false;
-    word.matrix.set(
-      wordScale, -S.nameSlant, 0, S.arcanaCentreX + (ink[1] - ink[0]) * T.half * S.arcanaScale - ink[1] * wordScale,
-      0, 1, 0, S.arcanaNameY,
-      0, 0, 1, 0,
-      0, 0, 0, 1,
-    );
-    if (isEquipped) {
-      for (const index of [S.equipCardSpriteIndex, S.sparkleSpriteIndex]) {
-        const spr = campFrames[index];
-        if (spr) drawSprite(bannerBatch, spr, { x: S.card[0], y: S.card[1], originX: T.half, originY: T.half, angleDeg: -TILT.angleDeg, color: LINEAR_WHITE });
-      }
-    }
-    plain(bannerBatch, S.lvSpriteIndex, S.lv, LINEAR_BLACK);
-    digits(bannerBatch, String(current.level), S.lvDigits, LINEAR_BLACK);
-    plain(bannerBatch, S.nextSpriteIndex, S.next, LINEAR_BLACK);
-    plain(bannerBatch, S.expSpriteIndex, S.exp, LINEAR_BLACK);
-    digits(bannerBatch, formatWithCommas(current.nextExp), S.expDigits, LINEAR_BLACK);
-    for (const [at, angleDeg, turn] of [
-      [S.chevronLeft, 0, 1],
-      [S.chevronRight, T.degHalfCircle, -1],
-    ] as const) {
-      const fill = campFrames[S.chevronFilledSpriteIndex];
-      const outline = campFrames[S.chevronOutlineSpriteIndex];
-      const pose = { originX: T.half, originY: T.half, angleDeg };
-      if (fill) drawSprite(bannerBatch, fill, { ...pose, x: at[0], y: at[1], color: LINEAR_STATUS_CHEVRON });
-      if (outline) {
-        drawSprite(bannerBatch, outline, {
-          ...pose,
-          x: at[0] + S.chevronOutlineShift[0] * turn,
-          y: at[1] + S.chevronOutlineShift[1] * turn,
-          color: LINEAR_WHITE,
-        });
-      }
-    }
-    const bannerInk = createTiltedGroup();
-    bannerInk.position.x += bannerX;
-    bannerInk.position.y += bannerY;
-    bannerInk.renderOrder = SPRITES_ABOVE_SHAPES;
-    addSpritesAbove(word, wordBatch, resolveUiTexture);
-    bannerInk.add(word);
-    addSpritesAbove(bannerInk, bannerBatch, resolveUiTexture);
-    addTo(bannerInk, labels.text(playerName, CAMP_COMMON.textStyles.list, C.statusCyan, S.playerName[0], S.playerName[1], { slant: S.nameSlant }));
-    addTo(bannerInk, labels.text(current.name, CAMP_COMMON.textStyles.list, C.black, S.personaName[0], S.personaName[1], { slant: S.nameSlant }));
-    addTo(bannerInk, labels.letter('L', S.letterL, S.letterOutlinePx));
-    addTo(bannerInk, labels.letter('R', S.letterR, S.letterOutlinePx));
-    bgPolyScene.add(bannerInk);
-
-    // Affinities: these sprites stay upright, only their row follows the slope.
-    for (let i = 0; i < current.affinities.length; i += 1) {
-      const group = Math.floor(i / S.orbGroup) > 0 ? 1 : 0;
-      const x = S.orb[0] + i * S.orbStep[0] + group * S.orbGroupGap[0] + bannerX;
-      const y = S.orb[1] + i * S.orbStep[1] + group * S.orbGroupGap[1] + bannerY;
-      const marker = resolveAffinityMarker(current.affinities[i]);
-      const orb = campFrames[S.affinityOrbBase + i];
-      if (marker.isWeak && orb) {
-        for (const [grow, isWhite] of S.weakRings) {
-          const ring = createMesh2D(
-            createRingGeometry(0, 0, 0, 1, S.ringSegments),
-            isWhite > 0 ? whiteMat : blueMat,
-            x + orb.width * T.half,
-            y + orb.height * T.half,
-          );
-          ring.scale.set(S.orbRadii[0] + grow, S.orbRadii[1] + grow, 1);
-          ring.rotation.z = S.weakRingAngleDeg * DEG_TO_RAD;
-          panelScene.add(ring);
-        }
-      }
-      plain(sprBatch, S.affinityOrbBase + i, [x, y], LINEAR_WHITE);
-      plain(sprBatch, marker.spriteIndex, [x + S.markerOffset[0], y + S.markerOffset[1]], LINEAR_WHITE);
-    }
-
-    // Skill box.
-    const boxY = elapsed < S.boxWaitFrames ? meta.logicalHeight : S.boxOffsetY * boxAway;
-    const [boxL, boxT, boxR, boxB] = S.box;
-    panelScene.add(
-      createMesh2D(createPersonaCapsuleGeometry(boxL, boxT + boxY, boxR - boxL, boxB - boxT, S.boxRadius, true), navyMat),
-    );
-    const slots = S.skillColsCount * S.skillRowsPerCol;
-    for (let slot = 0; slot < slots; slot += 1) {
-      const col = Math.floor(slot / S.skillRowsPerCol);
-      const row = slot % S.skillRowsPerCol;
-      const dx = col * S.stripeStepX;
-      const dy = row * S.rowPitch + boxY;
-      if ((col + row) % 2 === 0) {
-        panelScene.add(
-          createMesh2D(
-            createPersonaCapsuleGeometry(S.stripe[0] + dx, S.stripe[1] + dy, S.stripeSize[0], S.stripeSize[1], S.stripeRadius, true),
-            stripeMat,
-          ),
-        );
-      }
-      const skillId = current.skills[slot];
-      if (!skillId) {
-        plain(sprBatch, S.noneSpriteIndex, [S.none[0] - S.stripeStepX + dx, S.none[1] + dy], LINEAR_STATUS_NONE);
-        continue;
-      }
-      const info = resolveSkillInfo(skillId);
-      const icon = skillIconFrames[info.attrSpriteIndex];
-      if (icon) {
-        drawSprite(iconBatch, icon, { x: S.icon[0] + dx, y: S.icon[1] + dy, scaleX: S.iconScale, scaleY: S.iconScale, color: LINEAR_WHITE });
-      }
-      addTo(textScene, labels.text(info.name, S.skillNameStyle, C.white, S.skillName[0] + dx, S.skillName[1] + dy, { slant: S.nameSlant }));
-    }
-
-    plain(nextBatch, S.nextSkillSpriteIndex, S.nextSkill, LINEAR_STATUS_BLUE);
-    if (current.nextSkill) {
-      plain(nextBatch, S.lvSpriteIndex, S.nextLv, LINEAR_STATUS_CYAN);
-      digits(nextBatch, String(current.nextSkill.level), S.nextDigits, LINEAR_STATUS_CYAN);
-      plain(sprBatch, S.pillSpriteIndex, [S.nextPill[0], S.nextPill[1] + boxY], LINEAR_STATUS_BLUE);
-      const info = resolveSkillInfo(current.nextSkill.skillId);
-      const icon = skillIconFrames[info.attrSpriteIndex];
-      if (icon) {
-        drawSprite(iconBatch, icon, { x: S.nextIcon[0], y: S.nextIcon[1] + boxY, scaleX: S.iconScale, scaleY: S.iconScale, color: LINEAR_WHITE });
-      }
-      addTo(textScene, labels.text(info.name, S.nextNameStyle, C.statusCyan, S.nextName[0], S.nextName[1] + boxY, { slant: S.nameSlant }));
-    } else {
-      plain(sprBatch, S.noneSpriteIndex, [S.nextNone[0], S.nextNone[1] + boxY], LINEAR_STATUS_NONE);
-    }
-    const nextInk = createTiltedGroup();
-    nextInk.position.y += boxY;
-    nextInk.add(nextBatch.buildMeshes(resolveUiTexture));
-    textScene.add(nextInk, iconBatch.buildMeshes(resolveUiTexture));
-
-    if (current.conception > 0) {
-      plain(sprBatch, S.heartSpriteIndex, [S.heart[0], S.heart[1] + boxY], LINEAR_WHITE);
-      if (current.level < current.baseLevel + S.heartMinLevelDelta) {
-        for (const at of S.heartQuestions) plain(sprBatch, S.heartQuestionSpriteIndex, [at[0], at[1] + boxY], LINEAR_STATUS_CYAN);
-      }
-    }
-
-    // Five stats on their own sheet.
-    const statSheet = createTiltedGroup();
-    statSheet.position.y += boxY;
-    const [panelL, panelT, panelR, panelB] = S.statPanel;
-    statSheet.add(createMesh2D(createRectGeometry(panelL, panelT, panelR - panelL, panelB - panelT), statPanelMat));
-    const bar = (x: number, y: number, length: number, mat: THREE.Material): void => {
-      statSheet.add(createMesh2D(createSlantedRectGeometry(x - S.statBarSkew, y, length, S.statBarHeight, S.statBarSkew), mat));
-    };
-    for (let i = 0; i < S.statCount; i += 1) {
-      const shown = shownStat(i, current.stats[i] ?? 1, frame);
-      const labelAt = [S.statLabel[0] + i * S.statLabelStep[0], S.statLabel[1] + i * S.statLabelStep[1] + boxY];
-      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, 1], [1, -1]] as const) {
-        plain(sprBatch, S.statLabelBaseSprite + i, [labelAt[0] + dx * S.statLabelFillPx, labelAt[1] + dy * S.statLabelFillPx], LINEAR_STATUS_NAVY);
-      }
-      plain(sprBatch, S.statLabelBaseSprite + i, labelAt, LINEAR_STATUS_CYAN);
-      const rowX = i * S.statRowStep[0];
-      const rowY = i * S.statRowStep[1];
-      digits(statBatch, String(shown), [S.statDigits[0] + rowX, S.statDigits[1] + rowY], LINEAR_WHITE);
-      const x = S.statBar[0] + rowX;
-      const y = S.statBar[1] + rowY;
-      bar(x + S.statBarShadow[0], y + S.statBarShadow[1], S.statBarLength, barShadowMat);
-      bar(x, y, S.statBarLength, trackMat);
-      bar(x, y, S.statBarLength * Math.max(0, Math.min(1, shown / S.statMaxValue)), fillMat);
-    }
-    addSpritesAbove(statSheet, statBatch, resolveUiTexture);
-    panelScene.add(statSheet);
+    statusPage.draw({
+      scenes: { back: bgPolyScene, panels: panelScene, sprites: sprScene, text: textScene },
+      persona: current,
+      ownerName: playerName,
+      isEquipped: selectedIndex === equippedIndex,
+      clock: statusClock(frame),
+      opening: 'list',
+      resolveTexture: resolveUiTexture,
+    });
 
     if (equipWipeStartFrame >= 0) {
       const wipeElapsed = frame - equipWipeStartFrame;
@@ -1278,7 +995,7 @@ export function createPersonaScreen(): PersonaScreenApi {
         if (stock.length === 0) return true;
         const delta = action === 'prevTab' ? -1 : 1;
         const before = getCurrentPersona()?.stats ?? [];
-        switchFrom = before.map((value, i) => shownStat(i, value, frame));
+        switchFrom = before.map((value, i) => shownStat(i, value, statusClock(frame)));
         switchFrame = frame;
         selectedIndex = (selectedIndex + delta + stock.length) % stock.length;
         const cur = getCurrentPersona();
@@ -1439,6 +1156,7 @@ export function createPersonaScreen(): PersonaScreenApi {
             M.list.modelDelayFrames,
             Number(personaParams.PersonaInPersonaFrame) * FRAMES_PER_NATIVE_FRAME,
           );
+      charaBlitMat.uniforms.uAlpha.value = isStatusLike ? modelAlpha(statusClock(frame).sinceSwitch) : 1;
       charaBlitMesh.visible = isStatusLike || frame - screenEnterFrame >= M.list.modelDelayFrames;
       const [pivotX, pivotY] = M.status.modelPivot;
       charaBlitMesh.scale.set(scale, scale, 1);
@@ -1462,7 +1180,7 @@ export function createPersonaScreen(): PersonaScreenApi {
     const isSettled = elapsedSub > settleFrames;
     const stockKey = stock.map((s) => s.personaId).join(',');
     const uiKey = `${sub}|${selectedIndex}|${equippedIndex}|${confirmChoice}|${releaseBannerActive ? 1 : 0}|${skillAffinityMode ? 1 : 0}|${stockKey}|${getKeyHelpGlyphPlatform()}`;
-    if (!isSettled || isStatRollActive(frame) || uiKey !== lastSteadyUiKey) {
+    if (!isSettled || isSwitchActive(statusClock(frame).sinceSwitch) || uiKey !== lastSteadyUiKey) {
       lastSteadyUiKey = isSettled ? uiKey : '';
       clearSceneChildren(bgPolyScene, false);
       clearSceneChildren(arcanaWordScene, true);
@@ -1471,7 +1189,8 @@ export function createPersonaScreen(): PersonaScreenApi {
       clearSceneChildren(textScene, true);
       clearSceneChildren(overlayScene, true);
       sprBatch.clear();
-      for (const batch of [bannerBatch, wordBatch, nextBatch, statBatch, iconBatch]) batch.clear();
+      statusPage.clear();
+      clearSceneChildren(sprScene, true);
       overlayBatch.clear();
 
       if (isStatusLike) {
@@ -1483,7 +1202,6 @@ export function createPersonaScreen(): PersonaScreenApi {
         }
       }
 
-      clearSceneChildren(sprScene, true);
       sprScene.add(sprBatch.buildMeshes(resolveUiTexture));
       const overlaySprites = overlayBatch.buildMeshes(resolveUiTexture);
       overlayScene.add(overlaySprites);
@@ -1525,8 +1243,7 @@ export function createPersonaScreen(): PersonaScreenApi {
     charaBlitMat.dispose();
     whiteMat.dispose();
     redMat.dispose();
-    for (const mat of [navyMat, blueMat, stripeMat, statusRedMat, trackMat, barShadowMat, fillMat, statPanelMat]) mat.dispose();
-    labels.dispose();
+    statusPage.dispose();
     dimMat.dispose();
     dialogBorderMat.dispose();
     dialogBgMat.dispose();
