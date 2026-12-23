@@ -125,8 +125,8 @@ describe('camp wipe tracker (pure function of transition frame and current frame
     const tracker = createCampWipeTracker();
     tracker.onScreenChange('root', 'skill', 253);
     expect(tracker.active('skill', 252)).toBeNull();
-    expect(tracker.active('skill', 253)).toEqual({ from: 'root', elapsed: 0 });
-    expect(tracker.active('skill', 260)).toEqual({ from: 'root', elapsed: 7 });
+    expect(tracker.active('skill', 253)).toEqual({ from: 'root', kind: 'change', fromPage: null, elapsed: 0 });
+    expect(tracker.active('skill', 260)).toEqual({ from: 'root', kind: 'change', fromPage: null, elapsed: 7 });
     expect(tracker.active('skill', 253 + CHANGE_WIPE_FRAMES)).toBeNull();
     expect(tracker.active('item', 260)).toBeNull();
   });
@@ -135,9 +135,25 @@ describe('camp wipe tracker (pure function of transition frame and current frame
     const tracker = createCampWipeTracker();
     tracker.onScreenChange('root', 'skill', 253);
     tracker.restart('skill', 258);
-    expect(tracker.active('skill', 258)).toEqual({ from: 'root', elapsed: 0 });
+    expect(tracker.active('skill', 258)).toEqual({ from: 'root', kind: 'change', fromPage: null, elapsed: 0 });
     tracker.onScreenChange('skill', 'item', 300);
     expect(tracker.active('item', 301)).toBeNull();
+  });
+
+  it('runs between two pages of one screen, names the page being left, and never treats it as leaving the screen', () => {
+    const tracker = createCampWipeTracker();
+    tracker.onPageChange('stats', 'stats.characterDetail', 'change', 3622);
+    expect(tracker.active('stats', 3625)).toEqual({ from: 'stats', kind: 'change', fromPage: 'stats.characterDetail', elapsed: 3 });
+    expect(tracker.outgoing('stats', 3625)).toBeNull();
+    tracker.onPageChange('stats', 'stats.personaDetail', null, 3630);
+    expect(tracker.active('stats', 3631)).toBeNull();
+  });
+
+  it('a page change without a wipe leaves a running screen wipe alone', () => {
+    const tracker = createCampWipeTracker();
+    tracker.onScreenChange('root', 'stats', 100);
+    tracker.onPageChange('stats', 'stats.partyList', null, 102);
+    expect(tracker.active('stats', 103)).toEqual({ from: 'root', kind: 'change', fromPage: null, elapsed: 3 });
   });
 });
 
@@ -163,7 +179,7 @@ describe('camp close wipe (sub-screen -> root, footage-fit)', () => {
     const tracker = createCampWipeTracker();
     tracker.onScreenChange('skill', 'root', 501);
     expect(tracker.active('root', 500)).toBeNull();
-    expect(tracker.active('root', 501)).toEqual({ from: 'skill', elapsed: 0 });
+    expect(tracker.active('root', 501)).toEqual({ from: 'skill', kind: 'close', fromPage: null, elapsed: 0 });
     expect(tracker.active('root', 501 + close.holeFrames)).toBeNull();
   });
 

@@ -12,6 +12,10 @@ export interface GuidePrompt {
     resolveTexture: (url: string) => THREE.Texture | null,
     /** Sheet the question comes from, when it is not the Camp one. */
     promptFrames?: typeof sprites.SPR_UI_Camp.frames['0'],
+    /** Small word under the prompt, when it is not "Guide". */
+    labelIndex?: number,
+    /** Silhouette of the question; the Camp sheet keeps it right after the glyphs. */
+    silhouetteIndex?: number,
   ): THREE.Group;
   dispose(): void;
 }
@@ -49,7 +53,7 @@ export function createGuidePrompt(): GuidePrompt {
   }
 
   return {
-    build(promptIndex, x, y, resolveTexture, promptFrames) {
+    build(promptIndex, x, y, resolveTexture, promptFrames, labelIndex, silhouetteIndex) {
       const g = CAMP_COMMON.guide;
       const frames = sprites.SPR_UI_Camp.frames['0'];
       shadowBatch.clear();
@@ -57,10 +61,11 @@ export function createGuidePrompt(): GuidePrompt {
       const parts = [
         [frames, g.lineSpriteIndex, x + g.lineDx, y + g.lineDy],
         [promptFrames ?? frames, promptIndex, x, y],
-        [frames, g.labelSpriteIndex, x + g.labelDx, y + g.labelDy],
+        [frames, labelIndex ?? g.labelSpriteIndex, x + g.labelDx, y + g.labelDy],
       ] as const;
       for (const [sheet, index, px, py] of parts) {
-        if (sheet[index + 1]) drawSprite(shadowBatch, sheet[index + 1], { x: px, y: py, color: white });
+        const behind = sheet[index === promptIndex && silhouetteIndex !== undefined ? silhouetteIndex : index + 1];
+        if (behind) drawSprite(shadowBatch, behind, { x: px, y: py, color: white });
       }
       for (const [sheet, index, px, py] of parts) {
         if (sheet[index]) drawSprite(textBatch, sheet[index], { x: px, y: py, color: white });

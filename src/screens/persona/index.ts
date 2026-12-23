@@ -16,7 +16,6 @@ import {
   createFullscreenQuadGeometry,
   createImageTexture,
   createMesh2D,
-  guardPooledDispose,
   type Compositor,
   type LayerDef,
 } from '../../render/compositor';
@@ -28,10 +27,9 @@ import { CAMP_COMMON } from '../shared/campCommon';
 import { FRAMES_PER_NATIVE_FRAME } from '../shared/charaShadow';
 import { evaluateAnimFrames } from '../shared/easing';
 import { createGuidePrompt } from '../shared/guidePrompt';
-import { addSpritesAbove, createLabelFactory, createTiltedGroup, SPRITES_ABOVE_SHAPES, TILT, tiltedToScreen } from '../shared/tilted';
+import { tiltedToScreen } from '../shared/tilted';
 import {
   clearKeyHelpHitRegions,
-  drawSpriteWithShadow,
   getKeyHelpGlyphPlatform,
   getKeyHelpTextureUrls,
   getPlatformButtonSprite,
@@ -44,16 +42,12 @@ import {
   createPersonaCapsuleGeometry,
   createPolygonGeometry,
   createRectGeometry,
-  createConcaveGeometry,
-  createRingGeometry,
   createSlantedRectGeometry,
   PERSONA_MEAS,
-  resolveAffinityMarker,
   resolveCancelLabel,
   resolveFontFamily,
   resolvePlayerName,
   resolveReleaseConfirmBody,
-  resolveSkillInfo,
   setBasicColor,
   srgbToLinearTuple,
   type StockPersona,
@@ -110,7 +104,6 @@ const FONT_ID_SKIP = 'Font_FOT-SkipPro-E';
 export function createPersonaScreen(): PersonaScreenApi {
   const personaParams = params.DT_CampParamPersona.NewRow;
   const campFrames = sprites.SPR_UI_Camp.frames['0'] as unknown as SpriteDef[];
-  const skillIconFrames = sprites.SPR_UI_ItemIcon_00_XSX.frames['0'] as unknown as SpriteDef[];
   const keyhelpLabelFrames = sprites.SPR_UI_Keyhelp_Camp.frames['0'] as unknown as SpriteDef[];
   const keyhelpBtnFrames = sprites.SPR_UI_Keyhelp_Camp_Button_XSX.frames['0'] as unknown as SpriteDef[];
   const fontFamily = resolveFontFamily();
@@ -127,12 +120,6 @@ export function createPersonaScreen(): PersonaScreenApi {
   const LINEAR_CYAN = srgbToLinearTuple(C.listTextCyan);
   const LINEAR_PILL_NAVY = srgbToLinearTuple(C.listArcanaPillBg);
   const LINEAR_SEL_PILL = srgbToLinearTuple(C.listSelectedArcanaPill);
-  const LINEAR_ARCANA_GREY = srgbToLinearTuple(C.statusArcanaGrey);
-  const LINEAR_STATUS_CYAN = srgbToLinearTuple(C.statusCyan);
-  const LINEAR_STATUS_NONE = srgbToLinearTuple(C.statusNone);
-  const LINEAR_STATUS_NAVY = srgbToLinearTuple(C.statusNavy);
-  const LINEAR_STATUS_BLUE = srgbToLinearTuple(C.statusBlue);
-  const LINEAR_STATUS_CHEVRON = srgbToLinearTuple(C.statusChevron);
 
   let stock: StockPersona[] = [];
   let selectedIndex = 0;
@@ -200,11 +187,6 @@ export function createPersonaScreen(): PersonaScreenApi {
   const textScene = create2DScene('persona-text');
   const overlayScene = create2DScene('persona-overlay');
 
-  function solidMat(color: RgbaTuple): THREE.MeshBasicMaterial {
-    const mat = createBasicMaterial2D({ opacity: color[3] });
-    setBasicColor(mat, color);
-    return mat;
-  }
 
   const whiteMat = createBasicMaterial2D({ opacity: 1 });
   setBasicColor(whiteMat, C.white);
@@ -517,17 +499,6 @@ export function createPersonaScreen(): PersonaScreenApi {
     }
   }
 
-  function formatWithCommas(val: number): string {
-    const s = String(Math.max(0, Math.floor(val)));
-    let out = '';
-    for (let i = 0; i < s.length; i += 1) {
-      if (i > 0 && (s.length - i) % T.commaGroupDigits === 0) {
-        out += ',';
-      }
-      out += s[i];
-    }
-    return out;
-  }
 
   function drawKeyHelp(items: ReadonlyArray<{ button: number; label: number }>): void {
     clearKeyHelpHitRegions();

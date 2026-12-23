@@ -1,3 +1,4 @@
+import { bandEdge, redTrail, sheetBetween, SYSTEM_PAGES } from '../../../src/screens/system/pages';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -5,7 +6,7 @@ import type { P3RApp } from '../../../src/app';
 import type { AudioEngine, AudioSettings } from '../../../src/audio/engine';
 import { createClock } from '../../../src/engine/clock';
 import { createMenuMachine } from '../../../src/engine/fsm';
-import { measurements, menuGraph, meta, sprites } from '../../../src/generated';
+import { layout, measurements, menuGraph, meta, sprites } from '../../../src/generated';
 import { getCampCharaAdjustForScreen } from '../../../src/render/chara3d';
 import { cssFontFamily } from '../../../src/render/fontCss';
 import { createSystemScreen } from '../../../src/screens/system';
@@ -106,81 +107,59 @@ describe('system screen data helpers', () => {
     }
   });
 
-  it('separates all 7 system.top menu items vertically without overlap across every selection state', () => {
+  // Footage f7200, f8102, f8436: the seven words overlap on purpose, exactly as DT_UILayout_CampSystem places them.
+  it('places the system.top words by the game table and keeps their hit boxes apart in every selection state', () => {
+    const rows = layout.DT_UILayout_CampSystem as Record<string, { X: number; Y: number; Angle: number }>;
     for (let sel = 0; sel < SYSTEM_TOP_ITEMS.length; sel++) {
       const rects = computeSystemTopItemRects(sel);
       expect(rects).toHaveLength(7);
-      for (let i = 1; i < rects.length; i++) {
+      const origin = { x: rects[1].cx - rows[SYSTEM_TOP_ITEMS[1].layoutOffKey].X, y: rects[1].cy - rows[SYSTEM_TOP_ITEMS[1].layoutOffKey].Y };
+      rects.forEach((rect, i) => {
+        const item = SYSTEM_TOP_ITEMS[i];
+        const row = rows[i === sel ? item.layoutOnKey : item.layoutOffKey];
+        expect(rect.cx - origin.x).toBeCloseTo(row.X, 6);
+        expect(rect.cy - origin.y).toBeCloseTo(row.Y, 6);
+        expect(rect.angleDeg).toBe(row.Angle);
+        if (i === 0) return;
         const prev = rects[i - 1];
-        const curr = rects[i];
-        expect(curr.cy).toBeGreaterThan(prev.cy);
-        expect(
-          prev.cy + prev.spriteHeight * 0.5,
-          `sel=${sel}: ${prev.key} overlaps ${curr.key}`,
-        ).toBeLessThan(curr.cy - curr.spriteHeight * 0.5);
-        expect(
-          prev.cy + prev.hitHeight * 0.5,
-          `sel=${sel}: hit ${prev.key} overlaps ${curr.key}`,
-        ).toBeLessThan(curr.cy - curr.hitHeight * 0.5);
-      }
+        expect(prev.cy + prev.hitHeight / 2, `sel=${sel}: hit ${prev.key} overlaps ${rect.key}`).toBeLessThan(rect.cy - rect.hitHeight / 2);
+      });
     }
   });
 
-  it('places Guide label cleanly clear of prompt sprites and keeps rewind colon/difficulty non-overlapping', () => {
-    const sys = measurements['system-layout'] as {
-      sprites: Record<string, number>;
-      tutorial: { guide: { guideLabelX: number; guideLabelY: number; promptOffsetY: number; keyhelpRightX: number } };
-      dictionary: { guide: { guideLabelX: number; guideLabelY: number; promptOffsetY: number; keyhelpRightX: number } };
-      config: { guide: { guideLabelX: number; guideLabelY: number; promptOffsetY: number; keyhelpRightX: number } };
-      saveLoadRewind: {
-        slots: {
-          startY: number;
-          pitchY: number;
-          selectedYOffset: number;
-          selectedHeight: number;
-          playTimeDigitOffsetX: number;
-          playTimeDigitScale: number;
-          playTimeDigitAdvance: number;
-          playTimeColonAdvance: number;
-          difficultyOffsetX: number;
-          difficultyOffsetY: number;
-          difficultyScale: number;
-        };
-        guide: { guideLabelX: number; guideLabelY: number; promptOffsetY: number; keyhelpRightX: number };
-      };
-    };
-    const campFrames = sprites.SPR_UI_Camp.frames['0'];
-    const slFrames = sprites.SPR_UI_SaveLoad_00.frames['0'];
-    const guideSpr = campFrames[sys.sprites.guideLabelFg];
-
-    const guideChecks = [
-      { name: 'tutorial', g: sys.tutorial.guide, p: campFrames[sys.sprites.tutorialPromptFg] },
-      { name: 'dictionary', g: sys.dictionary.guide, p: campFrames[sys.sprites.dictionaryPromptFg] },
-      { name: 'config', g: sys.config.guide, p: campFrames[sys.sprites.configPromptFg] },
-      { name: 'rewind', g: sys.saveLoadRewind.guide, p: slFrames[sys.sprites.saveLoadRewindPromptFg] },
-    ];
-    for (const chk of guideChecks) {
-      const promptTop = chk.g.guideLabelY + chk.g.promptOffsetY;
-      const promptBottom = promptTop + chk.p.height;
-      const guideTop = chk.g.guideLabelY;
-      expect(promptBottom, `${chk.name} prompt overlaps Guide vertically`).toBeLessThanOrEqual(guideTop);
-      void guideSpr;
+  it('keeps play time clear of the difficulty corner and of the level on both kinds of slot', () => {
+    const { slots } = SYSTEM_PAGES;
+    const save = sprites.SPR_UI_SaveLoad_00.frames['0'];
+    for (const look of [slots.plain, slots.picked]) {
+      const right = look.clock[0] + look.clockAdvance * 5 + look.colonAdvance;
+      expect(right).toBeLessThan(slots.left + slots.width);
+      expect(look.lvDigits[0] + look.lvAdvance * 2).toBeLessThan(look.clock[0]);
     }
+    expect(save[(measurements['system-layout'] as { sprites: Record<string, number> }).sprites.saveLoadDifficultyBase]).toBeDefined();
+    expect(slots.selected.lift + slots.selected.height).toBeGreaterThan(slots.height);
+  });
 
-    const sl = sys.saveLoadRewind.slots;
-    const colonSpr = slFrames[sys.sprites.saveLoadColon];
-    const diffSpr = slFrames[sys.sprites.saveLoadDifficultyBase + 2];
-    expect(sl.playTimeColonAdvance).toBeGreaterThanOrEqual(20);
-    expect(sl.playTimeDigitAdvance).toBeGreaterThanOrEqual(22);
-    const playTimeRight =
-      sl.playTimeDigitOffsetX +
-      sl.playTimeDigitAdvance * 4 +
-      sl.playTimeColonAdvance +
-      colonSpr.width * sl.playTimeDigitScale;
-    expect(sl.difficultyOffsetX).toBeGreaterThan(playTimeRight);
-    const row0SelectedBottom = sl.startY + sl.selectedYOffset + sl.difficultyOffsetY + diffSpr.height * sl.difficultyScale;
-    const row1Top = sl.startY + sl.pitchY;
-    expect(row0SelectedBottom).toBeLessThan(row1Top);
+  it('slides the coloured tutorial sheet from one tab to the next and settles on the new one', () => {
+    const settled = sheetBetween('TUT_CAT_BATTLE', 'TUT_CAT_DUNGEON', 60);
+    expect(settled.edge).toBe(SYSTEM_PAGES.sheets.TUT_CAT_DUNGEON.edge);
+    const start = sheetBetween('TUT_CAT_BATTLE', 'TUT_CAT_DUNGEON', 0);
+    expect(start.edge).toBe(SYSTEM_PAGES.sheets.TUT_CAT_BATTLE.edge);
+    const half = sheetBetween('TUT_CAT_BATTLE', 'TUT_CAT_DUNGEON', 6);
+    expect(half.edge).toBeGreaterThan(start.edge);
+    expect(half.edge).toBeLessThan(settled.edge);
+  });
+
+  it('lets the red plate trail the white one and catch up (footage f8203-8207)', () => {
+    expect(redTrail(0, 1, 0)).toBeLessThan(0);
+    expect(Math.abs(redTrail(0, 1, 2))).toBeLessThan(Math.abs(redTrail(0, 1, 0)));
+    expect(redTrail(0, 1, 8)).toBeCloseTo(0, 6);
+  });
+
+  it('opens REWIND with a white band that covers the menu before the page shows (footage f8440-8466)', () => {
+    expect(bandEdge(0).rising).toBeGreaterThan(0);
+    expect(bandEdge(9).rising).toBeLessThan(-400);
+    expect(bandEdge(15)).toEqual({ rising: null, lower: meta.logicalHeight });
+    expect(bandEdge(60).lower).toBe(SYSTEM_PAGES.band.bottom);
   });
 
   it('resolves returnToTitle confirmation strings from BMD_CampSystem', () => {
@@ -286,13 +265,16 @@ describe('system screen FSM and all 9 sub-states', () => {
     const { measurements } = await import('../../../src/generated');
     const sys = measurements['system-layout'] as {
       config: {
-        blueBoard: { x: number; angleDeg?: number };
+        blueBoard: { points: readonly number[] };
         hero: { maskStrength?: number };
         mp3Glow?: { x: number; y: number; opacity: number };
         list: { cornerRadius?: number };
       };
     };
-    expect(sys.config.blueBoard.x).toBeGreaterThan(500);
+    const { points } = sys.config.blueBoard;
+    // Footage f7950: the board reaches x 1290 beside the head and stops at the white floor.
+    expect(Math.max(...points.filter((_, i) => i % 2 === 0))).toBeGreaterThan(1200);
+    expect(Math.max(...points.filter((_, i) => i % 2 === 1))).toBe(843);
     expect(sys.config.hero.maskStrength).toBe(1);
     expect(sys.config.mp3Glow?.opacity).toBeGreaterThan(0);
     expect(sys.config.list.cornerRadius).toBeGreaterThan(0);
@@ -326,11 +308,14 @@ describe('system screen FSM and all 9 sub-states', () => {
     fsm.setState('system.rewind', 8439);
     screen.enter({ screenId: 'system', subStateId: 'system.top', enteredAt: 7063, frame: 8439 }, 8439);
 
-    expect(screen.getDebugState().rewindCursor).toBe(0);
-    expect(screen.onAction?.('down', 8512)).toBe(true);
-    expect(screen.getDebugState().rewindCursor).toBe(1);
+    // Footage f8480-8600: opens on the latest slot, goes up one by one, and wraps back round.
+    expect(screen.getDebugState().rewindCursor).toBe(4);
+    for (const [i, frame] of [8512, 8526, 8539, 8553].entries()) {
+      expect(screen.onAction?.('up', frame)).toBe(true);
+      expect(screen.getDebugState().rewindCursor).toBe(3 - i);
+    }
     expect(screen.onAction?.('up', 8587)).toBe(true);
-    expect(screen.getDebugState().rewindCursor).toBe(0);
+    expect(screen.getDebugState().rewindCursor).toBe(4);
 
     expect(screen.onAction?.('cancel', 8620)).toBe(false);
     fsm.dispatch('cancel');

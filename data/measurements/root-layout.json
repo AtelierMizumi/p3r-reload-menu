@@ -200,6 +200,9 @@
     },
     "checkJobsSpriteIndex": 106,
     "socialStatsSpriteIndex": 73,
+    "infoSpriteIndex": 27,
+    "sortByNoSpriteIndex": 97,
+    "sortByStatusSpriteIndex": 98,
     "backgroundSpriteIndex": 78,
     "viewSkillsAffinitySpriteIndex": 77,
     "personalitySpriteIndex": 92,
@@ -315,8 +318,7 @@
     "hologramColorOffsets": {
       "Top": 0.12,
       "Skill": 0.5,
-      "System": 0.051
-    },
+      "System": 0.051, "Tutorial": 0.5, "Status": 0.24, "Quest": 0.22 },
     "monochromeRampScale": 1.08,
     "monochromeInputScale": 0.55,
     "monochromeInputMin": 0.141,
@@ -349,6 +351,7 @@
     "siroItaFrames": 18,
     "charaStartAnimFrames": 200,
     "screenTones": {
+      "Persona": { "low": [0, 0.02, 0.5], "mid": [0.01, 0.045, 0.535], "high": [0.18, 0.26, 0.67], "edges": [0.36, 0.65], "fall": [1, 1] },
       "Skill": {
         "low": [0, 0.013, 0.522],
         "mid": [0, 0.013, 0.63],

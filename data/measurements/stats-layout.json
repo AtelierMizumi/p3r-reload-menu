@@ -456,7 +456,7 @@
     "redLineBlend": [-1350, -940],
     "numberLead": 4,
     "clearLag": 1.7,
-    "coverLag": 2.5,
+    "coverLag": 1.9,
     "arrowSpread": 9,
     "cardShift": [1409, 251],
     "portraitShift": [-848, 53],
@@ -536,7 +536,7 @@
       "info": [68.6, 104.7],
       "text": [114, 86],
       "lineStep": [-14.5, 38.9],
-      "maxWidth": 353,
+      "maxWidth": 366,
       "wait": 20,
       "frames": 6
     },
@@ -554,7 +554,7 @@
   "socialStats": {
     "notes": "Screen pixels. Text paths by template matching (f3978-4004, f4146-4158), circle sizes and colours from f3983-4022 and f4100. Circles, ring and prism are added to what lies under them: the overlaps sum channel by channel.",
     "closeFrames": 24,
-    "dim": { "alpha": 0.451, "in": { "wait": 1, "frames": 2 }, "out": { "wait": 12, "frames": 8 } },
+    "dim": { "alpha": 0.451, "in": { "wait": 1, "frames": 2 }, "out": { "wait": 12, "frames": 13 } },
     "sheet": {
       "centre": [1182, 605],
       "points": [307, -985, 1178, 875, -1311, 485],
@@ -565,11 +565,11 @@
       "in": { "wait": 0, "frames": 14 },
       "out": { "wait": 11, "frames": 12 }
     },
-    "title": { "shape": "Status_SOCIALSTATS", "at": [902, 352], "angleDeg": -11.45, "from": [45, 0] },
+    "title": { "shape": "Status_SOCIALSTATS", "at": [927, 333], "angleDeg": -11.45, "from": [45, 0], "out": { "wait": 2, "frames": 7 } },
     "circles": { "curve": "CurveUp2", "inFrames": 22, "outFrames": 5 },
     "rings": { "growth": 1.092, "width": 6, "alpha": 0.4, "up": 20, "stay": 10, "down": 20, "interval": 10 },
-    "words": { "angleDeg": -23.8, "scale": 0.865, "curve": "CurveUp2", "in": { "wait": 0, "frames": 26 }, "out": { "wait": 2, "frames": 20 } },
-    "max": { "sprite": 701, "at": [1369, 242] },
+    "words": { "angleDeg": -23.8, "scale": 0.985, "curve": "CurveUp2", "in": { "wait": 0, "frames": 26 }, "out": { "wait": 2, "frames": 20 } },
+    "max": { "sprite": 701, "at": [1369, 238] },
     "pills": {
       "angleDeg": -8.9,
       "textShift": 26,
@@ -592,7 +592,7 @@
       ],
       "fringeLag": 2,
       "curve": "CurveUp2",
-      "turnDeg": -195,
+      "turnDeg": 110,
       "in": { "wait": 0, "frames": 20 },
       "outTurnDeg": 100,
       "out": { "wait": 12, "frames": 9 }
@@ -600,7 +600,7 @@
     "stats": {
       "charm": {
         "centre": [1241, 373], "color": [0.231, 0.576, 0.804, 1], "circleWait": 6,
-        "digit": [1238, 364], "nameSprite": 695, "name": [1478, 270], "pillSprite": 698, "pill": [1494, 401],
+        "digit": [1238, 364], "nameSprite": 695, "name": [1474, 269], "pillSprite": 698, "pill": [1494, 401],
         "digitFrom": [54, 135], "nameFrom": [10, 253], "digitTo": [12, 120], "nameTo": [-35, 190]
       },
       "courage": {
@@ -610,7 +610,7 @@
       },
       "academics": {
         "centre": [1375, 750], "color": [0, 0.122, 0.71, 1], "circleWait": 25,
-        "digit": [1382, 739], "nameSprite": 697, "name": [1632, 658], "pillSprite": 700, "pill": [1650, 779.5],
+        "digit": [1382, 739], "nameSprite": 697, "name": [1626, 657], "pillSprite": 700, "pill": [1650, 779.5],
         "digitFrom": [-141, -27], "nameFrom": [-187, 87], "digitTo": [-120, -42], "nameTo": [-172, 18]
       }
     }

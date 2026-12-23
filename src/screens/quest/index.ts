@@ -1,3 +1,6 @@
+import { createGuidePrompt } from '../shared/guidePrompt';
+import { toPoints } from '../shared/polygon';
+import { createQuestListPage, listAlpha, QUEST_LIST } from './listPage';
 import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import { loadBootFonts, loadTextureImage } from '../../engine/assets';
@@ -25,12 +28,10 @@ import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from 
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
 import {
-  clearKeyHelpHitRegions,
+  drawKeyHelpBar,
   getKeyHelpGlyphPlatform,
   getKeyHelpTextureUrls,
-  getPlatformButtonSprite,
-  inferActionForXsxButtonIndex,
-  registerKeyHelpHitRegion,
+  type KeyHelpEntry,
 } from '../shared/keyhelp';
 import {
   buildMissingPersonEntries,
@@ -46,8 +47,6 @@ import {
 
 const QUEST_SUBSTATES = ['quest.requests', 'quest.missingPersons', 'quest.detail'] as const;
 const ONE_FRAME_STEP = 1;
-const MIN_SCALE = 1;
-const ZERO_INDEX = 0;
 const FULL_OPACITY = 1;
 
 interface QuestSpriteTextEntry {
@@ -293,226 +292,6 @@ function getKeyHelpLabelSprite(idx: number): SpriteDef | undefined {
   return idx >= 0 && idx < arr.length ? arr[idx] : undefined;
 }
 
-function getButtonSprite(idx: number): SpriteDef | undefined {
-  return getPlatformButtonSprite(idx);
-}
-
-function drawStatusPill(
-  batch: SpriteBatch,
-  item: QuestListItem,
-  selected: boolean,
-  x: number,
-  y: number,
-): void {
-  const m = getQuestLayout();
-  const s = m.sprites;
-  const c = m.colors;
-  const scale = m.list.statusScale;
-
-  if (item.kind === 'requests') {
-    const solidSpr = getCampSprite(s.statusSolid);
-    const labelIdxMap: Record<string, number> = {
-      QUEST_AVAILABLE: s.statusAvailable,
-      QUEST_IN_PROGRESS: s.statusInProgress,
-      QUEST_REPORT: s.statusReport,
-      QUEST_DONE: s.statusDone,
-      QUEST_EXPIRED: s.statusExpired,
-    };
-    const pillColorMap: Record<string, RgbaTuple> = {
-      QUEST_AVAILABLE: c.pillAvailableGreen,
-      QUEST_IN_PROGRESS: c.pillCyan,
-      QUEST_REPORT: c.pillReportGold,
-      QUEST_DONE: c.pillDoneGrey,
-      QUEST_EXPIRED: c.pillExpiredRed,
-    };
-    const pillTint = selected ? c.pillDarkBg : (pillColorMap[item.statusId] ?? c.pillCyan);
-    const txtTint = selected ? c.white : c.pillCyanText;
-    if (solidSpr) {
-      drawSprite(batch, solidSpr, { x, y, scaleX: scale, scaleY: scale, color: pillTint });
-    }
-    const labelSpr = getCampSprite(labelIdxMap[item.statusId] ?? s.statusInProgress);
-    if (labelSpr) {
-      drawSprite(batch, labelSpr, { x, y, scaleX: scale, scaleY: scale, color: txtTint });
-    }
-    return;
-  }
-
-  const outlineSpr = getCampSprite(s.statusOutline);
-  const labelIdxMap: Record<string, number> = {
-    MISSING_SEARCHING: s.statusSearching,
-    MISSING_RESCUED: s.statusRescued,
-    MISSING_DISCONTINUED: s.statusDiscontinued,
-    MISSING_UNKNOWN: s.statusUnknown,
-  };
-  const tint = selected ? c.rowSelectedText : c.rowUnselectedMissingText;
-  if (outlineSpr) {
-    drawSprite(batch, outlineSpr, { x, y, scaleX: scale, scaleY: scale, color: tint });
-  }
-  const labelSpr = getCampSprite(labelIdxMap[item.statusId] ?? s.statusRescued);
-  if (labelSpr) {
-    drawSprite(batch, labelSpr, { x, y, scaleX: scale, scaleY: scale, color: tint });
-  }
-}
-
-function drawQuestNumber(
-  batch: SpriteBatch,
-  questNo: number,
-  rightX: number,
-  y: number,
-  color: RgbaTuple,
-): void {
-  const m = getQuestLayout();
-  const digits = String(Math.max(0, questNo));
-  let curX = rightX;
-  for (let i = digits.length - 1; i >= 0; i--) {
-    const d = Number(digits[i]);
-    const spr = getCampSprite(m.sprites.digitSlantBase + d);
-    curX -= m.list.noDigitSpacing;
-    if (spr) {
-      drawSprite(batch, spr, {
-        x: curX,
-        y,
-        scaleX: m.list.noDigitScale,
-        scaleY: m.list.noDigitScale,
-        color,
-      });
-    }
-  }
-}
-
-function drawDeadline(
-  batch: SpriteBatch,
-  month: number,
-  day: number,
-  centerX: number,
-  y: number,
-  color: RgbaTuple,
-): void {
-  const m = getQuestLayout();
-  if (month <= 0 || day <= 0) {
-    const dashSpr = getCampSprite(m.sprites.dash);
-    if (dashSpr) {
-      const w = dashSpr.width * m.list.deadlineScale;
-      drawSprite(batch, dashSpr, {
-        x: centerX - w * m.constants.half,
-        y,
-        scaleX: m.list.deadlineScale,
-        scaleY: m.list.deadlineScale,
-        color,
-      });
-    }
-    return;
-  }
-
-  const monthSpr = getCampSprite(m.sprites.monthBase + (month - 1));
-  const dayStr = String(day);
-  const totalW = m.list.monthWidth + dayStr.length * m.list.digitWidth;
-  let curX = centerX - totalW * m.constants.half;
-  if (monthSpr) {
-    drawSprite(batch, monthSpr, {
-      x: curX,
-      y,
-      scaleX: m.list.deadlineScale,
-      scaleY: m.list.deadlineScale,
-      color,
-    });
-  }
-  curX += m.list.monthWidth;
-  for (let i = 0; i < dayStr.length; i++) {
-    const d = Number(dayStr[i]);
-    const digitSpr = getCampSprite(m.sprites.digitBoldBase + d);
-    if (digitSpr) {
-      drawSprite(batch, digitSpr, {
-        x: curX,
-        y,
-        scaleX: m.list.deadlineScale,
-        scaleY: m.list.deadlineScale,
-        color,
-      });
-    }
-    curX += m.list.digitWidth;
-  }
-}
-
-function drawQuestKeyHelpRow(
-  batch: SpriteBatch,
-  tab: QuestTab,
-  sortMode: QuestSortMode,
-  detailOpen: boolean,
-): void {
-  const m = getQuestLayout();
-  const s = m.sprites;
-  const g = m.guide;
-  const white = m.colors.white;
-  const sortLabelIdx = sortMode === 'no' ? s.khSortNo : s.khSortStatus;
-
-  const pairs: Array<{ btn: number; lbl: number }> = detailOpen
-    ? [{ btn: s.btnA, lbl: s.khClose }]
-    : tab === 'requests'
-      ? [
-          { btn: s.btnRT, lbl: sortLabelIdx },
-          { btn: s.btnY, lbl: s.khInfo },
-          { btn: s.btnA, lbl: s.khBack },
-        ]
-      : [
-          { btn: s.btnY, lbl: s.khInfo },
-          { btn: s.btnA, lbl: s.khBack },
-          { btn: s.btnRT, lbl: sortLabelIdx },
-        ];
-
-  const resolved = pairs
-    .map((p) => ({
-      btnId: p.btn,
-      btnSpr: getButtonSprite(p.btn),
-      lblSpr: getKeyHelpLabelSprite(p.lbl),
-    }))
-    .filter(
-      (p): p is { btnId: number; btnSpr: SpriteDef; lblSpr: SpriteDef } =>
-        Boolean(p.btnSpr && p.lblSpr),
-    );
-
-  let totalW = 0;
-  for (let i = 0; i < resolved.length; i++) {
-    totalW +=
-      resolved[i].btnSpr.width * g.buttonScale +
-      g.gapButtonToLabel +
-      resolved[i].lblSpr.width * g.labelScale;
-    if (i > 0) totalW += g.gapBetweenEntries;
-  }
-
-  clearKeyHelpHitRegions();
-  let curX = g.keyhelpRightX - totalW;
-  for (const item of resolved) {
-    const btnW = item.btnSpr.width * g.buttonScale;
-    const lblW = item.lblSpr.width * g.labelScale;
-    const btnH = item.btnSpr.height * g.buttonScale;
-    const lblH = item.lblSpr.height * g.labelScale;
-    const btnY = g.keyhelpY + (lblH - btnH) * m.constants.half;
-    registerKeyHelpHitRegion(
-      curX,
-      g.keyhelpY,
-      btnW + g.gapButtonToLabel + lblW,
-      Math.max(btnH, lblH),
-      inferActionForXsxButtonIndex(item.btnId),
-    );
-    drawSprite(batch, item.btnSpr, {
-      x: curX,
-      y: btnY,
-      scaleX: g.buttonScale,
-      scaleY: g.buttonScale,
-      color: white,
-    });
-    curX += btnW + g.gapButtonToLabel;
-    drawSprite(batch, item.lblSpr, {
-      x: curX,
-      y: g.keyhelpY,
-      scaleX: g.labelScale,
-      scaleY: g.labelScale,
-      color: white,
-    });
-    curX += lblW + g.gapBetweenEntries;
-  }
-}
 
 export interface QuestDebugState {
   readonly activeTab: QuestTab;
@@ -532,7 +311,7 @@ export interface QuestScreenModule extends ScreenModule {
 
 function collectQuestTextureUrls(): string[] {
   const m = getQuestLayout();
-  const urls = new Set<string>();
+  const urls = new Set<string>(sprites.SPR_UI_Camp.textures);
   const s = m.sprites;
   const campIds = [
     s.tabBgPill,
@@ -643,8 +422,9 @@ export function createQuestScreen(): QuestScreenModule {
   let heroScene: THREE.Scene | null = null;
   let heroMat: THREE.MeshBasicMaterial | null = null;
   let boardScene: THREE.Scene | null = null;
-  let reqBoardMesh: THREE.Mesh | null = null;
-  let misBoardMesh: THREE.Mesh | null = null;
+  let boardGroup: THREE.Group | null = null;
+  const listPage = createQuestListPage((url) => textures.get(url) ?? null);
+  const guidePrompt = createGuidePrompt();
   let highlightScene: THREE.Scene | null = null;
   let uiScene: THREE.Scene | null = null;
   let textScene: THREE.Scene | null = null;
@@ -708,7 +488,7 @@ export function createQuestScreen(): QuestScreenModule {
     missingScroll = 0;
   }
 
-  function clearSceneGroup(scene: THREE.Scene | null): void {
+  function clearSceneGroup(scene: THREE.Object3D | null): void {
     if (!scene) return;
     while (scene.children.length > 0) {
       scene.remove(scene.children[0]);
@@ -777,17 +557,8 @@ export function createQuestScreen(): QuestScreenModule {
     heroScene.add(createMesh2D(heroQuadGeom, heroMat, 0, 0, 0));
 
     boardScene = create2DScene('quest-board');
-    const topWedgeMesh = new THREE.Mesh(
-      makeQuadPolygonGeometry(m.board.topWhiteWedge, m.colors.topWedge, m.colors.topWedge),
-      new THREE.MeshBasicMaterial({
-        vertexColors: true,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-    );
-    boardScene.add(topWedgeMesh);
+    const band = createBasicMaterial2D({ opacity: FULL_OPACITY });
+    boardScene.add(createMesh2D(new THREE.ShapeGeometry(new THREE.Shape(toPoints(QUEST_LIST.topBand))), band));
 
     const questShape = plg.PLG_UI_Camp.shapes.find((s) => s.name === m.watermark.plgName);
     if (questShape) {
@@ -810,55 +581,8 @@ export function createQuestScreen(): QuestScreenModule {
       boardScene.add(plgMesh);
     }
 
-    const borderMesh = new THREE.Mesh(
-      makeQuadPolygonGeometry(
-        m.board.whiteBorderQuad,
-        m.colors.boardBorderWhite,
-        m.colors.boardBorderWhite,
-      ),
-      new THREE.MeshBasicMaterial({
-        vertexColors: true,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-    );
-    boardScene.add(borderMesh);
-
-    const reqMat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    reqBoardMesh = new THREE.Mesh(
-      makeQuadPolygonGeometry(
-        m.board.darkBoardQuad,
-        m.colors.boardBgRequestsTop,
-        m.colors.boardBgRequestsBottom,
-      ),
-      reqMat,
-    );
-    boardScene.add(reqBoardMesh);
-
-    const misMat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    misBoardMesh = new THREE.Mesh(
-      makeQuadPolygonGeometry(
-        m.board.darkBoardQuad,
-        m.colors.boardBgMissingTop,
-        m.colors.boardBgMissingBottom,
-      ),
-      misMat,
-    );
-    boardScene.add(misBoardMesh);
+    boardGroup = new THREE.Group();
+    boardScene.add(boardGroup);
 
     highlightScene = create2DScene('quest-highlight');
     uiScene = create2DScene('quest-ui');
@@ -1307,7 +1031,6 @@ export function createQuestScreen(): QuestScreenModule {
 
       const m = getQuestLayout();
       const s = m.sprites;
-      const c = m.colors;
 
       if (charaStage) {
         const elapsed = frame - enterFrame;
@@ -1321,11 +1044,6 @@ export function createQuestScreen(): QuestScreenModule {
           currentHeroAnim = wantedAnim;
           void charaStage.play(wantedAnim, animStart);
         }
-      }
-
-      if (reqBoardMesh && misBoardMesh) {
-        reqBoardMesh.visible = activeTab === 'requests';
-        misBoardMesh.visible = activeTab === 'missingPersons';
       }
 
       const list = getActiveList();
@@ -1352,376 +1070,40 @@ export function createQuestScreen(): QuestScreenModule {
       clearSceneGroup(detailScene);
       batch.clear();
 
-      // Grid overlay
-      const gridSpr = getCampSprite(s.gridTex);
-      if (gridSpr) {
-        drawSprite(batch, gridSpr, {
-          x: m.board.gridX,
-          y: m.board.gridY,
-          scaleX: m.board.gridScaleX,
-          scaleY: m.board.gridScaleY,
-          color: c.gridOverlay,
-        });
+      const board = boardGroup;
+      if (board && board.userData.tab !== activeTab) {
+        clearSceneGroup(board);
+        board.userData.tab = activeTab;
+        listPage.drawBoard(board, activeTab);
+        const [red, green, blue] = QUEST_LIST.looks[activeTab].shape;
+        silhouetteMat?.uniforms.uColor.value.set(red, green, blue, 1);
       }
-
-      // Tab bar
-      const chevSpr = getCampSprite(s.tabChevron);
-      if (chevSpr) {
-        const cy = m.tabs.centerY - chevSpr.height * m.tabs.chevronScale * m.constants.half;
-        drawSprite(batch, chevSpr, {
-          x: m.tabs.chevronLeftX,
-          y: cy,
-          scaleX: m.tabs.chevronScale,
-          scaleY: m.tabs.chevronScale,
-          color: c.tabChevronRed,
-        });
-        drawSprite(batch, chevSpr, {
-          x: m.tabs.chevronRightX + chevSpr.width * m.tabs.chevronScale,
-          y: cy,
-          scaleX: -m.tabs.chevronScale,
-          scaleY: m.tabs.chevronScale,
-          color: c.tabChevronRed,
-        });
-      }
-      const lbSpr = getButtonSprite(s.btnLB);
-      if (lbSpr) {
-        drawSprite(batch, lbSpr, {
-          x: m.tabs.bumperLeftX - lbSpr.width * m.tabs.bumperScale * m.constants.half,
-          y: m.tabs.centerY - lbSpr.height * m.tabs.bumperScale * m.constants.half,
-          scaleX: m.tabs.bumperScale,
-          scaleY: m.tabs.bumperScale,
-          color: c.white,
-        });
-      }
-      const rbSpr = getButtonSprite(s.btnRB);
-      if (rbSpr) {
-        drawSprite(batch, rbSpr, {
-          x: m.tabs.bumperRightX - rbSpr.width * m.tabs.bumperScale * m.constants.half,
-          y: m.tabs.centerY - rbSpr.height * m.tabs.bumperScale * m.constants.half,
-          scaleX: m.tabs.bumperScale,
-          scaleY: m.tabs.bumperScale,
-          color: c.white,
-        });
-      }
-      const tabBgSpr = getCampSprite(s.tabBgPill);
-      if (tabBgSpr) {
-        drawSprite(batch, tabBgSpr, {
-          x: m.tabs.centerX - tabBgSpr.width * m.tabs.bgScaleX * m.constants.half,
-          y: m.tabs.centerY - tabBgSpr.height * m.tabs.bgScaleY * m.constants.half,
-          scaleX: m.tabs.bgScaleX,
-          scaleY: m.tabs.bgScaleY,
-          color: c.tabPillDark,
-        });
-      }
-
-      const questLayout = layout.DT_UILayout_CampQuest as Record<string, { X: number; Y: number }>;
-      const reqTabX = m.tabs.centerX + (questLayout.QUEST_TAB_REQUEST?.X ?? 0);
-      const misTabX = m.tabs.centerX + (questLayout.QUEST_TAB_MISSING?.X ?? 0);
-      const activePillSpr = getCampSprite(s.tabActivePill);
-      if (activePillSpr) {
-        const ax = activeTab === 'requests' ? reqTabX : misTabX;
-        drawSprite(batch, activePillSpr, {
-          x: ax - activePillSpr.width * m.tabs.pillScaleX * m.constants.half,
-          y: m.tabs.centerY - activePillSpr.height * m.tabs.pillScaleY * m.constants.half,
-          scaleX: m.tabs.pillScaleX,
-          scaleY: m.tabs.pillScaleY,
-          color: c.white,
-        });
-      }
-      const reqLabelSpr = getCampSprite(s.tabRequestsLabel);
-      if (reqLabelSpr) {
-        drawSprite(batch, reqLabelSpr, {
-          x: reqTabX - reqLabelSpr.width * m.constants.half,
-          y: m.tabs.centerY - reqLabelSpr.height * m.constants.half,
-          scaleX: MIN_SCALE,
-          scaleY: MIN_SCALE,
-          color: activeTab === 'requests' ? c.black : c.white,
-        });
-      }
-      const misLabelSpr = getCampSprite(s.tabMissingLabel);
-      if (misLabelSpr) {
-        drawSprite(batch, misLabelSpr, {
-          x: misTabX - misLabelSpr.width * m.constants.half,
-          y: m.tabs.centerY - misLabelSpr.height * m.constants.half,
-          scaleX: MIN_SCALE,
-          scaleY: MIN_SCALE,
-          color: activeTab === 'missingPersons' ? c.black : c.white,
-        });
-      }
-
-      // Column headers
-      const hdrTint = activeTab === 'requests' ? c.headerRequestsText : c.headerMissingText;
-      const sortTriSpr = getCampSprite(s.sortTriangle);
-      if (sortTriSpr) {
-        drawSprite(batch, sortTriSpr, {
-          x: m.list.sortTriX,
-          y: m.list.sortTriY,
-          scaleX: MIN_SCALE,
-          scaleY: MIN_SCALE,
-          color: c.sortTriangleBlue,
-        });
-      }
-      const sortLblSpr = getCampSprite(s.sortLabel);
-      if (sortLblSpr) {
-        drawSprite(batch, sortLblSpr, {
-          x: m.list.sortLabelX,
-          y: m.list.sortLabelY,
-          scaleX: MIN_SCALE,
-          scaleY: MIN_SCALE,
-          color: c.sortLabelBlue,
-        });
-      }
-      const colPairs: Array<[number, number]> = [
-        [s.colNo, m.list.headerNoX],
-        [activeTab === 'requests' ? s.colQuest : s.colName, m.list.headerTitleX],
-        [s.colDeadline, m.list.headerDeadlineX],
-        [s.colStatus, m.list.headerStatusX],
-      ];
-      for (const [sprIdx, hx] of colPairs) {
-        const spr = getCampSprite(sprIdx);
-        if (spr) {
-          drawSprite(batch, spr, {
-            x: hx,
-            y: m.list.headerY,
-            scaleX: MIN_SCALE,
-            scaleY: MIN_SCALE,
-            color: hdrTint,
-          });
-        }
-      }
-
-      // Scrollbar
+      listPage.clear();
       if (highlightScene) {
-        const trackGeom = makeSlantedRowQuad(
-          m.list.scrollbarX,
-          m.list.scrollbarY,
-          m.list.scrollbarWidth,
-          m.list.scrollbarTrackHeight,
-          0,
-          c.scrollbarTrack,
-        );
-        highlightScene.add(
-          new THREE.Mesh(
-            trackGeom,
-            new THREE.MeshBasicMaterial({
-              vertexColors: true,
-              transparent: true,
-              depthTest: false,
-              depthWrite: false,
-              side: THREE.DoubleSide,
-            }),
-          ),
-        );
-        const total = Math.max(1, list.length);
-        const isSmallList = total <= m.list.visibleRows;
-        const thumbH = isSmallList
-          ? m.list.scrollbarThumbMinHeight
-          : Math.max(
-              m.list.scrollbarThumbMinHeight,
-              (m.list.visibleRows / total) * m.list.scrollbarTrackHeight,
-            );
-        const maxSteps = Math.max(1, isSmallList ? total - 1 : total - m.list.visibleRows);
-        const stepPos = isSmallList ? cursorIdx : scrollIdx;
-        const thumbY =
-          m.list.scrollbarY +
-          (stepPos / maxSteps) * Math.max(0, m.list.scrollbarTrackHeight - thumbH);
-        const thumbGeom = makeSlantedRowQuad(
-          m.list.scrollbarX,
-          thumbY,
-          m.list.scrollbarWidth,
-          thumbH,
-          0,
-          c.scrollbarThumb,
-        );
-        highlightScene.add(
-          new THREE.Mesh(
-            thumbGeom,
-            new THREE.MeshBasicMaterial({
-              vertexColors: true,
-              transparent: true,
-              depthTest: false,
-              depthWrite: false,
-              side: THREE.DoubleSide,
-            }),
-          ),
-        );
-      }
-
-      // List rows
-      const maxVisible = Math.min(m.list.visibleRows, list.length - scrollIdx);
-      const rowUnselectedColor =
-        activeTab === 'requests' ? c.rowUnselectedRequestText : c.rowUnselectedMissingText;
-
-      for (let r = 0; r < maxVisible; r++) {
-        const item = list[scrollIdx + r];
-        const selected = scrollIdx + r === cursorIdx;
-        const rowY = m.list.firstRowY + r * m.list.rowPitch;
-        const textColor = selected ? c.rowSelectedText : rowUnselectedColor;
-
-        if (selected && highlightScene) {
-          const stripeGeom = makeSlantedRowQuad(
-            m.list.rowLeftX,
-            rowY - m.list.rowStripeHeight,
-            m.list.rowRightX - m.list.rowLeftX,
-            m.list.rowStripeHeight,
-            0,
-            c.rowSelectedStripePink,
-          );
-          const barGeom = makeSlantedRowQuad(
-            m.list.rowLeftX,
-            rowY,
-            m.list.rowRightX - m.list.rowLeftX,
-            m.list.rowHeight,
-            m.list.rowSlantWidth,
-            c.rowSelectedWhite,
-          );
-          const barMat = new THREE.MeshBasicMaterial({
-            vertexColors: true,
-            transparent: true,
-            depthTest: false,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-          });
-          highlightScene.add(new THREE.Mesh(barGeom, barMat));
-          highlightScene.add(new THREE.Mesh(stripeGeom, barMat));
-        }
-
-        if (item.kind === 'missingPersons' && item.isNew) {
-          const newSpr = getCampSprite(s.newBadge);
-          if (newSpr) {
-            drawSprite(batch, newSpr, {
-              x: m.list.newBadgeX,
-              y: rowY + m.list.newBadgeYOffset,
-              scaleX: m.list.newBadgeScale,
-              scaleY: m.list.newBadgeScale,
-              color: c.white,
-            });
-          }
-        }
-
-        drawQuestNumber(batch, item.questNo, m.list.noRightX, rowY + m.list.noDigitYOffset, textColor);
-
-        if (item.kind === 'missingPersons' && item.isNew) {
-          const unkSpr = getCampSprite(s.unknownName);
-          if (unkSpr) {
-            drawSprite(batch, unkSpr, {
-              x: m.list.titleX,
-              y: rowY + m.list.unknownTitleYOffset,
-              scaleX: m.list.unknownTitleScale,
-              scaleY: m.list.unknownTitleScale,
-              color: textColor,
-            });
-          }
-        } else if (item.titleText && textScene) {
-          textDrawer.draw(textScene, {
-            text: item.titleText,
-            x: m.list.titleX,
-            y: rowY + m.list.titleYOffset,
-            fontSize: m.list.titleFontSize,
-            lineHeight: m.list.titleFontSize,
-            maxWidth: m.list.deadlineCenterX - m.list.titleX - m.detail.titleRightMargin,
-            color: textColor,
-            bold: selected,
-          });
-        }
-
-        drawDeadline(
-          batch,
-          item.deadlineMonth,
-          item.deadlineDay,
-          m.list.deadlineCenterX,
-          rowY + m.list.deadlineYOffset,
-          textColor,
-        );
-
-        drawStatusPill(batch, item, selected, m.list.statusX, rowY + m.list.statusYOffset);
-      }
-
-      // Lower panel: Task / Last Sighted
-      const lowerHeadSpr = getCampSprite(
-        activeTab === 'requests' ? s.taskHeading : s.lastSightedHeading,
-      );
-      if (lowerHeadSpr) {
-        drawSprite(batch, lowerHeadSpr, {
-          x: m.lowerPanel.headingX,
-          y: m.lowerPanel.headingY,
-          scaleX: m.lowerPanel.headingScale,
-          scaleY: m.lowerPanel.headingScale,
-          color: c.headingCyan,
+        listPage.drawList(highlightScene, {
+          tab: activeTab,
+          items: list,
+          cursor: cursorIdx,
+          scroll: scrollIdx,
+          visible: m.list.visibleRows,
+          sortedByStatus: sortMode === 'no',
+          alpha: listAlpha(frame - enterFrame, tabChangeFrame > enterFrame ? frame - tabChangeFrame : null),
         });
-      }
-      const dotSpr = getCampSprite(s.bulletDot);
-      if (dotSpr) {
-        drawSprite(batch, dotSpr, {
-          x: m.lowerPanel.bulletX,
-          y: m.lowerPanel.bulletY,
-          scaleX: m.lowerPanel.bulletScale,
-          scaleY: m.lowerPanel.bulletScale,
-          color: c.white,
-        });
-      }
-      if (selectedItem) {
-        if (activeTab === 'missingPersons' && selectedItem.isNew) {
-          const dashLineSpr = getCampSprite(s.dashedLine);
-          if (dashLineSpr) {
-            drawSprite(batch, dashLineSpr, {
-              x: m.lowerPanel.dashedX,
-              y: m.lowerPanel.dashedY,
-              scaleX: m.lowerPanel.dashedScale,
-              scaleY: m.lowerPanel.dashedScale,
-              color: c.rowUnselectedMissingText,
-            });
-          }
-        } else if (selectedItem.taskText && textScene) {
-          textDrawer.draw(textScene, {
-            text: selectedItem.taskText,
-            x: m.lowerPanel.textX,
-            y: m.lowerPanel.textY,
-            fontSize: m.lowerPanel.textFontSize,
-            lineHeight: m.lowerPanel.lineHeight,
-            maxWidth: m.lowerPanel.textMaxWidth,
-            color: c.white,
-          });
-        }
       }
 
       // Guide & KeyHelp
-      const helpRootKey =
-        activeTab === 'requests' ? 'QUEST_HELP_REQUEST_ROOT' : 'QUEST_HELP_MISSING_ROOT';
-      const promptX = questLayout[helpRootKey]?.X ?? m.guide.guideLabelX;
-      const promptSpr = getCampSprite(
-        activeTab === 'requests' ? s.promptRequests : s.promptMissing,
+      const questLayout = layout.DT_UILayout_CampQuest as Record<string, { X: number; Y: number }>;
+      const help = questLayout[activeTab === 'requests' ? 'QUEST_HELP_REQUEST_ROOT' : 'QUEST_HELP_MISSING_ROOT'];
+      uiScene?.add(
+        guidePrompt.build(activeTab === 'requests' ? s.promptRequests : s.promptMissing, help?.X ?? 0, help?.Y ?? 0, (url) => textures.get(url) ?? null),
       );
-      if (promptSpr) {
-        drawSprite(batch, promptSpr, {
-          x: promptX,
-          y: m.guide.promptY,
-          scaleX: MIN_SCALE,
-          scaleY: MIN_SCALE,
-          color: c.white,
-        });
-      }
-      const guideLblSpr = getCampSprite(s.guideLabel);
-      if (guideLblSpr) {
-        drawSprite(batch, guideLblSpr, {
-          x: m.guide.guideLabelX,
-          y: m.guide.guideLabelY,
-          scaleX: MIN_SCALE,
-          scaleY: MIN_SCALE,
-          color: c.white,
-        });
-      }
-      const guideLineSpr = getCampSprite(s.guideLine);
-      if (guideLineSpr) {
-        drawSprite(batch, guideLineSpr, {
-          x: m.guide.guideLineX,
-          y: m.guide.guideLineY,
-          scaleX: m.guide.guideLineScaleX,
-          scaleY: m.guide.guideLineScaleY,
-          color: c.white,
-        });
-      }
-      drawQuestKeyHelpRow(batch, activeTab, sortMode, detailOpen);
+      const sort: KeyHelpEntry = { button: 'RT', label: sortMode === 'no' ? 'sortByNo' : 'sortByStatus', action: 'sort' };
+      const info: KeyHelpEntry = { button: 'Y', label: 'info', action: 'detail' };
+      const back: KeyHelpEntry = { button: 'A', label: detailOpen ? 'close' : 'back', action: 'cancel' };
+      drawKeyHelpBar(batch, detailOpen ? [back] : activeTab === 'requests' ? [sort, info, back] : [info, back, sort], {
+        y: m.guide.keyhelpY,
+        rightX: m.guide.keyhelpRightX,
+      });
 
       if (detailOpen) {
         renderDetailOverlay(selectedItem, frame);

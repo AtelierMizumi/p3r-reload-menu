@@ -36,7 +36,6 @@ export interface SystemTopItem {
   readonly menuSpriteIndex: number;
   readonly helpFgSpriteIndex: number;
   readonly helpBgSpriteIndex: number;
-  readonly brightTint: boolean;
 }
 
 export interface TutorialEntry {
@@ -147,7 +146,6 @@ interface SystemLayoutConstants {
     readonly menuGroupOrigin: { readonly x: number; readonly y: number };
     readonly menuSelectedScale: number;
     readonly hitMaxHeight: number;
-    readonly itemOffsetY: Record<SystemTopKey, number>;
   };
   readonly config: {
     readonly list: {
@@ -185,7 +183,6 @@ const TOP_ITEM_DEFS: ReadonlyArray<{
   readonly layoutKey: string;
   readonly paramKey: string;
   readonly cursorParamKey: string;
-  readonly brightTint: boolean;
 }> = [
   {
     key: 'TUTORIAL',
@@ -193,7 +190,6 @@ const TOP_ITEM_DEFS: ReadonlyArray<{
     layoutKey: 'TUTORIAL',
     paramKey: 'Tutorial',
     cursorParamKey: 'Tutorial',
-    brightTint: false,
   },
   {
     key: 'CONFIG',
@@ -201,7 +197,6 @@ const TOP_ITEM_DEFS: ReadonlyArray<{
     layoutKey: 'CONFIG',
     paramKey: 'Config',
     cursorParamKey: 'Config',
-    brightTint: true,
   },
   {
     key: 'DICTIONARY',
@@ -209,7 +204,6 @@ const TOP_ITEM_DEFS: ReadonlyArray<{
     layoutKey: 'DICTIONARY',
     paramKey: 'Dictionary',
     cursorParamKey: 'Dictionary',
-    brightTint: false,
   },
   {
     key: 'LOAD_DATA',
@@ -217,7 +211,6 @@ const TOP_ITEM_DEFS: ReadonlyArray<{
     layoutKey: 'DATALOAD',
     paramKey: 'Dataload',
     cursorParamKey: 'DataLoad',
-    brightTint: false,
   },
   {
     key: 'SAVE_DATA',
@@ -225,7 +218,6 @@ const TOP_ITEM_DEFS: ReadonlyArray<{
     layoutKey: 'DATASAVE',
     paramKey: 'Datasave',
     cursorParamKey: 'DataSave',
-    brightTint: true,
   },
   {
     key: 'REWIND',
@@ -233,7 +225,6 @@ const TOP_ITEM_DEFS: ReadonlyArray<{
     layoutKey: 'ROLLBACK',
     paramKey: 'Rollback',
     cursorParamKey: 'RollBack',
-    brightTint: false,
   },
   {
     key: 'RETURN_TO_TITLE',
@@ -241,7 +232,6 @@ const TOP_ITEM_DEFS: ReadonlyArray<{
     layoutKey: 'BACKTOTITLE',
     paramKey: 'Title',
     cursorParamKey: 'ReturnToTitle',
-    brightTint: false,
   },
 ];
 
@@ -261,14 +251,13 @@ function buildSystemTopItems(): readonly SystemTopItem[] {
     menuSpriteIndex: sp.menuItems[def.key],
     helpFgSpriteIndex: sp.menuHelp[def.key].fg,
     helpBgSpriteIndex: sp.menuHelp[def.key].bg,
-    brightTint: def.brightTint,
   }));
 }
 
 /** Ordered list of all 7 System Top menu items backed by DT_UILayout_CampSystem and SPR_UI_Camp. */
 export const SYSTEM_TOP_ITEMS: readonly SystemTopItem[] = buildSystemTopItems();
 
-/** Compute non-overlapping sprite and hit-region bounds for all 7 System Top menu items. */
+/** Where DT_UILayout_CampSystem puts the 7 menu words, which overlap by design, and their separate hit boxes. */
 export function computeSystemTopItemRects(selectedIndex: number): SystemTopItemRect[] {
   const ld = getLayoutData();
   const st = ld.systemTop;
@@ -290,10 +279,9 @@ export function computeSystemTopItemRects(selectedIndex: number): SystemTopItemR
       scaleX = textScaleVec?.X ?? st.menuSelectedScale;
       scaleY = textScaleVec?.Y ?? st.menuSelectedScale;
     }
-    const offsetY = st.itemOffsetY[item.key] ?? 0;
     const cx = st.menuGroupOrigin.x + (row?.X ?? 0);
-    const cy = st.menuGroupOrigin.y + (row?.Y ?? 0) + offsetY;
-    const angleDeg = -(row?.Angle ?? 0);
+    const cy = st.menuGroupOrigin.y + (row?.Y ?? 0);
+    const angleDeg = row?.Angle ?? 0;
     const rawW = spr?.width ?? fallbackPitch * 4;
     const rawH = spr?.height ?? fallbackPitch;
     const spriteWidth = rawW * scaleX;
@@ -367,7 +355,8 @@ export function buildTutorialTabs(): TutorialTab[] {
         const row = rowVal as { OpenFlagName?: string; SortID?: number };
         const nameRow = nameTable[rowKey] as { Name?: { LocalizedString?: string } } | undefined;
         const title = nameRow?.Name?.LocalizedString ?? '';
-        if (!title) continue;
+        // The table keeps one row per platform for some entries; the game lists each title once.
+        if (!title || entries.some((entry) => entry.title === title)) continue;
         const bmdKey = `BMD_Tutorial_${names.title}_${rowKey.padStart(pad3, '0')}`;
         entries.push({
           id: row.OpenFlagName ?? `${categoryId}_${rowKey}`,

@@ -2383,32 +2383,32 @@
         {
           "frame": 7573,
           "type": "anim-onset",
-          "value": "system.tutorial.down"
+          "value": "system.tutorial.nextTab"
         },
         {
           "frame": 7573,
           "type": "input",
-          "value": "down"
+          "value": "nextTab"
         },
         {
           "frame": 7613,
           "type": "anim-onset",
-          "value": "system.tutorial.down"
+          "value": "system.tutorial.nextTab"
         },
         {
           "frame": 7613,
           "type": "input",
-          "value": "down"
+          "value": "nextTab"
         },
         {
           "frame": 7636,
           "type": "anim-onset",
-          "value": "system.tutorial.down"
+          "value": "system.tutorial.nextTab"
         },
         {
           "frame": 7636,
           "type": "input",
-          "value": "down"
+          "value": "nextTab"
         },
         {
           "frame": 7641,
@@ -2418,12 +2418,12 @@
         {
           "frame": 7656,
           "type": "anim-onset",
-          "value": "system.tutorial.down"
+          "value": "system.tutorial.nextTab"
         },
         {
           "frame": 7656,
           "type": "input",
-          "value": "down"
+          "value": "nextTab"
         },
         {
           "frame": 7684,
@@ -2443,12 +2443,12 @@
         {
           "frame": 7700,
           "type": "anim-onset",
-          "value": "system.tutorial.nextTab"
+          "value": "system.tutorial.prevTab"
         },
         {
           "frame": 7700,
           "type": "input",
-          "value": "nextTab"
+          "value": "prevTab"
         },
         {
           "frame": 7705,
@@ -2458,12 +2458,12 @@
         {
           "frame": 7713,
           "type": "anim-onset",
-          "value": "system.tutorial.nextTab"
+          "value": "system.tutorial.prevTab"
         },
         {
           "frame": 7713,
           "type": "input",
-          "value": "nextTab"
+          "value": "prevTab"
         },
         {
           "frame": 7719,
@@ -2473,22 +2473,22 @@
         {
           "frame": 7725,
           "type": "anim-onset",
-          "value": "system.tutorial.nextTab"
+          "value": "system.tutorial.prevTab"
         },
         {
           "frame": 7725,
           "type": "input",
-          "value": "nextTab"
+          "value": "prevTab"
         },
         {
           "frame": 7735,
           "type": "anim-onset",
-          "value": "system.tutorial.down"
+          "value": "system.tutorial.prevTab"
         },
         {
           "frame": 7735,
           "type": "input",
-          "value": "down"
+          "value": "prevTab"
         },
         {
           "frame": 7740,
@@ -2498,12 +2498,12 @@
         {
           "frame": 7745,
           "type": "anim-onset",
-          "value": "system.tutorial.down"
+          "value": "system.tutorial.prevTab"
         },
         {
           "frame": 7745,
           "type": "input",
-          "value": "down"
+          "value": "prevTab"
         },
         {
           "frame": 7770,
@@ -2845,12 +2845,12 @@
         {
           "frame": 8512,
           "type": "anim-onset",
-          "value": "system.rewind.down"
+          "value": "system.rewind.up"
         },
         {
           "frame": 8512,
           "type": "input",
-          "value": "down"
+          "value": "up"
         },
         {
           "frame": 8517,
@@ -2860,12 +2860,12 @@
         {
           "frame": 8526,
           "type": "anim-onset",
-          "value": "system.rewind.down"
+          "value": "system.rewind.up"
         },
         {
           "frame": 8526,
           "type": "input",
-          "value": "down"
+          "value": "up"
         },
         {
           "frame": 8530,
@@ -2875,12 +2875,12 @@
         {
           "frame": 8539,
           "type": "anim-onset",
-          "value": "system.rewind.down"
+          "value": "system.rewind.up"
         },
         {
           "frame": 8539,
           "type": "input",
-          "value": "down"
+          "value": "up"
         },
         {
           "frame": 8544,
@@ -2890,12 +2890,12 @@
         {
           "frame": 8553,
           "type": "anim-onset",
-          "value": "system.rewind.down"
+          "value": "system.rewind.up"
         },
         {
           "frame": 8553,
           "type": "input",
-          "value": "down"
+          "value": "up"
         },
         {
           "frame": 8558,

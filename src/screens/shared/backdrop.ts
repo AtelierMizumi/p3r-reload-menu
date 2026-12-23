@@ -104,6 +104,8 @@ export interface CampBackdrop {
   buildHologramLayers(camera: THREE.OrthographicCamera): LayerDef[];
   update(frame: number, campEnterFrame: number, reducedMotion?: boolean): void;
   setThemeOverride(theme: CharacterThemeToken | null): void;
+  /** Show the shards of another row of DT_CampHologramTable, or none. */
+  setHologramRow(rowKey: string | null): void;
   dispose(): void;
 }
 
@@ -805,6 +807,20 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     ];
   }
 
+  let shownRow: string | null = config.hologramRowKey;
+  function setHologramRow(rowKey: string | null): void {
+    if (rowKey === shownRow) return;
+    shownRow = rowKey;
+    holoScene.visible = rowKey !== null;
+    const row = rowKey === null ? undefined : (params.DT_CampHologramTable[rowKey] as Record<string, number> | undefined);
+    if (!row) return;
+    for (const [name, value] of Object.entries(row)) {
+      const uniform = holoMat.uniforms[`u_${name}`];
+      if (uniform) uniform.value = value;
+    }
+    holoMat.uniforms.u_ColorOffset_Holo.value = rootMeas.backdrop.hologramColorOffsets[rowKey ?? ''] ?? 0;
+  }
+
   function buildHologramLayers(camera: THREE.OrthographicCamera): LayerDef[] {
     return [
       {
@@ -904,6 +920,7 @@ export function createCampBackdrop(config: CampBackdropConfig): CampBackdrop {
     buildHologramLayers,
     update,
     setThemeOverride,
+    setHologramRow,
     dispose,
   };
 }

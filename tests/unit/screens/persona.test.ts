@@ -233,7 +233,8 @@ describe('Camp Persona Screen Module (persona.list, persona.status, statusBackgr
       const width = inkRight - inkLeft;
       const right = st.arcanaCentreX + (width * st.arcanaScale) / 2;
       expect(right - width * st.arcanaScaleEquipped).toBeGreaterThan(st.card[0]);
-      expect(right).toBeLessThan(st.personaName[0] + 100);
+      // Footage f1677 puts the word's centre at -500: its widest ink ends about 102 px into the name.
+      expect(right).toBeLessThan(st.personaName[0] + 103);
     }
 
     // 2. Fallback growth skills for Lv 42 Seiryu (empty in fixture) while preserving non-empty fixture skills

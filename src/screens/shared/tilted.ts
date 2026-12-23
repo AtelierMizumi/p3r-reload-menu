@@ -66,7 +66,7 @@ export interface LabelFactory {
   /** Text in the game's font metrics; x is the left edge, or the centre when `centred`. */
   text(str: string, style: TextStyleDef, color: RgbaTuple, x: number, y: number, options?: LabelOptions): THREE.Mesh | null;
   /** The slanted L / R letter: white with a black outline, its outside edge filling the given box exactly. */
-  letter(str: string, box: readonly number[], outlinePx: number, alpha?: number): THREE.Mesh | null;
+  letter(str: string, box: readonly number[], outlinePx: number, alpha?: number, slant?: number): THREE.Mesh | null;
   dispose(): void;
 }
 
@@ -124,13 +124,13 @@ export function createLabelFactory(): LabelFactory {
         0,
       );
     },
-    letter(str, box, outlinePx, alpha = 1) {
+    letter(str, box, outlinePx, alpha = 1, slant = 0) {
       if (typeof document === 'undefined') return null;
       const [left, top, right, bottom] = box;
       const entry = letterEntry(str, outlinePx);
       if (!entry) return null;
       return createMesh2D(
-        texturedQuad(right - left, bottom - top),
+        texturedQuad(right - left, bottom - top, slant),
         createBasicMaterial2D({ map: entry.tex, opacity: alpha }),
         left,
         top,

@@ -3,7 +3,7 @@ import { measurements, meta, plg, sprites } from '../../generated';
 import type { RgbaTuple } from '../../render/color';
 import { createBasicMaterial2D, createMesh2D } from '../../render/compositor';
 import { buildPlgMesh } from '../../render/plg';
-import { createSpriteBatch, drawSprite } from '../../render/spr';
+import { createSpriteBatch, drawSprite, type SpriteBatch } from '../../render/spr';
 import type { TextStyleDef } from '../../render/text';
 import { evaluateAnimFrames, type EOneAnimType } from '../shared/easing';
 import { toPoints } from '../shared/polygon';
@@ -46,7 +46,7 @@ export interface SocialStatsLayout {
     readonly in: Span;
     readonly out: Span;
   };
-  readonly title: { readonly shape: string; readonly at: readonly number[]; readonly angleDeg: number; readonly from: readonly number[] };
+  readonly title: { readonly shape: string; readonly at: readonly number[]; readonly angleDeg: number; readonly from: readonly number[]; readonly out: Span };
   readonly circles: { readonly curve: EOneAnimType; readonly inFrames: number; readonly outFrames: number };
   readonly rings: { readonly growth: number; readonly width: number; readonly alpha: number; readonly up: number; readonly stay: number; readonly down: number; readonly interval: number };
   readonly words: { readonly angleDeg: number; readonly scale: number; readonly curve: EOneAnimType; readonly in: Span; readonly out: Span };
@@ -128,6 +128,12 @@ export function createSocialStatsPage(): {
     group.renderOrder = order;
     parent.add(group);
     return group;
+  };
+  // Sprites sort by their own group, so the group a batch hands out needs the order itself.
+  const spritesAt = (parent: THREE.Object3D, batch: SpriteBatch, order: number, resolve: (url: string) => THREE.Texture | null): void => {
+    const built = batch.buildMeshes(resolve);
+    built.renderOrder = order;
+    parent.add(built);
   };
   const polygon = (points: readonly number[], mat: THREE.Material): THREE.Mesh =>
     createMesh2D(new THREE.ShapeGeometry(new THREE.Shape(toPoints(points))), mat);
@@ -218,7 +224,7 @@ export function createSocialStatsPage(): {
       const spr = frames[index];
       if (spr) drawSprite(glowBatch, spr, { x: P.centre[0], y: P.centre[1], scaleX: size, scaleY: size, originX: HALF, originY: HALF, angleDeg: main.turn, color: [1, 1, 1, P.glowAlpha] });
     }
-    layer(root, SPRITES_ABOVE_SHAPES + 2).add(glowBatch.buildMeshes(resolveTexture));
+    spritesAt(root, glowBatch, SPRITES_ABOVE_SHAPES + 2, resolveTexture);
   }
 
   return {
@@ -239,15 +245,16 @@ export function createSocialStatsPage(): {
           const away = clock.closing ? to : from;
           return [at[0] + away[0] * (1 - settled), at[1] + away[1] * (1 - settled)];
         };
-        const shape = (name: string, at: readonly number[], scale: number, angleDeg: number): void => {
+        const shape = (name: string, at: readonly number[], scale: number, angleDeg: number, alpha = settled): void => {
           const found = shapes.filter((s) => s.name === name).pop();
-          if (found) words.add(place(createMesh2D(buildPlgMesh(found), material(WHITE, settled)), at, scale, angleDeg));
+          if (found) words.add(place(createMesh2D(buildPlgMesh(found), material(WHITE, alpha)), at, scale, angleDeg));
         };
         const word = (index: number, [x, y]: readonly number[]): void => {
           const spr = frames[index];
           if (spr) drawSprite(wordBatch, spr, { x, y, scaleX: W.scale, scaleY: W.scale, originX: HALF, originY: HALF, angleDeg: W.angleDeg, color: [1, 1, 1, settled] });
         };
-        shape(L.title.shape, moved(L.title.at, L.title.from, L.title.from), 1, L.title.angleDeg);
+        const titleAlpha = clock.closing ? 1 - ramp(clock.elapsed, L.title.out) : settled;
+        if (titleAlpha > 0) shape(L.title.shape, moved(L.title.at, L.title.from, L.title.from), 1, L.title.angleDeg, titleAlpha);
         for (const key of ORDER) {
           const S = L.stats[key];
           shape(`Status_${snapshot[key].rank}`, moved(S.digit, S.digitFrom, S.digitTo), W.scale, W.angleDeg);
@@ -257,13 +264,12 @@ export function createSocialStatsPage(): {
             word(L.max.sprite, moved([S.name[0] + dx, S.name[1] + dy], S.nameFrom, S.nameTo));
           }
         }
-        words.add(wordBatch.buildMeshes(resolveTexture));
+        spritesAt(root, wordBatch, words.renderOrder, resolveTexture);
       }
 
       const Q = L.pills;
       const pills = clock.closing ? 1 - ramp(clock.elapsed, Q.out) : ramp(clock.elapsed, Q.in);
       if (pills > 0) {
-        const group = layer(root, SPRITES_ABOVE_SHAPES + 2 + 2);
         const texts = layer(root, SPRITES_ABOVE_SHAPES + 2 + 3);
         for (const key of ORDER) {
           const { pill, pillSprite } = L.stats[key];
@@ -278,7 +284,7 @@ export function createSocialStatsPage(): {
           line.add(label);
           texts.add(line);
         }
-        group.add(pillBatch.buildMeshes(resolveTexture));
+        spritesAt(root, pillBatch, SPRITES_ABOVE_SHAPES + 2 + 2, resolveTexture);
       }
     },
     clear() {

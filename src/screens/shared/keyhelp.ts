@@ -6,7 +6,7 @@ import type { Action, GamepadBrand, InputDevice, PointerInput } from '../../engi
 import { pointInRect } from '../../engine/hitTest';
 
 export type KeyHelpButtonId = 'B' | 'A' | 'X' | 'Y' | 'DPAD';
-export type KeyHelpLabelId = 'confirm' | 'close' | 'back' | 'party' | 'stats' | 'checkJobs' | 'socialStats' | 'background' | 'viewSkillsAffinity' | 'personality';
+export type KeyHelpLabelId = 'confirm' | 'close' | 'back' | 'party' | 'stats' | 'checkJobs' | 'socialStats' | 'background' | 'viewSkillsAffinity' | 'personality' | 'info' | 'sortByNo' | 'sortByStatus';
 
 export type PlatformButtonRole =
   | KeyHelpButtonId
@@ -22,7 +22,7 @@ export type PlatformButtonRole =
   | 'BG';
 
 export interface KeyHelpEntry {
-  readonly button: KeyHelpButtonId;
+  readonly button: KeyHelpButtonId | 'RT';
   readonly label: KeyHelpLabelId;
   readonly action?: Action;
   /** Shown but not available on this page. */
@@ -88,6 +88,9 @@ export interface KeyHelpMetrics {
   readonly backgroundSpriteIndex: number;
   readonly viewSkillsAffinitySpriteIndex: number;
   readonly personalitySpriteIndex: number;
+  readonly infoSpriteIndex: number;
+  readonly sortByNoSpriteIndex: number;
+  readonly sortByStatusSpriteIndex: number;
   readonly dimmedAlpha: number;
   readonly buttonBIndex: number;
   readonly buttonAIndex: number;
@@ -216,6 +219,8 @@ function inferActionForKeyHelpEntry(entry: KeyHelpEntry): Action {
   if (entry.action) return entry.action;
   if (entry.label === 'party') return 'option';
   switch (entry.button) {
+    case 'RT':
+      return 'sort';
     case 'B':
       return 'confirm';
     case 'A':
@@ -363,7 +368,7 @@ export function inferActionForXsxButtonIndex(xsxIdx: number): Action {
   return 'confirm';
 }
 
-function getButtonSprite(button: KeyHelpButtonId, metrics: KeyHelpMetrics): SpriteDef {
+function getButtonSprite(button: KeyHelpButtonId | 'RT', metrics: KeyHelpMetrics): SpriteDef {
   return (
     getPlatformButtonSprite(button) ??
     sprites.SPR_UI_Keyhelp_Camp_Button_XSX.frames['0'][metrics.buttonBIndex]
@@ -383,6 +388,9 @@ function getLabelSprite(label: KeyHelpLabelId, metrics: KeyHelpMetrics): SpriteD
     background: metrics.backgroundSpriteIndex,
     viewSkillsAffinity: metrics.viewSkillsAffinitySpriteIndex,
     personality: metrics.personalitySpriteIndex,
+    info: metrics.infoSpriteIndex,
+    sortByNo: metrics.sortByNoSpriteIndex,
+    sortByStatus: metrics.sortByStatusSpriteIndex,
   };
   return frames[idxMap[label]];
 }
