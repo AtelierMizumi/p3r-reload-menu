@@ -10,6 +10,16 @@ export interface CampTextStyle {
 }
 
 export interface CampCommonMeasurement {
+  /** Arrows and letters beside the tabs of an upright page. */
+  readonly tabNav: {
+    readonly fillSprite: number;
+    readonly lineSprite: number;
+    readonly lineShift: readonly number[];
+    readonly turnDeg: number;
+    readonly red: readonly number[];
+    readonly letterOutlinePx: number;
+    readonly letterSlant: number;
+  };
   readonly textStyles: { readonly list: CampTextStyle; readonly body: CampTextStyle };
   readonly colors: {
     readonly white: RgbaTuple;

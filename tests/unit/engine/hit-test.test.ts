@@ -9,6 +9,7 @@ import { createItemScreen } from '../../../src/screens/item';
 import { createPersonaScreen } from '../../../src/screens/persona';
 import { createRootScreen } from '../../../src/screens/root';
 import { createStatsScreen } from '../../../src/screens/stats';
+import { computeSystemTopItemRects } from '../../../src/screens/system/data';
 import { createSystemScreen } from '../../../src/screens/system';
 
 describe('hitTest geometry and registry (BUG-INPUT-01)', () => {
@@ -104,8 +105,9 @@ describe('screen pointer hit-testing across key Camp screens', () => {
     fsm.setState('system.top', 300);
     system.setContext?.(mockApp);
     system.enter({ screenId: 'root', subStateId: 'root.idle', enteredAt: 200, frame: 200 }, 300);
-    system.onPointer?.({ type: 'move', x: 1420, y: 260 }, 301);
-    expect(system.getDebugState().topIndex).toBeGreaterThan(0);
+    const dictionary = computeSystemTopItemRects(0)[2];
+    system.onPointer?.({ type: 'move', x: dictionary.cx, y: dictionary.cy }, 301);
+    expect(system.getDebugState().topIndex).toBe(2);
 
     // Calendar day cell click
     fsm.setState('calendar.monthGrid', 400);

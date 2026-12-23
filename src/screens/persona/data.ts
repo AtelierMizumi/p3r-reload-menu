@@ -162,7 +162,9 @@ export interface PersonaMeasurements {
     readonly skillColsCount: number;
     readonly skillRowsPerCol: number;
     readonly theurgiaAttrSprites: Readonly<Record<'slash' | 'strike' | 'pierce' | 'fire' | 'ice' | 'elec' | 'wind' | 'light' | 'dark' | 'recovery' | 'support' | 'almighty' | 'ailment' | 'passive', number>>;
-    readonly theurgiaAttrIds: Readonly<Record<'slash' | 'strike' | 'pierce' | 'fire' | 'ice' | 'elec' | 'wind' | 'almighty' | 'light' | 'dark' | 'ailment' | 'recovery' | 'support' | 'passive', number>>;
+    readonly theurgiaAttrIds: Readonly<Record<'slash' | 'strike' | 'pierce' | 'fire' | 'ice' | 'elec' | 'wind' | 'almighty' | 'light' | 'dark' | 'recovery' | 'support' | 'passive', number>> & {
+      readonly ailment: readonly number[];
+    };
     readonly nextSkillSpriteIndex: number;
     readonly noneSpriteIndex: number;
     readonly statLabelBaseSprite: number;
@@ -240,7 +242,20 @@ export interface PersonaMeasurements {
     readonly statBarSkew: number;
     readonly statBarLength: number;
     readonly statBarShadow: readonly number[];
-    readonly bluePanels: readonly (readonly number[])[];
+    readonly blueSheet: readonly number[];
+    /** Square window in the blue sheet: centre x, centre y, centre-to-corner distance. */
+    readonly window: readonly number[];
+    readonly windowFrames: number;
+    readonly windowLineInset: number;
+    readonly windowLineWidth: number;
+    readonly wipeLeadFrames: number;
+    readonly kick: number;
+    readonly kickFrames: number;
+    readonly laterSkillMarks: number;
+    /** Blue edge around every affinity orb: how far it grows past the orb, and 0 for blue. */
+    readonly orbHalo: readonly (readonly number[])[];
+    readonly modelFadeWait: number;
+    readonly modelFadeFrames: number;
     readonly openWaitFrames: number;
     readonly openFrames: number;
     readonly openOffset: readonly number[];
@@ -435,7 +450,7 @@ export function resolveSkillInfo(skillId: string): ResolvedSkillInfo {
     [ids.almighty, sprs.almighty],
     [ids.light, sprs.light],
     [ids.dark, sprs.dark],
-    [ids.ailment, sprs.ailment],
+    ...ids.ailment.map((id) => [id, sprs.ailment] as const),
     [ids.recovery, sprs.recovery],
     [ids.support, sprs.support],
     [ids.passive, sprs.passive],
@@ -645,4 +660,40 @@ export function createRingGeometry(
 export function setBasicColor(mat: THREE.MeshBasicMaterial, rgba: RgbaTuple): void {
   const lin = srgbToLinearTuple(rgba);
   mat.color.setRGB(lin[0], lin[1], lin[2]);
+}
+
+export function createPersonaCapsuleGeometry(
+  cx: number,
+  cy: number,
+  width: number,
+  height: number,
+  radius: number,
+  leftSquare = false,
+): THREE.BufferGeometry {
+  const half = 1 / 2;
+  const r = Math.max(0, Math.min(radius, width * half, height * half));
+  const x0 = cx - (leftSquare ? 0 : width * half);
+  const x1 = x0 + width;
+  const y0 = cy - (leftSquare ? 0 : height * half);
+  const y1 = y0 + height;
+  const shape = new THREE.Shape();
+  if (leftSquare) {
+    shape.moveTo(x0, y0);
+    shape.lineTo(x1 - r, y0);
+    shape.quadraticCurveTo(x1, y0, x1, y0 + r);
+    shape.lineTo(x1, y1 - r);
+    shape.quadraticCurveTo(x1, y1, x1 - r, y1);
+    shape.lineTo(x0, y1);
+  } else {
+    shape.moveTo(x0 + r, y0);
+    shape.lineTo(x1 - r, y0);
+    shape.quadraticCurveTo(x1, y0, x1, y0 + r);
+    shape.lineTo(x1, y1 - r);
+    shape.quadraticCurveTo(x1, y1, x1 - r, y1);
+    shape.lineTo(x0 + r, y1);
+    shape.quadraticCurveTo(x0, y1, x0, y1 - r);
+    shape.lineTo(x0, y0 + r);
+    shape.quadraticCurveTo(x0, y0, x0 + r, y0);
+  }
+  return new THREE.ShapeGeometry(shape, 4);
 }

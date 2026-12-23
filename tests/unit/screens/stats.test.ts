@@ -267,9 +267,9 @@ describe('screen/stats (partyList, characterDetail, theurgy, personaDetail, soci
     fsm.setState('stats.theurgy', 3259);
     stats.enter({ screenId: 'stats', subStateId: 'stats.characterDetail', enteredAt: 2441, frame: 3259 }, 3259);
 
-    // Makoto has Cadenza and Jack Brothers
+    // Footage f3260, f3340, f3400: Makoto has Cadenza, Jack Brothers and King and I
     const makotoTheurgies = stats.getActiveTheurgies();
-    expect(makotoTheurgies.map((t) => t.name)).toEqual(['Cadenza', 'Jack Brothers']);
+    expect(makotoTheurgies.map((t) => t.name)).toEqual(['Cadenza', 'Jack Brothers', 'King and I']);
     expect(makotoTheurgies[0].characteristicName).toBe('Weakness Boost');
     expect(makotoTheurgies[0].flavorText).toContain('summoning a Persona');
 

@@ -3,6 +3,7 @@
   "footageId": "4d6x1CIgLSc",
   "frames": [440, 700],
   "notes": "Elements shared by Camp sub-screens, template-matched against footage frames 440 (Skill) and 700 (Item) in 1920x1080 logical space. The game draws UI sprites at scale 1; both screens give the same party row to within 1 px.",
+  "tabNav": { "fillSprite": 604, "lineSprite": 605, "lineShift": [9, -1], "turnDeg": 180, "red": [0.96, 0.1, 0.22], "letterOutlinePx": 2.8, "letterSlant": -0.15 },
   "textStyles": {
     "list": {
       "fontSize": 35,

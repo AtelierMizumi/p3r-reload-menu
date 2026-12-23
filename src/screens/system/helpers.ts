@@ -1,3 +1,4 @@
+import type { TextStyleDef } from '../../render/text';
 import * as THREE from 'three';
 import { fonts, measurements } from '../../generated';
 import type { PlgShapeDef } from '../../generated/plg';
@@ -38,6 +39,10 @@ export interface SystemLayoutMeasurement {
     readonly timeOfDayIndexMap: Record<string, number>;
   };
   readonly colors: {
+    readonly itemTints: Readonly<Record<string, RgbaTuple>>;
+    readonly wordGrey: RgbaTuple;
+    readonly wordLine: RgbaTuple;
+    readonly rewindTint: RgbaTuple;
     readonly white: RgbaTuple;
     readonly black: RgbaTuple;
     readonly unselectedCyan: RgbaTuple;
@@ -51,28 +56,12 @@ export interface SystemLayoutMeasurement {
     readonly topBlueArc: RgbaTuple;
     readonly topNumGrey: RgbaTuple;
     readonly plgWatermarkGrey: RgbaTuple;
-    readonly tutorialBoardBattle: RgbaTuple;
-    readonly tutorialBoardDungeon: RgbaTuple;
-    readonly tutorialBoardDaily: RgbaTuple;
-    readonly tutorialBoardCombine: RgbaTuple;
-    readonly tutorialBoardSystem: RgbaTuple;
-    readonly tabPillDark: RgbaTuple;
-    readonly tabChevronRed: RgbaTuple;
-    readonly listBulletCyan: RgbaTuple;
     readonly scrollbarTrack: RgbaTuple;
     readonly scrollbarThumb: RgbaTuple;
     readonly configBoardNavy: RgbaTuple;
     readonly mp3GlowCyan: RgbaTuple;
-    readonly shardDark: RgbaTuple;
-    readonly shardMagenta: RgbaTuple;
-    readonly dictionaryDarkBg: RgbaTuple;
-    readonly dictionaryEdgeBand: RgbaTuple;
     readonly rewindSlotNavy: RgbaTuple;
     readonly rewindSlotTextBlue: RgbaTuple;
-    readonly rewindSelectedDateBlue: RgbaTuple;
-    readonly rewindSelectedLocBg: RgbaTuple;
-    readonly rewindMoonGold: RgbaTuple;
-    readonly rewindDifficultyGrey: RgbaTuple;
     readonly dialogBackdrop: RgbaTuple;
     readonly dialogCardBg: RgbaTuple;
     readonly dialogTitleCyan: RgbaTuple;
@@ -80,16 +69,8 @@ export interface SystemLayoutMeasurement {
   readonly sprites: {
     readonly commandLabelFg: number;
     readonly commandLabelBg: number;
-    readonly commandLineFg: number;
-    readonly commandLineBg: number;
-    readonly guideLabelFg: number;
-    readonly guideLabelBg: number;
-    readonly guideLine: number;
     readonly tabBgPill: number;
     readonly tabActivePill: number;
-    readonly tabChevron: number;
-    readonly btnLB: number;
-    readonly btnRB: number;
     readonly bulletDot: number;
     readonly tutorialPromptFg: number;
     readonly tutorialPromptBg: number;
@@ -129,8 +110,9 @@ export interface SystemLayoutMeasurement {
   readonly systemTop: {
     readonly menuGroupOrigin: { readonly x: number; readonly y: number };
     readonly menuSelectedScale: number;
+    /** Where the cursor triangle stands from its word, per item. */
+    readonly cursorShift: Readonly<Record<string, readonly number[]>>;
     readonly hitMaxHeight: number;
-    readonly itemOffsetY: Record<string, number>;
     readonly blueArc: { readonly x: number; readonly y: number; readonly scale: number };
     readonly whiteArc: { readonly x: number; readonly y: number; readonly scale: number };
     readonly systemPlg: { readonly x: number; readonly y: number; readonly scale: number };
@@ -152,24 +134,10 @@ export interface SystemLayoutMeasurement {
       readonly appearStartFrame: number;
       readonly appearEndFrame: number;
     };
-    readonly commandHelp: {
-      readonly commandX: number;
-      readonly commandY: number;
-      readonly commandScale: number;
-      readonly lineX: number;
-      readonly lineY: number;
-      readonly lineScaleX: number;
-      readonly lineScaleY: number;
-      readonly helpOffsetX: number;
-      readonly helpOffsetY: number;
-      readonly helpScale: number;
-    };
     readonly keyhelpY: number;
     readonly keyhelpRightX: number;
   };
   readonly tutorial: {
-    readonly whiteTopWedgeVertices: readonly number[];
-    readonly darkBoardVertices: readonly number[];
     readonly watermark: {
       readonly plgName: string;
       readonly x: number;
@@ -179,62 +147,21 @@ export interface SystemLayoutMeasurement {
       readonly angleDeg: number;
     };
     readonly tabs: {
-      readonly bgX: number;
-      readonly bgY: number;
-      readonly bgScaleX: number;
-      readonly bgScaleY: number;
       readonly chevronLeftX: number;
       readonly bumperLeftX: number;
       readonly bumperRightX: number;
       readonly chevronRightX: number;
       readonly chevronY: number;
-      readonly bumperY: number;
-      readonly chevronScale: number;
-      readonly bumperScale: number;
-      readonly firstCenterX: number;
-      readonly pitchX: number;
-      readonly y: number;
-      readonly pillScaleX: number;
-      readonly pillScaleY: number;
-      readonly labelScale: number;
     };
     readonly list: {
       readonly startY: number;
       readonly rowPitchY: number;
       readonly pillLeftX: number;
       readonly pillRightX: number;
-      readonly pillHeight: number;
-      readonly pillSlant: number;
-      readonly redStripeHeight: number;
-      readonly bulletX: number;
-      readonly bulletYOffset: number;
-      readonly bulletScale: number;
-      readonly textX: number;
-      readonly textYOffset: number;
-      readonly fontSize: number;
-      readonly maxWidth: number;
-      readonly scrollbarX: number;
-      readonly scrollbarY: number;
-      readonly scrollbarWidth: number;
-      readonly scrollbarTrackHeight: number;
-      readonly scrollbarThumbMinHeight: number;
-    };
-    readonly guide: {
-      readonly promptOffsetY: number;
-      readonly guideLabelX: number;
-      readonly guideLabelY: number;
-      readonly guideLineX: number;
-      readonly guideLineY: number;
-      readonly guideLineScaleX: number;
-      readonly guideLineScaleY: number;
-      readonly keyhelpRightX: number;
-      readonly keyhelpY: number;
-      readonly shadowOffsetX?: number;
-      readonly shadowOffsetY?: number;
     };
   };
   readonly config: {
-    readonly blueBoard: { readonly x: number; readonly y: number; readonly scale: number; readonly angleDeg?: number };
+    readonly blueBoard: { readonly points: readonly number[] };
     readonly whiteBoard: { readonly x: number; readonly y: number; readonly scale: number };
     readonly configPlg: { readonly x: number; readonly y: number; readonly scale: number };
     readonly bgmPlg: { readonly x: number; readonly y: number; readonly scale: number };
@@ -260,21 +187,20 @@ export interface SystemLayoutMeasurement {
       readonly radiusY: number;
       readonly opacity: number;
     };
-    readonly shards?: ReadonlyArray<{
-      readonly points: readonly number[];
-      readonly tint: 'dark' | 'magenta' | 'cyan';
-    }>;
     readonly info: {
       readonly badgeX: number;
       readonly badgeY: number;
       readonly badgeScale: number;
       readonly textX: number;
       readonly textY: number;
-      readonly fontSize: number;
-      readonly maxWidth: number;
+      readonly style: TextStyleDef;
     };
     readonly list: {
       readonly startY: number;
+      /** The option rows of one category stand closer than the categories. */
+      readonly detailRowPitchY: number;
+      readonly detailPillHeight: number;
+      readonly detailTextYOffset: number;
       readonly rowPitchY: number;
       readonly pillLeftX: number;
       readonly pillRightX: number;
@@ -297,24 +223,8 @@ export interface SystemLayoutMeasurement {
       readonly detailPillRightX: number;
       readonly maxWidth: number;
     };
-    readonly guide: {
-      readonly promptOffsetY?: number;
-      readonly guideLabelX: number;
-      readonly guideLabelY: number;
-      readonly guideLineX: number;
-      readonly guideLineY: number;
-      readonly guideLineScaleX: number;
-      readonly guideLineScaleY: number;
-      readonly keyhelpRightX: number;
-      readonly keyhelpY: number;
-      readonly shadowOffsetX?: number;
-      readonly shadowOffsetY?: number;
-    };
   };
   readonly dictionary: {
-    readonly darkBoardVertices: readonly number[];
-    readonly rightEdgeBandVertices: readonly number[];
-    readonly whiteTopWedgeVertices: readonly number[];
     readonly watermark: {
       readonly plgName: string;
       readonly x: number;
@@ -327,20 +237,6 @@ export interface SystemLayoutMeasurement {
       readonly rowPitchY: number;
       readonly pillLeftX: number;
       readonly pillRightX: number;
-      readonly pillHeight: number;
-      readonly redStripeHeight: number;
-      readonly bulletX: number;
-      readonly bulletYOffset: number;
-      readonly bulletScale: number;
-      readonly textX: number;
-      readonly textYOffset: number;
-      readonly fontSize: number;
-      readonly maxWidth: number;
-      readonly scrollbarX: number;
-      readonly scrollbarY: number;
-      readonly scrollbarWidth: number;
-      readonly scrollbarTrackHeight: number;
-      readonly scrollbarThumbMinHeight: number;
     };
     readonly detailPanel: {
       readonly x: number;
@@ -352,21 +248,9 @@ export interface SystemLayoutMeasurement {
       readonly bodyFontSize: number;
       readonly lineHeight: number;
     };
-    readonly guide: {
-      readonly promptOffsetY?: number;
-      readonly guideLabelX: number;
-      readonly guideLabelY: number;
-      readonly guideLineX: number;
-      readonly guideLineY: number;
-      readonly guideLineScaleX: number;
-      readonly guideLineScaleY: number;
-      readonly keyhelpRightX: number;
-      readonly keyhelpY: number;
-      readonly shadowOffsetX?: number;
-      readonly shadowOffsetY?: number;
-    };
   };
   readonly readingModal: {
+    readonly slant: number;
     readonly cardX: number;
     readonly cardY: number;
     readonly cardW: number;
@@ -381,13 +265,14 @@ export interface SystemLayoutMeasurement {
     readonly lineHeight: number;
   };
   readonly saveLoadRewind: {
-    readonly topWhiteWedgeVertices: readonly number[];
     readonly watermark: {
       readonly x: number;
       readonly y: number;
       readonly scaleX: number;
       readonly scaleY: number;
       readonly angleDeg: number;
+      /** How far the outline copy stands from the grey word. */
+      readonly lineShift: readonly number[];
     };
     readonly slots: {
       readonly startX: number;
@@ -395,79 +280,6 @@ export interface SystemLayoutMeasurement {
       readonly pitchY: number;
       readonly unselectedWidth: number;
       readonly unselectedHeight: number;
-      readonly selectedLeftX: number;
-      readonly selectedRightX: number;
-      readonly selectedHeight: number;
-      readonly selectedYOffset: number;
-      readonly selectedBlueSplitTopX: number;
-      readonly selectedBlueSplitBotX: number;
-      readonly redStripeHeight: number;
-      readonly cornerTriOffsetX: number;
-      readonly cornerTriOffsetY: number;
-      readonly cornerTriScale: number;
-      readonly slotNumOffsetX: number;
-      readonly slotNumOffsetY: number;
-      readonly slotNumFontSize: number;
-      readonly monthOffsetX: number;
-      readonly monthOffsetY: number;
-      readonly monthScale: number;
-      readonly dayOffsetX: number;
-      readonly dayOffsetY: number;
-      readonly dayScale: number;
-      readonly dayDigitAdvance: number;
-      readonly weekdayTriOffsetX: number;
-      readonly weekdayTriOffsetY: number;
-      readonly weekdayTriScale: number;
-      readonly weekdayLabelOffsetX: number;
-      readonly weekdayLabelOffsetY: number;
-      readonly weekdayLabelScale: number;
-      readonly timeOfDayOffsetX: number;
-      readonly timeOfDayOffsetY: number;
-      readonly timeOfDayScale: number;
-      readonly moonOffsetX: number;
-      readonly moonOffsetY: number;
-      readonly moonScale: number;
-      readonly locationBarOffsetX: number;
-      readonly locationBarOffsetY: number;
-      readonly locationBarScaleX: number;
-      readonly locationBarScaleY: number;
-      readonly locationTextOffsetX: number;
-      readonly locationTextOffsetY: number;
-      readonly locationFontSize: number;
-      readonly lvLabelOffsetX: number;
-      readonly lvLabelOffsetY: number;
-      readonly lvLabelScale: number;
-      readonly lvDigitOffsetX: number;
-      readonly lvDigitOffsetY: number;
-      readonly lvDigitScale: number;
-      readonly lvDigitAdvance: number;
-      readonly playerNameOffsetX: number;
-      readonly playerNameOffsetY: number;
-      readonly playerNameFontSize: number;
-      readonly playTimeLabelOffsetX: number;
-      readonly playTimeLabelOffsetY: number;
-      readonly playTimeLabelScale: number;
-      readonly playTimeDigitOffsetX: number;
-      readonly playTimeDigitOffsetY: number;
-      readonly playTimeDigitScale: number;
-      readonly playTimeDigitAdvance: number;
-      readonly playTimeColonAdvance: number;
-      readonly difficultyOffsetX: number;
-      readonly difficultyOffsetY: number;
-      readonly difficultyScale: number;
-    };
-    readonly guide: {
-      readonly promptOffsetY: number;
-      readonly guideLabelX: number;
-      readonly guideLabelY: number;
-      readonly guideLineX: number;
-      readonly guideLineY: number;
-      readonly guideLineScaleX: number;
-      readonly guideLineScaleY: number;
-      readonly keyhelpRightX: number;
-      readonly keyhelpY: number;
-      readonly shadowOffsetX?: number;
-      readonly shadowOffsetY?: number;
     };
   };
   readonly returnToTitle: {

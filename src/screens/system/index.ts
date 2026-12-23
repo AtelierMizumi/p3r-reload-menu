@@ -1,3 +1,7 @@
+import type { CampWipeKind } from '../shared/campWipe';
+import { createGuidePrompt } from '../shared/guidePrompt';
+import { createLabelFactory } from '../shared/tilted';
+import { bandEdge, createSystemPages, sheetBetween, SYSTEM_PAGES, type PageClock } from './pages';
 import * as THREE from 'three';
 import type { P3RApp, ScreenModule } from '../../app';
 import type { AudioSettings } from '../../audio/engine';
@@ -18,7 +22,6 @@ import type { RgbaTuple } from '../../render/color';
 import {
   create2DCamera,
   create2DScene,
-  createBasicMaterial2D,
   createCompositor,
   createFullscreenQuadGeometry,
   createImageTexture,
@@ -26,18 +29,15 @@ import {
   type Compositor,
   type LayerDef,
 } from '../../render/compositor';
-import { createMaterial } from '../../render/materials';
 import { createPlgMaterial } from '../../render/plg';
-import { createSpriteBatch, drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
+import { createSpriteBatch, drawSprite, type SpriteDef } from '../../render/spr';
 import { BACKDROP_FINAL_TARGET, createCampBackdrop, type CampBackdrop } from '../shared/backdrop';
 import { evaluateAnimFrames } from '../shared/easing';
 import {
   clearKeyHelpHitRegions,
   drawKeyHelpBar,
-  drawSpriteWithShadow,
   getKeyHelpGlyphPlatform,
   getKeyHelpTextureUrls,
-  getPlatformButtonSprite,
 } from '../shared/keyhelp';
 import {
   SYSTEM_TOP_ITEMS,
@@ -89,10 +89,22 @@ void main() {
 
 const CONFIG_BG_COPY_FRAG = /* glsl */ `
 uniform sampler2D uTex;
+uniform float uRecolor;
+uniform float uShade;
+uniform float uShadeRate;
+uniform vec4 uShadeTop;
+uniform vec4 uShadeBottom;
+uniform vec3 uLift;
+uniform vec3 uGain;
+uniform vec3 uWater;
+uniform vec2 uWaterSpan;
 varying vec2 vUv;
 void main() {
   vec4 raw = texture2D(uTex, vUv);
-  vec3 lin = pow(max(raw.rgb, vec3(0.0)), vec3(2.2));
+  vec3 tone = uLift + raw.r * uGain + uWater * smoothstep(uWaterSpan.x, uWaterSpan.y, raw.g);
+  vec4 shade = mix(uShadeTop, uShadeBottom, clamp((1.0 - vUv.y) * uShadeRate, 0.0, 1.0)) * vec4(1.0, 1.0, 1.0, uShade);
+  vec3 seen = mix(mix(raw.rgb, tone, uRecolor), shade.rgb, shade.a);
+  vec3 lin = pow(max(seen, vec3(0.0)), vec3(2.2));
   gl_FragColor = vec4(lin, 1.0);
 }
 `;
@@ -182,9 +194,6 @@ function srgbToLinearTuple(rgba: RgbaTuple): RgbaTuple {
   return [col.r, col.g, col.b, rgba[3]];
 }
 
-function scaleTupleAlpha(rgba: RgbaTuple, alpha: number): RgbaTuple {
-  return [rgba[0], rgba[1], rgba[2], rgba[3] * alpha];
-}
 
 function clearSceneObjects(scene: THREE.Scene): void {
   while (scene.children.length > 0) {
@@ -209,13 +218,7 @@ function getCampSprite(index: number): SpriteDef | undefined {
   return sprites.SPR_UI_Camp.frames['0']?.[index];
 }
 
-function getSaveLoadSprite(index: number): SpriteDef | undefined {
-  return sprites.SPR_UI_SaveLoad_00.frames['0']?.[index];
-}
 
-function getButtonSprite(index: number): SpriteDef | undefined {
-  return getPlatformButtonSprite(index);
-}
 
 function findCampPlg(name: string): PlgShapeDef | undefined {
   return plg.PLG_UI_Camp.shapes.find((s) => s.name === name);
@@ -240,6 +243,16 @@ export function createSystemScreen(): SystemScreenModule {
   let charaPromise: Promise<void> | null = null;
 
   const textCache = createSystemTextCache();
+  const labels = createLabelFactory();
+  const guidePrompt = createGuidePrompt();
+  const pages = createSystemPages(resolveTexture);
+  /** Last cursor move inside a list and last tab change: when, and what stood there before. */
+  let moveFrame = 0;
+  let moveFrom = 0;
+  let tabFrame = 0;
+  let tabFrom = 0;
+  /** Drawing the page a bubble wipe is leaving. */
+  let isLeavingPage = false;
   const baseBatch = createSpriteBatch();
   const selectedOutsideBatch = createSpriteBatch();
   const selectedBatch = createSpriteBatch();
@@ -269,7 +282,18 @@ export function createSystemScreen(): SystemScreenModule {
 
   const configBgCopyGeom = createFullscreenQuadGeometry(meta.logicalWidth, meta.logicalHeight);
   const configBgCopyMat = new THREE.ShaderMaterial({
-    uniforms: { uTex: { value: null } },
+    uniforms: {
+      uTex: { value: null },
+      uRecolor: { value: 0 },
+      uShade: { value: 0 },
+      uShadeRate: { value: meta.logicalHeight / SYSTEM_PAGES.shade.span },
+      uShadeTop: { value: SYSTEM_PAGES.shade.top },
+      uShadeBottom: { value: SYSTEM_PAGES.shade.bottom },
+      uLift: { value: SYSTEM_PAGES.recolor.lift },
+      uGain: { value: SYSTEM_PAGES.recolor.gain },
+      uWater: { value: SYSTEM_PAGES.recolor.water },
+      uWaterSpan: { value: SYSTEM_PAGES.recolor.waterSpan },
+    },
     vertexShader: SYSTEM_VERT,
     fragmentShader: CONFIG_BG_COPY_FRAG,
     blending: THREE.NoBlending,
@@ -325,7 +349,6 @@ export function createSystemScreen(): SystemScreenModule {
   let currentSubState: SubStateId = 'system.top';
   let campOpenFrame = 0;
   let enterFrame = 0;
-  let cursorAnimFrame = 0;
   let topIndex = 0;
   let tutorialTabIndex = 0;
   let tutorialCursor = 0;
@@ -488,11 +511,12 @@ export function createSystemScreen(): SystemScreenModule {
     if (!charaStage) return;
     const { systemTop, config } = getSystemLayout();
     const isConfig = currentSubState === 'system.config' || currentSubState === 'system.configDetail';
-    const isBgm = currentSubState === 'system.configDetail' && configCategories[configCategoryIndex]?.id === 'CFG_24';
+    const isDetail = currentSubState === 'system.configDetail';
     const clips = !isConfig
       ? { entry: systemTop.hero.animIn, loop: systemTop.hero.animLoop, frames: systemTop.hero.animInFrames }
-      : isBgm
-        ? { entry: config.hero.animBgmIn, loop: config.hero.animBgmLoop, frames: config.hero.animBgmInFrames }
+      : isDetail
+        ? // The option rows keep the CONFIG pose: the sound clips walk across them and no footage shows how the game frames that.
+          { entry: config.hero.animLoop, loop: config.hero.animLoop, frames: 0 }
         : { entry: config.hero.animIn, loop: config.hero.animLoop, frames: config.hero.animInFrames };
     const entering = !skipEntry && frame - enterFrame < clips.frames;
     const anim = entering ? clips.entry : clips.loop;
@@ -595,7 +619,7 @@ export function createSystemScreen(): SystemScreenModule {
             if (!charaStage || !charaBlitMat || !charaBlitMesh || !charaBlitMesh.visible) return;
             const isConfig = currentSubState === 'system.config' || currentSubState === 'system.configDetail';
             charaStage.setBackdropTexture(
-              ctx.getTargetTexture(isConfig ? CONFIG_BG_TARGET : SYSTEM_TOP_BG_TARGET),
+              ctx.getTargetTexture(SYSTEM_TOP_BG_TARGET),
               true,
             );
             charaStage.setBackdropOffsetPx(charaBlitMesh.position.x, charaBlitMesh.position.y);
@@ -675,21 +699,8 @@ export function createSystemScreen(): SystemScreenModule {
     const elapsed = Math.max(0, frame - enterFrame);
     const sysParams = getCampParamSystem();
 
-    subBgScene.add(
-      createMesh2D(
-        createTopDownRectGeometry(meta.logicalWidth, meta.logicalHeight, srgbToLinearTuple(c.backdropTint)),
-        new THREE.MeshBasicMaterial({
-          vertexColors: true,
-          transparent: true,
-          depthTest: false,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        }),
-        0,
-        0,
-        0,
-      ),
-    );
+    configBgBlitMesh.visible = true;
+    configBgCopyMat.uniforms.uRecolor.value = 1;
 
     const aoT = evaluateAnimFrames(
       String(sysParams.SystemTopInAoItaAnimType ?? 'CurveUp2'),
@@ -762,11 +773,8 @@ export function createSystemScreen(): SystemScreenModule {
     const triangles = getCampSystemTriangles();
     const sysParams = getCampParamSystem();
 
-    const unselectedCyan = srgbToLinearTuple(c.unselectedCyan);
-    const brightIceCyan = srgbToLinearTuple(c.brightIceCyan);
     const selectedRed = srgbToLinearTuple(c.selectedRed);
     const whiteLin = srgbToLinearTuple(c.white);
-    const shadowLin = srgbToLinearTuple(c.helpShadow);
 
     const half = m.constants.half;
     const itemRects = computeSystemTopItemRects(topIndex);
@@ -790,7 +798,7 @@ export function createSystemScreen(): SystemScreenModule {
           angleDeg,
           originX: half,
           originY: half,
-          color: item.brightTint ? brightIceCyan : unselectedCyan,
+          color: srgbToLinearTuple(c.itemTints[item.key] ?? c.unselectedCyan),
         });
       } else {
         const tsx = rect.scaleX;
@@ -804,7 +812,7 @@ export function createSystemScreen(): SystemScreenModule {
           angleDeg,
           originX: half,
           originY: half,
-          color: whiteLin,
+          color: srgbToLinearTuple(c.black),
         });
         drawSprite(selectedBatch, spr, {
           x: itemX,
@@ -821,6 +829,7 @@ export function createSystemScreen(): SystemScreenModule {
           | { readonly X?: number; readonly Y?: number }
           | undefined;
         const curAngle = Number(sysParams[`Edit_CursorOn_${item.cursorParamKey}_Cursor_Angle`] ?? 0);
+        const [shiftX, shiftY] = m.systemTop.cursorShift[item.key] ?? [0, 0];
         const csx = curScaleVec?.X ?? 1;
         const csy = curScaleVec?.Y ?? 1;
 
@@ -834,7 +843,7 @@ export function createSystemScreen(): SystemScreenModule {
             depthWrite: false,
             side: THREE.DoubleSide,
           });
-          topRedCursorScene.add(createMesh2D(redGeom, redMat, itemX, itemY, 0));
+          topRedCursorScene.add(createMesh2D(redGeom, redMat, itemX + shiftX, itemY + shiftY, 0));
         }
         const triWhite = triangles[item.cursorWhiteKey];
         if (triWhite) {
@@ -846,475 +855,83 @@ export function createSystemScreen(): SystemScreenModule {
             depthWrite: false,
             side: THREE.DoubleSide,
           });
-          topWhiteCursorScene.add(createMesh2D(whiteGeom, whiteMat, itemX, itemY, 0));
+          topWhiteCursorScene.add(createMesh2D(whiteGeom, whiteMat, itemX + shiftX, itemY + shiftY, 0));
         }
 
-        // Command badge and contextual description line
-        const ch = m.systemTop.commandHelp;
-        const cmdLineBg = getCampSprite(s.commandLineBg);
-        const cmdLineFg = getCampSprite(s.commandLineFg);
-        const cmdLblBg = getCampSprite(s.commandLabelBg);
-        const cmdLblFg = getCampSprite(s.commandLabelFg);
-        if (cmdLineBg) {
-          drawSprite(overlayBatch, cmdLineBg, {
-            x: ch.lineX,
-            y: ch.lineY,
-            scaleX: ch.lineScaleX,
-            scaleY: ch.lineScaleY,
-            color: shadowLin,
-          });
-        }
-        if (cmdLineFg) {
-          drawSprite(overlayBatch, cmdLineFg, {
-            x: ch.lineX,
-            y: ch.lineY,
-            scaleX: ch.lineScaleX,
-            scaleY: ch.lineScaleY,
-            color: whiteLin,
-          });
-        }
-        if (cmdLblBg) {
-          drawSprite(overlayBatch, cmdLblBg, {
-            x: ch.commandX,
-            y: ch.commandY,
-            scaleX: ch.commandScale,
-            scaleY: ch.commandScale,
-            color: shadowLin,
-          });
-        }
-        if (cmdLblFg) {
-          drawSprite(overlayBatch, cmdLblFg, {
-            x: ch.commandX,
-            y: ch.commandY,
-            scaleX: ch.commandScale,
-            scaleY: ch.commandScale,
-            color: whiteLin,
-          });
-        }
-
-        const helpPos = layoutRows[item.helpPosKey];
-        const helpBg = getCampSprite(item.helpBgSpriteIndex);
-        const helpFg = getCampSprite(item.helpFgSpriteIndex);
-        const hx = (helpPos?.X ?? 0) + ch.helpOffsetX;
-        const hy = (helpPos?.Y ?? 0) + ch.helpOffsetY;
-        if (helpBg) {
-          drawSprite(overlayBatch, helpBg, {
-            x: hx,
-            y: hy,
-            scaleX: ch.helpScale,
-            scaleY: ch.helpScale,
-            color: shadowLin,
-          });
-        }
-        if (helpFg) {
-          drawSprite(overlayBatch, helpFg, {
-            x: hx,
-            y: hy,
-            scaleX: ch.helpScale,
-            scaleY: ch.helpScale,
-            color: whiteLin,
-          });
-        }
+        const help = layoutRows[item.helpPosKey];
+        overlayScene.add(guidePrompt.build(item.helpFgSpriteIndex, help?.X ?? 0, help?.Y ?? 0, resolveTexture, undefined, s.commandLabelFg));
       }
     }
 
-    drawKeyHelpBar(
-      overlayBatch,
-      [
-        { button: 'B', label: 'confirm' },
-        { button: 'A', label: 'back' },
-      ],
-      {
-        rightX: m.systemTop.keyhelpRightX,
-        y: m.systemTop.keyhelpY,
-        color: whiteLin,
-      },
-    );
-
+    drawKeyHelp(true);
     topBaseSprScene.add(baseBatch.buildMeshes(resolveTexture));
     topSelectedOutsideScene.add(selectedOutsideBatch.buildMeshes(resolveTexture));
     topSelectedSprScene.add(selectedBatch.buildMeshes(resolveTexture));
-    overlayScene.add(overlayBatch.buildMeshes(resolveTexture));
 
     if (showOverlayDim) {
       drawReturnToTitleDialog(frame);
     }
   }
 
-  function drawCommonGuide(
-    promptFgIdx: number,
-    promptBgIdx: number,
-    guide: {
-      readonly guideLabelX: number;
-      readonly guideLabelY: number;
-      readonly guideLineX: number;
-      readonly guideLineY: number;
-      readonly guideLineScaleX: number;
-      readonly guideLineScaleY: number;
-      readonly keyhelpRightX: number;
-      readonly keyhelpY: number;
-      readonly promptOffsetY?: number;
-      readonly shadowOffsetX?: number;
-      readonly shadowOffsetY?: number;
-    },
-    entries: ReadonlyArray<{ readonly button: 'A' | 'B' | 'X' | 'Y'; readonly label: 'confirm' | 'close' | 'back' }>,
-    useSaveLoadSprites = false,
-  ): void {
+  function addTint(scene: THREE.Scene, color: RgbaTuple): void {
+    const { logicalWidth: w, logicalHeight: h } = meta;
+    addSolidPoly(scene, [0, 0, w, 0, w, h, 0, h], color);
+  }
+
+  /** Question with its "Guide" line at the bottom right, and the key help under it. */
+  function drawCommonGuide(page: string, promptIndex: number, canConfirm: boolean, fromSaveSheet = false): void {
+    const [x, y] = SYSTEM_PAGES.prompts[page];
+    const frames = fromSaveSheet ? sprites.SPR_UI_SaveLoad_00.frames['0'] : undefined;
+    overlayScene.add(guidePrompt.build(promptIndex, x, y, resolveTexture, frames as typeof sprites.SPR_UI_Camp.frames['0'] | undefined, undefined, fromSaveSheet ? promptIndex - 1 : undefined));
+    drawKeyHelp(canConfirm);
+  }
+
+  function drawKeyHelp(canConfirm: boolean): void {
     const m = getSystemLayout();
-    const s = m.sprites;
-    const whiteLin = srgbToLinearTuple(m.colors.white);
-    const shadowLin = srgbToLinearTuple(m.colors.helpShadow);
-
-    const gLine = getCampSprite(s.guideLine);
-    const gBg = getCampSprite(s.guideLabelBg);
-    const gFg = getCampSprite(s.guideLabelFg);
-    const promptBg = useSaveLoadSprites ? getSaveLoadSprite(promptBgIdx) : getCampSprite(promptBgIdx);
-    const promptFg = useSaveLoadSprites ? getSaveLoadSprite(promptFgIdx) : getCampSprite(promptFgIdx);
-
-    const guideShadow = {
-      color: m.colors.helpShadow,
-      offsetX: guide.shadowOffsetX ?? 2,
-      offsetY: guide.shadowOffsetY ?? 2,
-    };
-
-    if (gLine) {
-      drawSpriteWithShadow(
-        overlayBatch,
-        gLine,
-        {
-          x: guide.guideLineX,
-          y: guide.guideLineY,
-          scaleX: guide.guideLineScaleX,
-          scaleY: guide.guideLineScaleY,
-          color: whiteLin,
-        },
-        guideShadow,
-      );
-    }
-    if (gFg) {
-      drawSpriteWithShadow(
-        overlayBatch,
-        gFg,
-        {
-          x: guide.guideLabelX,
-          y: guide.guideLabelY,
-          scaleX: 1,
-          scaleY: 1,
-          color: whiteLin,
-        },
-        guideShadow,
-      );
-    }
-
-    const promptY = guide.guideLabelY + (guide.promptOffsetY ?? 0);
-    const promptX = promptFg ? guide.keyhelpRightX - promptFg.width : guide.guideLineX + m.constants.ten;
-    if (promptFg) {
-      drawSpriteWithShadow(
-        overlayBatch,
-        promptFg,
-        { x: promptX, y: promptY, scaleX: 1, scaleY: 1, color: whiteLin },
-        guideShadow,
-      );
-    }
-
-    drawKeyHelpBar(overlayBatch, entries, {
-      rightX: guide.keyhelpRightX,
-      y: guide.keyhelpY,
-      color: whiteLin,
-    });
+    if (isLeavingPage) return;
+    drawKeyHelpBar(
+      overlayBatch,
+      canConfirm
+        ? [
+            { button: 'B', label: 'confirm' },
+            { button: 'A', label: 'back' },
+          ]
+        : [{ button: 'A', label: 'back' }],
+      { rightX: m.systemTop.keyhelpRightX, y: m.systemTop.keyhelpY, color: srgbToLinearTuple(m.colors.white) },
+    );
     overlayScene.add(overlayBatch.buildMeshes(resolveTexture));
   }
 
-  function drawScrollbar(
-    scene: THREE.Scene,
-    x: number,
-    y: number,
-    width: number,
-    trackHeight: number,
-    minThumbHeight: number,
-    totalItems: number,
-    visibleItems: number,
-    scrollOffset: number,
-  ): void {
+  function renderTutorialScreen(frame: number): void {
     const m = getSystemLayout();
-    const trackGeom = createTopDownRectGeometry(width, trackHeight, srgbToLinearTuple(m.colors.scrollbarTrack));
-    const trackMat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    scene.add(createMesh2D(trackGeom, trackMat, x, y, 0));
-
-    if (totalItems > visibleItems) {
-      const ratio = visibleItems / totalItems;
-      const thumbH = Math.max(minThumbHeight, trackHeight * ratio);
-      const maxScroll = Math.max(1, totalItems - visibleItems);
-      const frac = Math.min(1, Math.max(0, scrollOffset / maxScroll));
-      const thumbY = y + frac * (trackHeight - thumbH);
-      const thumbGeom = createTopDownRectGeometry(width, thumbH, srgbToLinearTuple(m.colors.scrollbarThumb));
-      const thumbMat = new THREE.MeshBasicMaterial({
-        vertexColors: true,
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
-      scene.add(createMesh2D(thumbGeom, thumbMat, x, thumbY, 0));
-    }
-  }
-
-  function renderTutorialScreen(): void {
-    const m = getSystemLayout();
-    const c = m.colors;
-    const s = m.sprites;
     const t = m.tutorial;
     const activeTab = tutorialTabs[tutorialTabIndex] ?? tutorialTabs[0];
-
-    const gradTex = resolveAssetTex(TEX_CA_TUTORIAL_KEY);
-    const boardColorMap: Record<string, RgbaTuple> = {
-      TUT_CAT_BATTLE: c.tutorialBoardBattle,
-      TUT_CAT_DUNGEON: c.tutorialBoardDungeon,
-      TUT_CAT_DAILY: c.tutorialBoardDaily,
-      TUT_CAT_COMBINE: c.tutorialBoardCombine,
-      TUT_CAT_SYSTEM: c.tutorialBoardSystem,
-    };
-
-    if (gradTex) {
-      const rateMap: Record<string, string> = {
-        TUT_CAT_BATTLE: 'u_BattleRate',
-        TUT_CAT_COMBINE: 'u_CombineRate',
-        TUT_CAT_DAILY: 'u_DailyRate',
-        TUT_CAT_DUNGEON: 'u_DungeonRate',
-        TUT_CAT_SYSTEM: 'u_SystemRate',
-      };
-      const scalars: Record<string, number> = {
-        u_BattleRate: 0,
-        u_CombineRate: 0,
-        u_DailyRate: 0,
-        u_DungeonRate: 0,
-        u_SystemRate: 0,
-      };
-      scalars[rateMap[activeTab.categoryId] ?? 'u_BattleRate'] = 1;
-      const gradMat = createMaterial('MI_TutorialGradation', {
-        scalars,
-        textures: { u_CA_Tutorial: gradTex },
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-      });
-      subBgScene.add(
-        createMesh2D(createTopDownRectGeometry(meta.logicalWidth, meta.logicalHeight, c.white), gradMat, 0, 0, 0),
-      );
-    }
-
-    addSolidPoly(
-      subBgScene,
-      t.darkBoardVertices,
-      boardColorMap[activeTab.categoryId] ?? c.tutorialBoardBattle,
-    );
-    addSolidPoly(subBgScene, t.whiteTopWedgeVertices, c.white);
+    const fromTab = tutorialTabs[tabFrom] ?? activeTab;
+    pages.slantBoard(subBgScene, sheetBetween(fromTab.categoryId, activeTab.categoryId, frame - tabFrame));
     addPlgShape(plgBgScene, findCampPlg(t.watermark.plgName), {
       x: t.watermark.x,
       y: t.watermark.y,
       scaleX: t.watermark.scaleX,
       scaleY: t.watermark.scaleY,
       angleDeg: t.watermark.angleDeg,
-      color: c.plgWatermarkGrey,
+      color: m.colors.plgWatermarkGrey,
     });
+    pages.tabs(subUiScene, tutorialTabs.map((tab) => tab.tabSpriteIndex), tutorialTabIndex);
+    drawEntryList(activeTab.entries, tutorialCursor, tutorialScroll, m.constants.visibleTutorialRows, pageClock(frame, 'tutorial', tutorialScroll));
+    drawCommonGuide('tutorial', m.sprites.tutorialPromptFg, !tutorialDetailOpen);
+    const selectedEntry = tutorialDetailOpen ? activeTab.entries[tutorialCursor] : undefined;
+    if (selectedEntry) drawReadingDetailModal(selectedEntry.title, selectedEntry.body);
+  }
 
-    const whiteLin = srgbToLinearTuple(c.white);
-    const cyanLin = srgbToLinearTuple(c.unselectedCyan);
-    const redLin = srgbToLinearTuple(c.tabChevronRed);
-    const darkLin = srgbToLinearTuple(c.tabPillDark);
-    const half = m.constants.half;
+  function drawEntryList(entries: ReadonlyArray<{ readonly title: string }>, cursor: number, first: number, visible: number, clock: PageClock): void {
+    const rows = entries.slice(first, first + visible).map((entry) => entry.title);
+    pages.list(subUiScene, SYSTEM_PAGES.lists.entries, rows, cursor, clock, { first, total: entries.length });
+  }
 
-    // Tabs bar background & bumpers
-    const tabBgSpr = getCampSprite(s.tabBgPill);
-    if (tabBgSpr) {
-      drawSprite(baseBatch, tabBgSpr, {
-        x: t.tabs.bgX - tabBgSpr.width * t.tabs.bgScaleX * half,
-        y: t.tabs.bgY - tabBgSpr.height * t.tabs.bgScaleY * half,
-        scaleX: t.tabs.bgScaleX,
-        scaleY: t.tabs.bgScaleY,
-        color: darkLin,
-      });
-    }
-    const chevSpr = getCampSprite(s.tabChevron);
-    if (chevSpr) {
-      drawSprite(baseBatch, chevSpr, {
-        x: t.tabs.chevronLeftX,
-        y: t.tabs.chevronY,
-        scaleX: t.tabs.chevronScale,
-        scaleY: t.tabs.chevronScale,
-        originX: half,
-        originY: half,
-        color: redLin,
-      });
-      drawSprite(baseBatch, chevSpr, {
-        x: t.tabs.chevronRightX,
-        y: t.tabs.chevronY,
-        scaleX: -t.tabs.chevronScale,
-        scaleY: t.tabs.chevronScale,
-        originX: half,
-        originY: half,
-        color: redLin,
-      });
-    }
-    const lbSpr = getButtonSprite(s.btnLB);
-    const rbSpr = getButtonSprite(s.btnRB);
-    if (lbSpr) {
-      drawSprite(baseBatch, lbSpr, {
-        x: t.tabs.bumperLeftX - lbSpr.width * t.tabs.bumperScale * half,
-        y: t.tabs.bumperY - lbSpr.height * t.tabs.bumperScale * half,
-        scaleX: t.tabs.bumperScale,
-        scaleY: t.tabs.bumperScale,
-        color: whiteLin,
-      });
-    }
-    if (rbSpr) {
-      drawSprite(baseBatch, rbSpr, {
-        x: t.tabs.bumperRightX - rbSpr.width * t.tabs.bumperScale * half,
-        y: t.tabs.bumperY - rbSpr.height * t.tabs.bumperScale * half,
-        scaleX: t.tabs.bumperScale,
-        scaleY: t.tabs.bumperScale,
-        color: whiteLin,
-      });
-    }
-
-    const activePillSpr = getCampSprite(s.tabActivePill);
-    for (let i = 0; i < tutorialTabs.length; i++) {
-      const tab = tutorialTabs[i];
-      const cx = t.tabs.firstCenterX + i * t.tabs.pitchX;
-      const isActive = i === tutorialTabIndex;
-      if (isActive && activePillSpr) {
-        drawSprite(baseBatch, activePillSpr, {
-          x: cx - activePillSpr.width * t.tabs.pillScaleX * half,
-          y: t.tabs.y - activePillSpr.height * t.tabs.pillScaleY * half,
-          scaleX: t.tabs.pillScaleX,
-          scaleY: t.tabs.pillScaleY,
-          color: whiteLin,
-        });
-      }
-      const lblSpr = getCampSprite(tab.tabSpriteIndex);
-      if (lblSpr) {
-        drawSprite(baseBatch, lblSpr, {
-          x: cx - lblSpr.width * t.tabs.labelScale * half,
-          y: t.tabs.y - lblSpr.height * t.tabs.labelScale * half,
-          scaleX: t.tabs.labelScale,
-          scaleY: t.tabs.labelScale,
-          color: isActive ? srgbToLinearTuple(c.black) : cyanLin,
-        });
-      }
-    }
-
-    // Left scrollable tutorial entries
-    const visible = m.constants.visibleTutorialRows;
-    const endIdx = Math.min(activeTab.entries.length, tutorialScroll + visible);
-    const bulletSpr = getCampSprite(s.bulletDot);
-    const bulletLin = srgbToLinearTuple(c.listBulletCyan);
-
-    for (let i = tutorialScroll; i < endIdx; i++) {
-      const entry = activeTab.entries[i];
-      const rowY = t.list.startY + (i - tutorialScroll) * t.list.rowPitchY;
-      const isSelected = i === tutorialCursor;
-      if (isSelected) {
-        const pillGeom = createSlantedQuadGeometry(
-          t.list.pillLeftX,
-          t.list.pillRightX,
-          t.list.pillHeight,
-          t.list.pillSlant,
-          whiteLin,
-        );
-        subListScene.add(
-          createMesh2D(
-            pillGeom,
-            new THREE.MeshBasicMaterial({
-              vertexColors: true,
-              transparent: true,
-              depthTest: false,
-              depthWrite: false,
-              side: THREE.DoubleSide,
-            }),
-            0,
-            rowY,
-            0,
-          ),
-        );
-        const stripeGeom = createSlantedQuadGeometry(
-          t.list.pillLeftX,
-          t.list.pillRightX,
-          t.list.redStripeHeight,
-          t.list.pillSlant,
-          srgbToLinearTuple(c.rowStripePink),
-        );
-        subListScene.add(
-          createMesh2D(
-            stripeGeom,
-            new THREE.MeshBasicMaterial({
-              vertexColors: true,
-              transparent: true,
-              depthTest: false,
-              depthWrite: false,
-              side: THREE.DoubleSide,
-            }),
-            0,
-            rowY,
-            0,
-          ),
-        );
-      }
-      if (bulletSpr) {
-        drawSprite(baseBatch, bulletSpr, {
-          x: t.list.bulletX,
-          y: rowY + t.list.bulletYOffset,
-          scaleX: t.list.bulletScale,
-          scaleY: t.list.bulletScale,
-          color: isSelected ? srgbToLinearTuple(c.black) : bulletLin,
-        });
-      }
-      textCache.draw(subTextScene, {
-        fontId: FONT_CAMP_ID,
-        textId: entry.title,
-        x: t.list.textX,
-        y: rowY + t.list.textYOffset,
-        fontSize: t.list.fontSize,
-        color: isSelected ? c.black : c.listTextCyan,
-        maxWidth: t.list.maxWidth,
-      });
-    }
-
-    drawScrollbar(
-      subListScene,
-      t.list.scrollbarX,
-      t.list.scrollbarY,
-      t.list.scrollbarWidth,
-      t.list.scrollbarTrackHeight,
-      t.list.scrollbarThumbMinHeight,
-      activeTab.entries.length,
-      visible,
-      tutorialScroll,
-    );
-
-    subUiScene.add(baseBatch.buildMeshes(resolveTexture));
-    drawCommonGuide(
-      s.tutorialPromptFg,
-      s.tutorialPromptBg,
-      t.guide,
-      tutorialDetailOpen
-        ? [{ button: 'A', label: 'back' }]
-        : [
-            { button: 'B', label: 'confirm' },
-            { button: 'A', label: 'back' },
-          ],
-    );
-    if (tutorialDetailOpen) {
-      const selectedEntry = activeTab.entries[tutorialCursor];
-      if (selectedEntry) {
-        drawReadingDetailModal(selectedEntry.title, selectedEntry.body);
-      }
-    }
+  /** A tab change shows its rows at once; opening the page first lets the board come in. */
+  function pageClock(frame: number, page: string, first: number): PageClock {
+    const open = tabFrame > enterFrame ? frame - tabFrame : frame - enterFrame - (SYSTEM_PAGES.listWait[page] ?? 0);
+    return { open, moved: frame - moveFrame, fromRow: moveFrom - first };
   }
 
   function renderConfigScreen(frame: number, isDetail: boolean): void {
@@ -1327,70 +944,9 @@ export function createSystemScreen(): SystemScreenModule {
 
     configBgBlitMesh.visible = true;
 
-    configSubBgScene.add(
-      createMesh2D(
-        createTopDownRectGeometry(meta.logicalWidth, meta.logicalHeight, srgbToLinearTuple(c.backdropTint)),
-        new THREE.MeshBasicMaterial({
-          vertexColors: true,
-          transparent: true,
-          depthTest: false,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        }),
-        0,
-        0,
-        0,
-      ),
-    );
+    configBgCopyMat.uniforms.uShade.value = 1;
 
-    // Equalizer accents in Config background (CampBackdrop remains visible behind BlueBoard/hero)
-    const eqCurve = resolveAssetTex(TEX_EQ_CURVE_KEY);
-    const eqTex1 = resolveAssetTex(TEX_EQ_TEX1_KEY);
-    const eqTex2 = resolveAssetTex(TEX_EQ_TEX2_KEY);
-    const eqTex3 = resolveAssetTex(TEX_EQ_TEX3_KEY);
-    const eqSpecs: ReadonlyArray<{
-      readonly id: 'MI_UI_Configuration_Equalizer01' | 'MI_UI_Configuration_Equalizer02' | 'MI_UI_Configuration_Equalizer03';
-      readonly tex: THREE.Texture | null;
-      readonly offsetIndex: number;
-    }> = [
-      { id: 'MI_UI_Configuration_Equalizer01', tex: eqTex1, offsetIndex: 0 },
-      { id: 'MI_UI_Configuration_Equalizer02', tex: eqTex2, offsetIndex: 1 },
-      { id: 'MI_UI_Configuration_Equalizer03', tex: eqTex3, offsetIndex: 2 },
-    ];
-    if (eqCurve) {
-      const eqTime = frame / m.constants.secondsPerMinute;
-      for (const eq of eqSpecs) {
-        if (!eq.tex) continue;
-        const eqMat = createMaterial(eq.id, {
-          scalars: { u_Time: eqTime + eq.offsetIndex, u_Alpha: m.constants.quarter },
-          textures: {
-            u_CA_UI_Configuration_Equalizer: eqCurve,
-            u_T_UI_Camp_Config_Equalizer01: eq.tex,
-          },
-          transparent: true,
-          depthTest: false,
-          depthWrite: false,
-        });
-        configSubBgScene.add(
-          createMesh2D(
-            createTopDownRectGeometry(meta.logicalWidth, meta.logicalHeight * m.constants.quarter, c.white),
-            eqMat,
-            0,
-            meta.logicalHeight - meta.logicalHeight * m.constants.quarter,
-            0,
-          ),
-        );
-      }
-    }
-
-    addPlgShape(configBlueBoardScene, findCampPlg('BlueBoard'), {
-      x: cfg.blueBoard.x,
-      y: cfg.blueBoard.y,
-      scaleX: cfg.blueBoard.scale,
-      scaleY: cfg.blueBoard.scale,
-      angleDeg: cfg.blueBoard.angleDeg,
-      color: c.configBoardNavy,
-    });
+    addSolidPoly(configBlueBoardScene, cfg.blueBoard.points, c.configBoardNavy);
     const whiteBoardPlg = findCampPlg('WhiteBoard');
     const whiteBoardSpec = {
       x: cfg.whiteBoard.x,
@@ -1411,7 +967,7 @@ export function createSystemScreen(): SystemScreenModule {
 
     if (charaStage && charaBlitMat && charaBlitMesh) {
       syncHeroAnim(frame);
-      const maskTex = resolveAssetTex(isBgm && isDetail ? HERO_MASK_BGM_KEY : HERO_MASK_CONFIG_KEY);
+      const maskTex = resolveAssetTex(HERO_MASK_CONFIG_KEY);
       charaBlitMat.uniforms.uHeroMaskTex.value = maskTex;
       charaBlitMat.uniforms.uHasMask.value = maskTex ? 1 : 0;
       charaBlitMat.uniforms.uMaskStrength.value = maskTex ? (cfg.hero.maskStrength ?? 1) : 0;
@@ -1445,18 +1001,6 @@ export function createSystemScreen(): SystemScreenModule {
       );
     }
 
-    if (cfg.shards) {
-      for (const shard of cfg.shards) {
-        const tint =
-          shard.tint === 'magenta'
-            ? c.shardMagenta
-            : shard.tint === 'cyan'
-              ? c.mp3GlowCyan
-              : c.shardDark;
-        addSolidPoly(overlayScene, shard.points, tint);
-      }
-    }
-
     // Top info strip
     const infoSpr = getCampSprite(s.infoBadge);
     if (infoSpr) {
@@ -1465,7 +1009,7 @@ export function createSystemScreen(): SystemScreenModule {
         y: cfg.info.badgeY,
         scaleX: cfg.info.badgeScale,
         scaleY: cfg.info.badgeScale,
-        color: srgbToLinearTuple(c.white),
+        color: srgbToLinearTuple(SYSTEM_PAGES.colors.text),
       });
     }
 
@@ -1473,90 +1017,23 @@ export function createSystemScreen(): SystemScreenModule {
     const infoDesc = isDetail
       ? detailRows[configDetailCursor]?.description ?? activeCat.description
       : activeCat.description;
-    textCache.draw(subTextScene, {
-      fontId: FONT_CAMP_ID,
-      textId: infoDesc,
-      x: cfg.info.textX,
-      y: cfg.info.textY,
-      fontSize: cfg.info.fontSize,
-      color: c.listTextCyan,
-      maxWidth: cfg.info.maxWidth,
-    });
+    const info = labels.text(infoDesc, cfg.info.style, SYSTEM_PAGES.colors.text, cfg.info.textX, cfg.info.textY);
+    if (info) subTextScene.add(info);
 
     if (!isDetail) {
-      for (let i = 0; i < configCategories.length; i++) {
-        const cat = configCategories[i];
-        const rowY = cfg.list.startY + i * cfg.list.rowPitchY;
-        const selected = i === configCategoryIndex;
-        if (selected) {
-          const pillGeom = createRightRoundedRectGeometry(
-            cfg.list.pillLeftX,
-            cfg.list.pillRightX,
-            cfg.list.pillHeight,
-            cfg.list.cornerRadius ?? 0,
-            srgbToLinearTuple(c.white),
-          );
-          subListScene.add(
-            createMesh2D(
-              pillGeom,
-              new THREE.MeshBasicMaterial({
-                vertexColors: true,
-                transparent: true,
-                depthTest: false,
-                depthWrite: false,
-                side: THREE.DoubleSide,
-              }),
-              0,
-              rowY,
-              0,
-            ),
-          );
-          const stripeGeom = createRightRoundedRectGeometry(
-            cfg.list.pillLeftX,
-            cfg.list.pillRightX,
-            cfg.list.redStripeHeight,
-            cfg.list.cornerRadius ?? 0,
-            srgbToLinearTuple(c.rowStripePink),
-            true,
-          );
-          subListScene.add(
-            createMesh2D(
-              stripeGeom,
-              new THREE.MeshBasicMaterial({
-                vertexColors: true,
-                transparent: true,
-                depthTest: false,
-                depthWrite: false,
-                side: THREE.DoubleSide,
-              }),
-              0,
-              rowY,
-              0,
-            ),
-          );
-        }
-        textCache.draw(subTextScene, {
-          fontId: FONT_CAMP_ID,
-          textId: cat.label,
-          x: cfg.list.textX,
-          y: rowY + cfg.list.textYOffset,
-          fontSize: cfg.list.fontSize,
-          color: selected ? c.black : c.listTextCyan,
-          maxWidth: cfg.list.maxWidth,
-        });
-      }
+      pages.list(subUiScene, SYSTEM_PAGES.lists.config, configCategories.map((cat) => cat.label), configCategoryIndex, pageClock(frame, 'config', 0));
     } else {
       const visible = m.constants.visibleTutorialRows;
       const end = Math.min(detailRows.length, configDetailScroll + visible);
       for (let i = configDetailScroll; i < end; i++) {
         const row = detailRows[i];
-        const rowY = cfg.list.startY + (i - configDetailScroll) * cfg.list.rowPitchY;
+        const rowY = cfg.list.startY + (i - configDetailScroll) * cfg.list.detailRowPitchY;
         const selected = i === configDetailCursor;
         if (selected) {
           const pillGeom = createRightRoundedRectGeometry(
             cfg.list.pillLeftX,
             cfg.list.detailPillRightX,
-            cfg.list.pillHeight,
+            cfg.list.detailPillHeight,
             cfg.list.cornerRadius ?? 0,
             srgbToLinearTuple(c.white),
           );
@@ -1585,7 +1062,7 @@ export function createSystemScreen(): SystemScreenModule {
           fontId: FONT_CAMP_ID,
           textId: row.label,
           x: cfg.list.textX,
-          y: rowY + cfg.list.textYOffset,
+          y: rowY + cfg.list.detailTextYOffset,
           fontSize: cfg.list.fontSize,
           color: selected ? c.black : c.unselectedCyan,
           maxWidth: cfg.list.maxWidth,
@@ -1638,7 +1115,7 @@ export function createSystemScreen(): SystemScreenModule {
             fontId: FONT_CAMP_ID,
             textId: selected ? `< ${valText} >` : valText,
             x: cfg.list.sliderValueX,
-            y: rowY + cfg.list.textYOffset,
+            y: rowY + cfg.list.detailTextYOffset,
             fontSize: cfg.list.fontSize,
             color: selected ? c.black : c.brightIceCyan,
           });
@@ -1648,7 +1125,7 @@ export function createSystemScreen(): SystemScreenModule {
             fontId: FONT_CAMP_ID,
             textId: selected ? `< ${valText} >` : valText,
             x: isTrackRow ? (cfg.list.bgmValueX ?? cfg.list.valueX) : cfg.list.valueX,
-            y: rowY + (isTrackRow ? (cfg.list.bgmValueYOffset ?? cfg.list.textYOffset) : cfg.list.textYOffset),
+            y: rowY + (isTrackRow ? (cfg.list.bgmValueYOffset ?? cfg.list.detailTextYOffset) : cfg.list.detailTextYOffset),
             fontSize: isTrackRow ? (cfg.list.bgmValueFontSize ?? cfg.list.fontSize) : cfg.list.fontSize,
             maxWidth: isTrackRow ? cfg.list.bgmValueMaxWidth : undefined,
             color: selected ? c.black : c.brightIceCyan,
@@ -1658,139 +1135,24 @@ export function createSystemScreen(): SystemScreenModule {
     }
 
     subUiScene.add(baseBatch.buildMeshes(resolveTexture));
-    drawCommonGuide(
-      isDetail ? s.configDetailPromptFg : s.configPromptFg,
-      isDetail ? s.configDetailPromptBg : s.configPromptBg,
-      cfg.guide,
-      [
-        { button: 'B', label: 'confirm' },
-        { button: 'A', label: 'back' },
-      ],
-    );
+    drawCommonGuide(isDetail ? 'configDetail' : 'config', isDetail ? s.configDetailPromptFg : s.configPromptFg, true);
   }
 
-  function renderDictionaryScreen(): void {
+  function renderDictionaryScreen(frame: number): void {
     const m = getSystemLayout();
-    const c = m.colors;
-    const s = m.sprites;
     const d = m.dictionary;
-
-    addSolidPoly(subBgScene, d.darkBoardVertices, c.dictionaryDarkBg);
-    addSolidPoly(subBgScene, d.rightEdgeBandVertices, c.dictionaryEdgeBand);
-    addSolidPoly(subBgScene, d.whiteTopWedgeVertices, c.white);
+    pages.slantBoard(subBgScene, sheetBetween('DICTIONARY', 'DICTIONARY', 0));
     addPlgShape(plgBgScene, findCampPlg(d.watermark.plgName), {
       x: d.watermark.x,
       y: d.watermark.y,
       scaleX: d.watermark.scaleX,
       scaleY: d.watermark.scaleY,
-      color: c.plgWatermarkGrey,
+      color: m.colors.plgWatermarkGrey,
     });
-
-    const visible = m.constants.visibleDictionaryRows;
-    const endIdx = Math.min(dictionaryEntries.length, dictionaryScroll + visible);
-    const bulletSpr = getCampSprite(s.bulletDot);
-    const bulletLin = srgbToLinearTuple(c.listBulletCyan);
-
-    for (let i = dictionaryScroll; i < endIdx; i++) {
-      const entry = dictionaryEntries[i];
-      const rowY = d.list.startY + (i - dictionaryScroll) * d.list.rowPitchY;
-      const isSelected = i === dictionaryCursor;
-      if (isSelected) {
-        const pillGeom = createSlantedQuadGeometry(
-          d.list.pillLeftX,
-          d.list.pillRightX,
-          d.list.pillHeight,
-          m.tutorial.list.pillSlant,
-          srgbToLinearTuple(c.white),
-        );
-        subListScene.add(
-          createMesh2D(
-            pillGeom,
-            new THREE.MeshBasicMaterial({
-              vertexColors: true,
-              transparent: true,
-              depthTest: false,
-              depthWrite: false,
-              side: THREE.DoubleSide,
-            }),
-            0,
-            rowY,
-            0,
-          ),
-        );
-        const stripeGeom = createSlantedQuadGeometry(
-          d.list.pillLeftX,
-          d.list.pillRightX,
-          d.list.redStripeHeight,
-          m.tutorial.list.pillSlant,
-          srgbToLinearTuple(c.rowStripePink),
-        );
-        subListScene.add(
-          createMesh2D(
-            stripeGeom,
-            new THREE.MeshBasicMaterial({
-              vertexColors: true,
-              transparent: true,
-              depthTest: false,
-              depthWrite: false,
-              side: THREE.DoubleSide,
-            }),
-            0,
-            rowY,
-            0,
-          ),
-        );
-      }
-      if (bulletSpr) {
-        drawSprite(baseBatch, bulletSpr, {
-          x: d.list.bulletX,
-          y: rowY + d.list.bulletYOffset,
-          scaleX: d.list.bulletScale,
-          scaleY: d.list.bulletScale,
-          color: isSelected ? srgbToLinearTuple(c.black) : bulletLin,
-        });
-      }
-      textCache.draw(subTextScene, {
-        fontId: FONT_CAMP_ID,
-        textId: entry.title,
-        x: d.list.textX,
-        y: rowY + d.list.textYOffset,
-        fontSize: d.list.fontSize,
-        color: isSelected ? c.black : c.listTextCyan,
-        maxWidth: d.list.maxWidth,
-      });
-    }
-
-    drawScrollbar(
-      subListScene,
-      d.list.scrollbarX,
-      d.list.scrollbarY,
-      d.list.scrollbarWidth,
-      d.list.scrollbarTrackHeight,
-      d.list.scrollbarThumbMinHeight,
-      dictionaryEntries.length,
-      visible,
-      dictionaryScroll,
-    );
-
-    subUiScene.add(baseBatch.buildMeshes(resolveTexture));
-    drawCommonGuide(
-      s.dictionaryPromptFg,
-      s.dictionaryPromptBg,
-      d.guide,
-      dictionaryDetailOpen
-        ? [{ button: 'A', label: 'back' }]
-        : [
-            { button: 'B', label: 'confirm' },
-            { button: 'A', label: 'back' },
-          ],
-    );
-    if (dictionaryDetailOpen) {
-      const selectedEntry = dictionaryEntries[dictionaryCursor];
-      if (selectedEntry) {
-        drawReadingDetailModal(selectedEntry.title, selectedEntry.body);
-      }
-    }
+    drawEntryList(dictionaryEntries, dictionaryCursor, dictionaryScroll, m.constants.visibleDictionaryRows, pageClock(frame, 'dictionary', dictionaryScroll));
+    drawCommonGuide('dictionary', m.sprites.dictionaryPromptFg, !dictionaryDetailOpen);
+    const selectedEntry = dictionaryDetailOpen ? dictionaryEntries[dictionaryCursor] : undefined;
+    if (selectedEntry) drawReadingDetailModal(selectedEntry.title, selectedEntry.body);
   }
 
   function drawReadingDetailModal(title: string, body: string): void {
@@ -1823,7 +1185,7 @@ export function createSystemScreen(): SystemScreenModule {
       rm.cardX,
       rm.cardX + rm.cardW,
       rm.cardH,
-      m.tutorial.list.pillSlant,
+      m.readingModal.slant,
       srgbToLinearTuple(c.dialogCardBg),
     );
     modalScene.add(
@@ -1846,7 +1208,7 @@ export function createSystemScreen(): SystemScreenModule {
       rm.cardX,
       rm.cardX + rm.cardW,
       rm.stripeHeight,
-      m.tutorial.list.pillSlant,
+      m.readingModal.slant,
       srgbToLinearTuple(c.rowStripePink),
     );
     modalScene.add(
@@ -1909,39 +1271,6 @@ export function createSystemScreen(): SystemScreenModule {
     });
   }
 
-  function drawSaveDigits(
-    batch: SpriteBatch,
-    valueStr: string,
-    digitBaseIndex: number,
-    colonIndex: number,
-    x: number,
-    y: number,
-    scale: number,
-    digitAdvance: number,
-    colonAdvance: number,
-    color: RgbaTuple,
-  ): void {
-    let curX = x;
-    for (const ch of valueStr) {
-      if (ch === ':') {
-        const spr = getSaveLoadSprite(colonIndex);
-        if (spr) {
-          drawSprite(batch, spr, { x: curX, y, scaleX: scale, scaleY: scale, color });
-        }
-        curX += colonAdvance;
-        continue;
-      }
-      const num = Number(ch);
-      if (Number.isFinite(num)) {
-        const spr = getSaveLoadSprite(digitBaseIndex + num);
-        if (spr) {
-          drawSprite(batch, spr, { x: curX, y, scaleX: scale, scaleY: scale, color });
-        }
-      }
-      curX += digitAdvance;
-    }
-  }
-
   function drawConfirmModal(
     prompt: string,
     warning: string,
@@ -1977,7 +1306,7 @@ export function createSystemScreen(): SystemScreenModule {
       rt.cardX,
       rt.cardX + rt.cardW,
       rt.cardH,
-      m.tutorial.list.pillSlant,
+      m.readingModal.slant,
       srgbToLinearTuple(c.dialogCardBg),
     );
     modalScene.add(
@@ -2027,7 +1356,7 @@ export function createSystemScreen(): SystemScreenModule {
         btn.x,
         btn.x + rt.buttonW,
         rt.buttonH,
-        m.tutorial.list.pillSlant,
+        m.readingModal.slant,
         srgbToLinearTuple(btn.selected ? c.cursorPink : c.rewindSlotNavy),
       );
       modalScene.add(
@@ -2058,315 +1387,43 @@ export function createSystemScreen(): SystemScreenModule {
     modalScene.add(modalBatch.buildMeshes(resolveTexture));
   }
 
-  function renderSaveLoadRewindScreen(mode: 'rewind' | 'load' | 'save'): void {
+  function renderSaveLoadRewindScreen(mode: 'rewind' | 'load' | 'save', frame: number): void {
     const m = getSystemLayout();
     const c = m.colors;
     const s = m.sprites;
-    const sr = m.saveLoadRewind;
+    const elapsed = frame - enterFrame;
+    const { rising } = bandEdge(elapsed);
+    if (rising !== null) {
+      // The white band climbs over the System menu before the page itself shows.
+      drawTopHeroAndArcs(frame);
+      drawTopMenuAndOverlay(frame, false);
+      pages.band(modalScene, elapsed);
+      return;
+    }
+    addTint(subBgScene, c.rewindTint);
+    pages.band(subBgScene, elapsed);
 
-    subBgScene.add(
-      createMesh2D(
-        createTopDownRectGeometry(meta.logicalWidth, meta.logicalHeight, srgbToLinearTuple(c.backdropTint)),
-        new THREE.MeshBasicMaterial({
-          vertexColors: true,
-          transparent: true,
-          depthTest: false,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        }),
-        0,
-        0,
-        0,
-      ),
-    );
-    addSolidPoly(subBgScene, sr.topWhiteWedgeVertices, c.white);
-
+    const W = SYSTEM_PAGES.word;
+    const arrived = evaluateAnimFrames(W.curve, elapsed, W.wait, W.frames);
     const watermarkName = mode === 'rewind' ? 'REWIND' : mode === 'load' ? 'LOAD' : 'SAVE';
-    addPlgShape(plgBgScene, findSaveLoadPlg(watermarkName), {
-      x: sr.watermark.x,
-      y: sr.watermark.y,
-      scaleX: sr.watermark.scaleX,
-      scaleY: sr.watermark.scaleY,
-      angleDeg: sr.watermark.angleDeg,
-      color: c.plgWatermarkGrey,
-    });
-    addPlgShape(plgBgScene, findSaveLoadPlg(`${watermarkName}_Line`), {
-      x: sr.watermark.x,
-      y: sr.watermark.y,
-      scaleX: sr.watermark.scaleX,
-      scaleY: sr.watermark.scaleY,
-      angleDeg: sr.watermark.angleDeg,
-      color: c.white,
-    });
+    const { x, y, scaleX, scaleY, angleDeg, lineShift } = m.saveLoadRewind.watermark;
+    const at = [x + W.from[0] * (1 - arrived), y + W.from[1] * (1 - arrived)] as const;
+    if (elapsed > W.wait) {
+      addPlgShape(plgBgScene, findSaveLoadPlg(watermarkName), { x: at[0], y: at[1], scaleX, scaleY, angleDeg, color: c.wordGrey });
+      addPlgShape(plgBgScene, findSaveLoadPlg(`${watermarkName}_Line`), { x: at[0] + lineShift[0], y: at[1] + lineShift[1], scaleX, scaleY, angleDeg, color: c.wordLine });
+    }
 
     const slotsList = mode === 'rewind' ? rewindSlots : saveSlots;
     const cursor = mode === 'rewind' ? rewindCursor : saveLoadCursor;
     const scroll = mode === 'rewind' ? 0 : saveLoadScroll;
     const visibleCount = mode === 'rewind' ? m.constants.visibleRewindSlots : m.constants.visibleSaveLoadSlots;
-    const endIdx = Math.min(slotsList.length, scroll + visibleCount);
-
-    const whiteLin = srgbToLinearTuple(c.white);
-    const slotBlueLin = srgbToLinearTuple(c.rewindSlotTextBlue);
-    const goldLin = srgbToLinearTuple(c.rewindMoonGold);
-    const greyLin = srgbToLinearTuple(c.rewindDifficultyGrey);
-    const sl = sr.slots;
-
-    for (let i = scroll; i < endIdx; i++) {
-      const slot = slotsList[i];
-      const baseY = sl.startY + (i - scroll) * sl.pitchY;
-      const isSelected = i === cursor;
-      const cardX = isSelected ? sl.selectedLeftX : sl.startX;
-      const cardY = isSelected ? baseY + sl.selectedYOffset : baseY;
-      const cardH = isSelected ? sl.selectedHeight : sl.unselectedHeight;
-      const cardRight = isSelected ? sl.selectedRightX : sl.startX + sl.unselectedWidth;
-
-      if (isSelected) {
-        addSolidPoly(
-          subListScene,
-          [
-            cardX, cardY,
-            sl.selectedBlueSplitTopX, cardY,
-            sl.selectedBlueSplitBotX, cardY + cardH,
-            cardX, cardY + cardH,
-          ],
-          c.rewindSelectedDateBlue,
-        );
-        addSolidPoly(
-          subListScene,
-          [
-            sl.selectedBlueSplitTopX, cardY,
-            cardRight, cardY,
-            cardRight, cardY + cardH,
-            sl.selectedBlueSplitBotX, cardY + cardH,
-          ],
-          c.white,
-        );
-        addSolidPoly(
-          subListScene,
-          [cardX, cardY, cardRight, cardY, cardRight, cardY + sl.redStripeHeight, cardX, cardY + sl.redStripeHeight],
-          c.rowStripePink,
-        );
-      } else {
-        addSolidPoly(
-          subListScene,
-          [cardX, cardY, cardRight, cardY, cardRight, cardY + cardH, cardX, cardY + cardH],
-          c.rewindSlotNavy,
-        );
-      }
-
-      const triSpr = getSaveLoadSprite(s.saveLoadCornerTriangle);
-      if (triSpr) {
-        drawSprite(baseBatch, triSpr, {
-          x: cardX + sl.cornerTriOffsetX,
-          y: cardY + sl.cornerTriOffsetY,
-          scaleX: sl.cornerTriScale,
-          scaleY: sl.cornerTriScale,
-          color: whiteLin,
-        });
-      }
-      textCache.draw(subTextScene, {
-        fontId: FONT_CAMP_ID,
-        textId: String(slot.slot),
-        x: cardX + sl.slotNumOffsetX,
-        y: cardY + sl.slotNumOffsetY,
-        fontSize: sl.slotNumFontSize,
-        color: isSelected ? c.rewindSelectedDateBlue : c.rewindSlotNavy,
-      });
-
-      if (slot.empty) {
-        const noneSpr = getSaveLoadSprite(s.saveLoadNoneSlot);
-        if (noneSpr) {
-          drawSprite(baseBatch, noneSpr, {
-            x: cardX + sl.locationTextOffsetX,
-            y: cardY + sl.locationTextOffsetY,
-            scaleX: 1,
-            scaleY: 1,
-            color: slotBlueLin,
-          });
-        }
-        continue;
-      }
-
-      const dateColor = isSelected ? whiteLin : slotBlueLin;
-      const monthSpr = getSaveLoadSprite(s.saveLoadMonthBase + Math.max(0, slot.month - 1));
-      if (monthSpr) {
-        drawSprite(baseBatch, monthSpr, {
-          x: cardX + sl.monthOffsetX,
-          y: cardY + sl.monthOffsetY,
-          scaleX: sl.monthScale,
-          scaleY: sl.monthScale,
-          color: dateColor,
-        });
-      }
-      drawSaveDigits(
-        baseBatch,
-        String(slot.day),
-        s.saveLoadDateDigitBase,
-        s.saveLoadColon,
-        cardX + sl.dayOffsetX,
-        cardY + sl.dayOffsetY,
-        sl.dayScale,
-        sl.dayDigitAdvance,
-        sl.playTimeColonAdvance,
-        dateColor,
-      );
-
-      const wkTriSpr = getSaveLoadSprite(s.saveLoadWeekdayTriangle);
-      if (wkTriSpr) {
-        drawSprite(baseBatch, wkTriSpr, {
-          x: cardX + sl.weekdayTriOffsetX,
-          y: cardY + sl.weekdayTriOffsetY,
-          scaleX: sl.weekdayTriScale,
-          scaleY: sl.weekdayTriScale,
-          color: dateColor,
-        });
-      }
-      const wkSpr = getSaveLoadSprite(s.saveLoadWeekdayBase + slot.weekdayIndex);
-      if (wkSpr) {
-        drawSprite(baseBatch, wkSpr, {
-          x: cardX + sl.weekdayLabelOffsetX,
-          y: cardY + sl.weekdayLabelOffsetY,
-          scaleX: sl.weekdayLabelScale,
-          scaleY: sl.weekdayLabelScale,
-          color: isSelected ? srgbToLinearTuple(c.rewindSelectedDateBlue) : srgbToLinearTuple(c.rewindSlotNavy),
-        });
-      }
-
-      const todSpr = getSaveLoadSprite(s.saveLoadTimeOfDayBase + slot.timeOfDayIndex);
-      if (todSpr) {
-        drawSprite(baseBatch, todSpr, {
-          x: cardX + sl.timeOfDayOffsetX,
-          y: cardY + sl.timeOfDayOffsetY,
-          scaleX: sl.timeOfDayScale,
-          scaleY: sl.timeOfDayScale,
-          color: dateColor,
-        });
-      }
-
-      const moonIdx = Math.min(m.constants.maxMoonPhase, Math.max(0, slot.moonAge));
-      const moonSpr = getSaveLoadSprite(s.saveLoadMoonBase + moonIdx);
-      if (moonSpr) {
-        drawSprite(baseBatch, moonSpr, {
-          x: cardX + sl.moonOffsetX,
-          y: cardY + sl.moonOffsetY,
-          scaleX: sl.moonScale,
-          scaleY: sl.moonScale,
-          color: isSelected ? goldLin : dateColor,
-        });
-      }
-
-      if (isSelected) {
-        const locBarSpr = getSaveLoadSprite(s.saveLoadLocationBar);
-        if (locBarSpr) {
-          drawSprite(baseBatch, locBarSpr, {
-            x: cardX + sl.locationBarOffsetX,
-            y: cardY + sl.locationBarOffsetY,
-            scaleX: sl.locationBarScaleX,
-            scaleY: sl.locationBarScaleY,
-            color: srgbToLinearTuple(c.black),
-          });
-        }
-      }
-      textCache.draw(subTextScene, {
-        fontId: FONT_CAMP_ID,
-        textId: slot.locationName,
-        x: cardX + sl.locationTextOffsetX,
-        y: cardY + sl.locationTextOffsetY,
-        fontSize: sl.locationFontSize,
-        color: isSelected ? c.white : c.rewindSlotTextBlue,
-      });
-
-      const blackLin = srgbToLinearTuple(c.black);
-      const lvSpr = getSaveLoadSprite(s.saveLoadLvLabel);
-      if (lvSpr) {
-        drawSprite(baseBatch, lvSpr, {
-          x: cardX + sl.lvLabelOffsetX,
-          y: cardY + sl.lvLabelOffsetY,
-          scaleX: sl.lvLabelScale,
-          scaleY: sl.lvLabelScale,
-          color: isSelected ? blackLin : dateColor,
-        });
-      }
-      drawSaveDigits(
-        baseBatch,
-        String(slot.level),
-        s.saveLoadLvDigitBase,
-        s.saveLoadColon,
-        cardX + sl.lvDigitOffsetX,
-        cardY + sl.lvDigitOffsetY,
-        sl.lvDigitScale,
-        sl.lvDigitAdvance,
-        sl.playTimeColonAdvance,
-        isSelected ? blackLin : dateColor,
-      );
-      if (isSelected) {
-        textCache.draw(subTextScene, {
-          fontId: FONT_CAMP_ID,
-          textId: slot.playerName,
-          x: cardX + sl.playerNameOffsetX,
-          y: cardY + sl.playerNameOffsetY,
-          fontSize: sl.playerNameFontSize,
-          color: c.black,
-        });
-
-        const ptLbl = getSaveLoadSprite(s.saveLoadPlayTimeLabel);
-        if (ptLbl) {
-          drawSprite(baseBatch, ptLbl, {
-            x: cardX + sl.playTimeLabelOffsetX,
-            y: cardY + sl.playTimeLabelOffsetY,
-            scaleX: sl.playTimeLabelScale,
-            scaleY: sl.playTimeLabelScale,
-            color: greyLin,
-          });
-        }
-        const diffSpr = getSaveLoadSprite(s.saveLoadDifficultyBase + slot.difficultyIndex);
-        if (diffSpr) {
-          drawSprite(baseBatch, diffSpr, {
-            x: cardX + sl.difficultyOffsetX,
-            y: cardY + sl.difficultyOffsetY,
-            scaleX: sl.difficultyScale,
-            scaleY: sl.difficultyScale,
-            color: greyLin,
-          });
-        }
-      }
-      drawSaveDigits(
-        baseBatch,
-        slot.playTimeText,
-        s.saveLoadTimeDigitBase,
-        s.saveLoadColon,
-        cardX + sl.playTimeDigitOffsetX,
-        cardY + sl.playTimeDigitOffsetY,
-        sl.playTimeDigitScale,
-        sl.playTimeDigitAdvance,
-        sl.playTimeColonAdvance,
-        isSelected ? blackLin : dateColor,
-      );
-    }
-
-    subUiScene.add(baseBatch.buildMeshes(resolveTexture));
-    const promptFgIdx =
-      mode === 'rewind'
-        ? s.saveLoadRewindPromptFg
-        : mode === 'load'
-          ? s.saveLoadLoadPromptFg
-          : s.saveLoadSavePromptFg;
-    const promptBgIdx =
-      mode === 'rewind'
-        ? s.saveLoadRewindPromptBg
-        : mode === 'load'
-          ? s.saveLoadLoadPromptBg
-          : s.saveLoadSavePromptBg;
-    drawCommonGuide(
-      promptFgIdx,
-      promptBgIdx,
-      sr.guide,
-      [
-        { button: 'B', label: 'confirm' },
-        { button: 'A', label: 'back' },
-      ],
-      true,
-    );
+    pages.slots(subUiScene, slotsList.slice(scroll, scroll + visibleCount), scroll, cursor, {
+      open: elapsed,
+      moved: frame - moveFrame,
+      fromRow: moveFrom - scroll,
+    });
+    const prompt = mode === 'rewind' ? s.saveLoadRewindPromptFg : mode === 'load' ? s.saveLoadLoadPromptFg : s.saveLoadSavePromptFg;
+    drawCommonGuide(mode, prompt, true, true);
 
     const modalOpen = mode === 'rewind' ? rewindConfirmOpen : saveLoadConfirmOpen;
     if (modalOpen) {
@@ -2389,7 +1446,31 @@ export function createSystemScreen(): SystemScreenModule {
     drawConfirmModal(rtText.prompt, rtText.warning, rtText.yesLabel, rtText.noLabel);
   }
 
+  function listCursor(): number {
+    if (currentSubState === 'system.tutorial') return tutorialCursor;
+    if (currentSubState === 'system.config') return configCategoryIndex;
+    if (currentSubState === 'system.dictionary') return dictionaryCursor;
+    return currentSubState === 'system.rewind' ? rewindCursor : saveLoadCursor;
+  }
+
+  /** Run something that may move a cursor or change the tab, and note what it left behind. */
+  function trackMoves<T>(frame: number, act: () => T): T {
+    const before = { page: currentSubState, row: listCursor(), tab: tutorialTabIndex };
+    const result = act();
+    if (before.page !== currentSubState) return result;
+    if (before.tab !== tutorialTabIndex) {
+      tabFrom = before.tab;
+      tabFrame = frame;
+      moveFrom = tutorialCursor;
+    } else if (before.row !== listCursor()) {
+      moveFrom = before.row;
+      moveFrame = frame;
+    }
+    return result;
+  }
+
   function syncFromFsm(): void {
+    if (isLeavingPage) return;
     const state = appRef?.fsm.state().subStateId;
     if (state && (SYSTEM_SUBSTATES as readonly string[]).includes(state)) {
       if (state !== currentSubState) {
@@ -2464,14 +1545,12 @@ export function createSystemScreen(): SystemScreenModule {
             onHover: () => {
               if (topIndex !== i) {
                 topIndex = i;
-                cursorAnimFrame = frame;
                 notifyHoverSelectionChange(appRef, frame);
               }
               return true;
             },
             onClick: () => {
               topIndex = i;
-              cursorAnimFrame = frame;
               if (appRef) {
                 notifyRealtimeCue(appRef, 'cue.confirm', frame);
                 appRef.fsm.dispatch(item.openAction as Action);
@@ -2578,8 +1657,8 @@ export function createSystemScreen(): SystemScreenModule {
       for (let r = 0; r < visCount; r += 1) {
         const idx = configDetailScroll + r;
         const row = rows[idx];
-        const ry = cl.startY + r * cl.rowPitchY;
-        hitRegions.addRect(`sys-cfg-detail-${r}`, cl.pillLeftX, ry, cl.detailPillRightX - cl.pillLeftX, cl.pillHeight, {
+        const ry = cl.startY + r * cl.detailRowPitchY;
+        hitRegions.addRect(`sys-cfg-detail-${r}`, cl.pillLeftX, ry, cl.detailPillRightX - cl.pillLeftX, cl.detailPillHeight, {
           onHover: () => {
             if (configDetailCursor !== idx) {
               configDetailCursor = idx;
@@ -2595,7 +1674,7 @@ export function createSystemScreen(): SystemScreenModule {
         });
         if (row?.audioField && row.audioField !== 'bgmMuted' && row.audioField !== 'bgmTrackId') {
           const field = row.audioField;
-          hitRegions.addRect(`sys-cfg-slider-${r}`, cl.sliderX, ry, cl.sliderWidth, cl.pillHeight, {
+          hitRegions.addRect(`sys-cfg-slider-${r}`, cl.sliderX, ry, cl.sliderWidth, cl.detailPillHeight, {
             onHover: () => {
               if (configDetailCursor !== idx) {
                 configDetailCursor = idx;
@@ -2763,10 +1842,10 @@ export function createSystemScreen(): SystemScreenModule {
     onPointer(ev: PointerInput, frame: number): boolean {
       lastPointerX = ev.x;
       syncHitRegions(frame);
-      return hitRegions.handlePointer(ev, frame);
+      return trackMoves(frame, () => hitRegions.handlePointer(ev, frame));
     },
 
-    async preload(subStateId: SubStateId): Promise<void> {
+    async preload(): Promise<void> {
       syncFromFsm();
       ensurePipeline();
       await Promise.all([
@@ -2777,8 +1856,8 @@ export function createSystemScreen(): SystemScreenModule {
       ]);
       if (charaStage) {
         const { systemTop, config } = getSystemLayout();
-        const { animIn, animLoop, animBgmIn, animBgmLoop } = config.hero;
-        const clips = [systemTop.hero.animIn, systemTop.hero.animLoop, animIn, animLoop, animBgmIn, animBgmLoop];
+        const { animIn, animLoop } = config.hero;
+        const clips = [systemTop.hero.animIn, systemTop.hero.animLoop, animIn, animLoop];
         for (const clip of clips) await charaStage.prepare(clip);
       }
     },
@@ -2789,7 +1868,6 @@ export function createSystemScreen(): SystemScreenModule {
       currentSubState = 'system.top';
       campOpenFrame = 0;
       enterFrame = 0;
-      cursorAnimFrame = 0;
       currentHeroAnim = '';
     },
 
@@ -2799,13 +1877,19 @@ export function createSystemScreen(): SystemScreenModule {
         campOpenFrame = frame;
       }
       enterFrame = frame;
-      cursorAnimFrame = frame;
+      moveFrame = 0;
+      tabFrame = 0;
+      tabFrom = tutorialTabIndex;
       tutorialDetailOpen = false;
       dictionaryDetailOpen = false;
       rewindConfirmOpen = false;
       saveLoadConfirmOpen = false;
       confirmChoice = false;
       syncFromFsm();
+
+      // Footage f8480: REWIND opens on the latest point.
+      if (currentSubState === 'system.rewind') rewindCursor = rewindSlots.length - 1;
+      moveFrom = listCursor();
 
       if (from.screenId === 'root' && !appRef?.fsm) {
         currentSubState = 'system.top';
@@ -2839,17 +1923,19 @@ export function createSystemScreen(): SystemScreenModule {
 
     onAction(action: Action, frame: number): boolean | void {
       syncFromFsm();
+      return trackMoves(frame, () => selfApi.applyAction(action, frame));
+    },
+
+    applyAction(action: Action, frame: number): boolean | void {
       const m = getSystemLayout();
 
       if (currentSubState === 'system.top') {
         if (action === 'down') {
           topIndex = (topIndex + 1) % SYSTEM_TOP_ITEMS.length;
-          cursorAnimFrame = frame;
           return true;
         }
         if (action === 'up') {
           topIndex = (topIndex - 1 + SYSTEM_TOP_ITEMS.length) % SYSTEM_TOP_ITEMS.length;
-          cursorAnimFrame = frame;
           return true;
         }
         if (action === 'confirm' && appRef) {
@@ -3120,6 +2206,24 @@ export function createSystemScreen(): SystemScreenModule {
       return false;
     },
 
+    pageWipe(from: SubStateId, to: SubStateId): CampWipeKind | null {
+      const bubbled: readonly SubStateId[] = ['system.tutorial', 'system.config', 'system.dictionary'];
+      if (from === 'system.top' && bubbled.includes(to)) return 'change';
+      return to === 'system.top' && bubbled.includes(from) ? 'close' : null;
+    },
+
+    /** The page a bubble wipe is leaving, fully open but without its key help. */
+    renderPage(page: SubStateId, frame: number): void {
+      const kept = { currentSubState, enterFrame, tabFrame, moveFrame };
+      isLeavingPage = true;
+      currentSubState = page;
+      enterFrame = frame - SYSTEM_PAGES.settleFrames;
+      selfApi.render(frame);
+      isLeavingPage = false;
+      ({ currentSubState, enterFrame, tabFrame, moveFrame } = kept);
+      lastSteadyUiKey = '';
+    },
+
     render(frame: number): void {
       if (!appRef) return;
       ensurePipeline();
@@ -3127,6 +2231,7 @@ export function createSystemScreen(): SystemScreenModule {
       syncFromFsm();
 
       const reducedMotion = isReducedMotion(appRef.clock.mode);
+      backdrop.setHologramRow(SYSTEM_PAGES.shards[currentSubState] ?? null);
       backdrop.update(frame, campOpenFrame, reducedMotion);
       charaStage?.setLookAdjustKey(
         currentSubState === 'system.config' || currentSubState === 'system.configDetail' ? 'Config' : null,
@@ -3140,7 +2245,7 @@ export function createSystemScreen(): SystemScreenModule {
           Number(sysParams.SystemTopInAoItaWait ?? 0) + Number(sysParams.SystemTopInAoItaFrame ?? 1),
           Number(sysParams.SystemTopInTitleWait ?? 0) + Number(sysParams.SystemTopInTitleFrame ?? 1),
         ) + mSys.constants.ten;
-      const isSettled = elapsedSys > settleFrames;
+      const isSettled = elapsedSys > (currentSubState === 'system.top' ? settleFrames : SYSTEM_PAGES.settleFrames) && frame - Math.max(moveFrame, tabFrame) > SYSTEM_PAGES.sheetSlide.frames * 2;
       const topNum9Vis =
         elapsedSys >= mSys.systemTop.topNum9.appearStartFrame &&
         elapsedSys <= mSys.systemTop.topNum9.appearEndFrame
@@ -3161,6 +2266,8 @@ export function createSystemScreen(): SystemScreenModule {
       clearKeyHelpHitRegions();
 
       configBgBlitMesh.visible = false;
+      configBgCopyMat.uniforms.uRecolor.value = 0;
+      configBgCopyMat.uniforms.uShade.value = 0;
       clearSceneObjects(configSubBgScene);
       clearSceneObjects(configBlueBoardScene);
       clearSceneObjects(plgBgScene);
@@ -3181,6 +2288,7 @@ export function createSystemScreen(): SystemScreenModule {
       selectedBatch.clear();
       overlayBatch.clear();
       modalBatch.clear();
+      pages.clear();
 
       if (charaBlitMesh) {
         charaBlitMesh.visible = false;
@@ -3193,19 +2301,19 @@ export function createSystemScreen(): SystemScreenModule {
         drawTopHeroAndArcs(frame);
         drawTopMenuAndOverlay(frame, true);
       } else if (currentSubState === 'system.tutorial') {
-        renderTutorialScreen();
+        renderTutorialScreen(frame);
       } else if (currentSubState === 'system.config') {
         renderConfigScreen(frame, false);
       } else if (currentSubState === 'system.configDetail') {
         renderConfigScreen(frame, true);
       } else if (currentSubState === 'system.dictionary') {
-        renderDictionaryScreen();
+        renderDictionaryScreen(frame);
       } else if (currentSubState === 'system.rewind') {
-        renderSaveLoadRewindScreen('rewind');
+        renderSaveLoadRewindScreen('rewind', frame);
       } else if (currentSubState === 'system.loadData') {
-        renderSaveLoadRewindScreen('load');
+        renderSaveLoadRewindScreen('load', frame);
       } else if (currentSubState === 'system.saveData') {
-        renderSaveLoadRewindScreen('save');
+        renderSaveLoadRewindScreen('save', frame);
       }
 
       compositor.render(frame);
@@ -3225,6 +2333,8 @@ export function createSystemScreen(): SystemScreenModule {
       configBgBlitGeom.dispose();
       configBgBlitMat.dispose();
       textCache.dispose();
+      labels.dispose();
+      guidePrompt.dispose();
       baseBatch.clear();
       selectedOutsideBatch.clear();
       selectedBatch.clear();

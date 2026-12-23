@@ -1,4 +1,5 @@
-import type { StockPersona } from '../persona/data';
+import { PERSONA_MEAS, type StockPersona } from '../persona/data';
+import type { StatusPagePersona } from '../persona/statusPage';
 import { camera, fixture, measurements, text } from '../../generated';
 
 export type StatsSubState =
@@ -420,6 +421,48 @@ export function resolvePersonaSnapshot(
     nextSkill,
     showBackground,
     viewAffinities,
+  };
+}
+
+/** What the persona status page prints for a member; a persona from the stock is shown as it is there. */
+export function resolveStatusPagePersona(
+  member: StatsPartyMember,
+  stock: StockPersona | null,
+): { persona: StatusPagePersona; hasLaterSkills: boolean } {
+  if (stock) return { persona: stock, hasLaterSkills: false };
+  const snap = resolvePersonaSnapshot(member, true, false);
+  const codes = PERSONA_MEAS.status.affinityCodes;
+  const codeOf: Record<AffinityKind, number> = {
+    neutral: codes.normal,
+    weak: codes.weak,
+    res: codes.resist,
+    null: codes.null,
+    repel: codes.repel,
+    drain: codes.drain,
+  };
+  const growth = Object.values(text.tables.DatAllyPersonaGrowthDataAsset as Record<string, Record<string, unknown>>).find(
+    (row) => Number(row.playerId) === member.playerId,
+  );
+  const nextLevel = snap.nextSkill?.level ?? Infinity;
+  const hasLaterSkills = Object.entries(growth ?? {}).some(([key, value]) => {
+    const event = value as { level?: number; skillId?: number } | null;
+    return key.startsWith('skillEvent') && Boolean(event?.skillId) && Number(event?.level ?? 0) > nextLevel;
+  });
+  const { st, ma, en, ag, lu } = snap.stats;
+  return {
+    persona: {
+      name: snap.name,
+      raceId: snap.race,
+      level: snap.level,
+      baseLevel: snap.level,
+      conception: 0,
+      nextExp: snap.nextExp,
+      stats: [st, ma, en, ag, lu],
+      skills: snap.skills.map((skill) => skill.skillId),
+      nextSkill: snap.nextSkill,
+      affinities: snap.affinities.map((kind) => codeOf[kind]),
+    },
+    hasLaterSkills,
   };
 }
 

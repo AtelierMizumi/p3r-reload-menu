@@ -7,12 +7,16 @@ export interface CharacterDetailLayout {
   readonly settleFrames: number;
   readonly floorPolygon: readonly number[];
   readonly card: readonly number[];
+  /** Along the red line: where it stops being pink and where it is fully red. */
+  readonly redLineBlend: readonly number[];
   readonly redLine: readonly number[];
   readonly shade: readonly number[];
   readonly slideFrom: readonly number[];
   readonly number: readonly number[];
   readonly numberOutDist: number;
   readonly numberInDist: number;
+  /** Which of barTails is the lower bar left of the number. */
+  readonly lowerLeftTail: number;
   readonly barTails: readonly (readonly number[])[];
   readonly glass: readonly number[];
   readonly mask: {
@@ -43,6 +47,9 @@ export interface CharacterDetailLayout {
     readonly chromeWait: number;
     readonly chromeFrames: number;
     readonly infoFrames: number;
+    /** Card text and tabs coming back after the slide from THEURGY. */
+    readonly infoSlideWait: number;
+    readonly infoSlideFrames: number;
     readonly infoOutFrames: number;
     readonly infoChangeWait: number;
     readonly numberOutWait: number;

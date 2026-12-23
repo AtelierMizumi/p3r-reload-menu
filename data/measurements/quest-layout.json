@@ -113,38 +113,8 @@
     "btnX": 8,
     "btnB": 11
   },
-  "board": {
-    "whiteBorderQuad": [
-      -10, 185,
-      1230, -10,
-      1464, 1090,
-      98, 1090
-    ],
-    "darkBoardQuad": [
-      -10, 183,
-      1222, -10,
-      1456, 1090,
-      115, 1090
-    ],
-    "topWhiteWedge": [
-      560, 0,
-      860, 0,
-      770, 100,
-      480, 105
-    ],
-    "gridX": 20,
-    "gridY": 160,
-    "gridScaleX": 2.15,
-    "gridScaleY": 1.2
-  },
-  "watermark": {
-    "plgName": "QUEST",
-    "x": 255,
-    "y": 115,
-    "scaleX": 0.78,
-    "scaleY": 0.78,
-    "angleDeg": -10.0
-  },
+  "board": {"darkBoardQuad": [-18, 199, 1228, -66, 1458, 1080, 163, 1080]},
+  "watermark": {"plgName": "QUEST", "x": 360, "y": 88, "scaleX": 1.0, "scaleY": 1.0, "angleDeg": -11.5},
   "tabs": {
     "centerX": 810,
     "centerY": 67,
@@ -239,9 +209,9 @@
     "animIn": "A_PC0051_UIA0011_BASE_CampQUEST",
     "animLoop": "A_PC0051_UIA0012_BASE_CampQUESTLoop",
     "animInFrames": 40,
-    "silScale": 1.55,
-    "silOffsetX": -380,
-    "silOffsetY": 220
+    "silScale": 1,
+    "silOffsetX": 0,
+    "silOffsetY": 0
   },
   "titlesByQuestId": {
     "REQ_060": "Shadow Hunting Milestone #6",
@@ -254,20 +224,8 @@
     "MIS_003": "Yoshimi Miyama",
     "MIS_002": "Kenjiro Tsutsumi"
   },
-  "timing": {
-    "inFrame": 10,
-    "outFrame": 4,
-    "listInFrame": 3,
-    "listOutFrame": 3,
-    "detailInFrame": 4,
-    "detailOutFrame": 4,
-    "tabChangeFrame": 5,
-    "sortFrame": 3
-  },
-  "fonts": {
-    "primary": "FOT-SkipPro-E",
-    "fallback": "Font_FOT-SkipStd-E"
-  },
+  "timing": {"inFrame": 10, "outFrame": 4, "listInFrame": 3, "listOutFrame": 3, "detailInFrame": 4, "detailOutFrame": 4, "tabChangeFrame": 5, "sortFrame": 3},
+  "fonts": {"primary": "FOT-SkipPro-E", "fallback": "Font_FOT-SkipStd-E"},
   "detail": {
     "cardX": 340,
     "cardY": 130,
@@ -288,13 +246,86 @@
     "starGap": 30,
     "starY": 620
   },
-  "constants": {
-    "half": 0.5,
-    "degToRad": 0.017453292519943295,
-    "padWidth3": 3,
-    "itemStride": 4096,
-    "itemStartCat": 4,
-    "visibleLimit": 7,
-    "dateDivider": 10
+  "constants": {"half": 0.5, "degToRad": 0.017453292519943295, "padWidth3": 3, "itemStride": 4096, "itemStartCat": 4, "visibleLimit": 7, "dateDivider": 10},
+  "page": {
+    "notes": "Footage f4386-4511 (requests), f4520-4840 (missing persons). Board, bands and lattice share the 11.5 degree lean of the watermark.",
+    "white": [1, 1, 1, 1],
+    "looks": {
+      "requests": {
+        "text": [0.447, 0.961, 1.0, 1],
+        "picked": [0, 0, 0, 1],
+        "board": [0.094, 0.098, 0.463, 0.96],
+        "shape": [0.051, 0.051, 0.337, 1],
+        "grid": [0.047, 0.047, 0.322, 1],
+        "strip": [0.016, 0.039, 0.447, 0.85]
+      },
+      "missingPersons": {
+        "text": [0.588, 0.596, 0.635, 1],
+        "picked": [0.314, 0.314, 0.329, 1],
+        "board": [0.027, 0.024, 0.255, 0.96],
+        "shape": [0.043, 0.035, 0.306, 1],
+        "grid": [0.02, 0.02, 0.204, 1],
+        "strip": [0.02, 0.02, 0.227, 0.85]
+      }
+    },
+    "topBand": [0, 165, 616, 0, 915, 0, 0, 195],
+    "leftBand": [0, 285, 0, 585, 166, 1080, 190, 1080],
+    "board": [0, 195, 915, 0, 1240, 0, 1458, 1080, 164, 1080, 0, 298],
+    "strip": [1090, 0, 1240, 0, 1387, 735, 1262, 733],
+    "shade": {"points": [1240, 0, 1445, 0, 1262, 88], "color": [0.024, 0.157, 0.353, 0.75]},
+    "lattice": {"at": [610, 493], "u": [432, -88], "v": [90, 435], "reach": 3, "width": 3, "dot": 15},
+    "nav": {"letterL": [396, 57, 480, 137], "letterR": [1130, 60, 1234, 136], "chevronLeft": [342, 98], "chevronRight": [1284, 99]},
+    "tabs": {"bar": [808, 102], "barColor": [0.043, 0.067, 0.188, 1], "y": 98, "requests": 672, "missingPersons": 944},
+    "headers": {
+      "y": 200,
+      "x": [165, 551, 1010, 1199],
+      "color": [0.463, 0.471, 0.627, 1],
+      "sorted": [0.588, 0.922, 1.0, 1],
+      "triangle": [1129, 161],
+      "triangleColor": [0.078, 0.373, 1.0, 1],
+      "sort": [1107, 171],
+      "sortColor": [0.078, 0.373, 0.922, 1]
+    },
+    "rows": {
+      "top": 231,
+      "pitch": 60,
+      "height": 64,
+      "left": 77,
+      "right": 1340,
+      "radius": 9,
+      "redLift": 9,
+      "red": [0.965, 0.055, 0.353, 1],
+      "number": [153, 33],
+      "numberStep": 30,
+      "title": [216, 11],
+      "unknown": [211, 11],
+      "dash": [1006, 35],
+      "month": [950, 15],
+      "dayStep": 62.5,
+      "digitStep": 27,
+      "status": [1097, 8],
+      "statusColors": {
+        "QUEST_AVAILABLE": [0.25, 0.92, 0.48, 1],
+        "QUEST_IN_PROGRESS": [0.42, 0.973, 0.992, 1],
+        "QUEST_REPORT": [0.98, 0.84, 0.18, 1],
+        "QUEST_DONE": [0.45, 0.5, 0.6, 1],
+        "QUEST_EXPIRED": [0.88, 0.16, 0.28, 1]
+      },
+      "statusInk": [0.0, 0.039, 0.314, 1],
+      "badge": [48, -10, 0.8],
+      "numberWide": 1.25,
+      "titleStyle": {"fontSize": 35, "widthScale": 0.76, "columnOffset": 1, "spaceEm": 0.25}
+    },
+    "scrollbar": {"box": [43, 462, 61, 694], "border": 4, "minThumb": 22},
+    "lower": {
+      "heading": [226, 694],
+      "headingColor": [0.137, 0.863, 0.941, 1],
+      "bullet": [267, 779, 0.75],
+      "text": [296, 758],
+      "lineStep": 44,
+      "dashes": [484, 782]
+    },
+    "fade": {"openWait": 27, "openFrames": 8, "tabFrames": 5},
+    "secondBoard": [60, 205, 700, 0, 1240, 0, 1522, 1080, 245, 1080]
   }
 }
