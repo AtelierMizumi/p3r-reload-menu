@@ -5,8 +5,8 @@ import { drawSprite, type SpriteBatch, type SpriteDef } from '../../render/spr';
 import type { Action, GamepadBrand, InputDevice, PointerInput } from '../../engine/input';
 import { pointInRect } from '../../engine/hitTest';
 
-export type KeyHelpButtonId = 'B' | 'A' | 'X' | 'Y';
-export type KeyHelpLabelId = 'confirm' | 'close' | 'back' | 'party' | 'stats' | 'checkJobs';
+export type KeyHelpButtonId = 'B' | 'A' | 'X' | 'Y' | 'DPAD';
+export type KeyHelpLabelId = 'confirm' | 'close' | 'back' | 'party' | 'stats' | 'checkJobs' | 'socialStats';
 
 export type PlatformButtonRole =
   | KeyHelpButtonId
@@ -25,6 +25,8 @@ export interface KeyHelpEntry {
   readonly button: KeyHelpButtonId;
   readonly label: KeyHelpLabelId;
   readonly action?: Action;
+  /** Shown but not available on this page. */
+  readonly dimmed?: boolean;
 }
 
 interface XsxIndices {
@@ -82,6 +84,8 @@ export interface KeyHelpMetrics {
   readonly partySpriteIndex: number;
   readonly statsSpriteIndex: number;
   readonly checkJobsSpriteIndex: number;
+  readonly socialStatsSpriteIndex: number;
+  readonly dimmedAlpha: number;
   readonly buttonBIndex: number;
   readonly buttonAIndex: number;
   readonly buttonXIndex: number;
@@ -217,6 +221,8 @@ function inferActionForKeyHelpEntry(entry: KeyHelpEntry): Action {
       return 'detail';
     case 'X':
       return 'option';
+    case 'DPAD':
+      return 'bgToggle';
   }
 }
 
@@ -262,6 +268,7 @@ export function getPlatformButtonSprite(roleOrXsxIndex: PlatformButtonRole | num
     }
     if (
       roleOrXsxIndex === 'BG' ||
+      roleOrXsxIndex === 'DPAD' ||
       roleOrXsxIndex === xsx.viewIndex ||
       roleOrXsxIndex === xsx.dpadIndex
     ) {
@@ -325,6 +332,7 @@ export function getPlatformButtonSprite(roleOrXsxIndex: PlatformButtonRole | num
     RT_LARGE: xsx?.rtIndex ?? 1,
     PLUS: xsx?.plusIndex ?? m.buttonXIndex,
     BG: xsx?.viewIndex ?? m.buttonXIndex,
+    DPAD: xsx?.dpadIndex ?? m.buttonXIndex,
   };
   const idx = idxMap[roleOrXsxIndex];
   return padFrames[idx] ?? xsxFrames[idx] ?? winFrames[idx];
@@ -368,6 +376,7 @@ function getLabelSprite(label: KeyHelpLabelId, metrics: KeyHelpMetrics): SpriteD
     party: metrics.partySpriteIndex,
     stats: metrics.statsSpriteIndex,
     checkJobs: metrics.checkJobsSpriteIndex,
+    socialStats: metrics.socialStatsSpriteIndex,
   };
   return frames[idxMap[label]];
 }
@@ -418,12 +427,13 @@ export function drawKeyHelpBar(
   };
 
   for (const item of items) {
+    const color: RgbaTuple = item.entry.dimmed ? [tint[0], tint[1], tint[2], tint[3] * m.dimmedAlpha] : tint;
     const btnH = item.btn.height * m.buttonScale;
     const lblH = item.lbl.height * m.labelScale;
     const yOffsetBtn = (lblH - btnH) / 2;
     const boxH = Math.max(btnH, lblH);
 
-    registerKeyHelpHitRegion(cursorX, baseY, item.totalW, boxH, inferActionForKeyHelpEntry(item.entry));
+    if (!item.entry.dimmed) registerKeyHelpHitRegion(cursorX, baseY, item.totalW, boxH, inferActionForKeyHelpEntry(item.entry));
 
     drawSpriteWithShadow(
       batch,
@@ -433,7 +443,7 @@ export function drawKeyHelpBar(
         y: baseY + yOffsetBtn,
         scaleX: m.buttonScale,
         scaleY: m.buttonScale,
-        color: tint,
+        color,
       },
       shadowSpec,
     );
@@ -447,7 +457,7 @@ export function drawKeyHelpBar(
         y: baseY,
         scaleX: m.labelScale,
         scaleY: m.labelScale,
-        color: tint,
+        color,
       },
       shadowSpec,
     );

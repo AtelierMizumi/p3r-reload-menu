@@ -210,14 +210,17 @@ describe('Camp Persona Screen Module (persona.list, persona.status, statusBackgr
     clock.dispose();
   });
 
-  it('BUG-UX-05: separates Temperance Arcana header from Seiryu name, populates fallback growth skills, and plays cue.cancel + timed banner on blocked release', () => {
-    // 1. Header separation on persona.status: Temperance (race 15, sprite 754 + 15) must not overlap Seiryu
-    const pMeas = measurements['persona-layout'] as {
+  it('BUG-UX-05: keeps the arcana word clear of the equipped card, populates fallback growth skills, and plays cue.cancel + timed banner on blocked release', () => {
+    // 1. Header on persona.status. Footage f1677, f1700, f1850: the grey arcana word runs behind the black persona name,
+    // and when the persona is equipped the word is squeezed so that it stays clear of the card's centre.
+    const pMeas = measurements['persona-layout'] as unknown as {
       status: {
-        arcanaNameSpriteBase: number;
-        arcanaNameX: number;
-        arcanaNameScale: number;
-        personaNameX: number;
+        arcanaCentreX: number;
+        arcanaScale: number;
+        arcanaScaleEquipped: number;
+        arcanaInk: readonly (readonly [number, number])[];
+        card: readonly [number, number];
+        personaName: readonly [number, number];
       };
       releaseBlockedBanner: {
         width: number;
@@ -225,9 +228,13 @@ describe('Camp Persona Screen Module (persona.list, persona.status, statusBackgr
         durationFrames: number;
       };
     };
-    const temperanceSpr = sprites.SPR_UI_Camp.frames['0'][pMeas.status.arcanaNameSpriteBase + 15];
-    const arcanaRightEdge = pMeas.status.arcanaNameX + (temperanceSpr.width * pMeas.status.arcanaNameScale) * 0.5;
-    expect(pMeas.status.personaNameX).toBeGreaterThanOrEqual(arcanaRightEdge + 16);
+    const st = pMeas.status;
+    for (const [inkLeft, inkRight] of st.arcanaInk.filter(([a, b]) => b > a)) {
+      const width = inkRight - inkLeft;
+      const right = st.arcanaCentreX + (width * st.arcanaScale) / 2;
+      expect(right - width * st.arcanaScaleEquipped).toBeGreaterThan(st.card[0]);
+      expect(right).toBeLessThan(st.personaName[0] + 100);
+    }
 
     // 2. Fallback growth skills for Lv 42 Seiryu (empty in fixture) while preserving non-empty fixture skills
     const init = createInitialStock();

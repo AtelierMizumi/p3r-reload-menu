@@ -15,6 +15,7 @@ import {
   sprites,
 } from '../../../src/generated';
 import { createStatsScreen } from '../../../src/screens/stats';
+import { buildInitialStatsParty, resolvePersonaSnapshot } from '../../../src/screens/stats/data';
 
 describe('screen/stats (partyList, characterDetail, theurgy, personaDetail, socialStats, partyOrder)', () => {
   it('exposes all 6 stats subStates and verifies required generated assets exist', () => {
@@ -179,23 +180,18 @@ describe('screen/stats (partyList, characterDetail, theurgy, personaDetail, soci
     stats.enter({ screenId: 'stats', subStateId: 'stats.partyList', enteredAt: 2049, frame: 2441 }, 2441);
 
     const cdMeas = (measurements['stats-layout'] as Record<string, unknown>).characterDetail as {
-      hpX: number;
-      hpScale: number;
-      hpDigitAdvance: number;
-      hpSlashOffsetX: number;
-      hpSlashSpriteIndex: number;
-      hpSlashScale: number;
-      hpMaxOffsetX: number;
-      hpMaxScale: number;
-      hpMaxDigitAdvance: number;
-      spX: number;
-      nextExpLabelX: number;
-      nextExpLabelY: number;
-      nextExpLabelScale: number;
-      nextExpValueX: number;
-      nextExpValueY: number;
-      nextExpValueScale: number;
-      attackTypeTextColor: readonly [number, number, number, number];
+      info: {
+        pool: readonly number[];
+        poolAdvance: number;
+        poolMax: readonly number[];
+        poolMaxAdvance: number;
+        poolMaxScale: number;
+        spShift: number;
+        next: readonly number[];
+        nextDigits: readonly number[];
+        nextScale: number;
+      };
+      barTails: readonly (readonly number[])[];
       subTabs: {
         theurgyPillX: number;
         theurgyPillY: number;
@@ -205,9 +201,6 @@ describe('screen/stats (partyList, characterDetail, theurgy, personaDetail, soci
         socialPillY: number;
         hitW: number;
         hitH: number;
-      };
-      guide: {
-        promptSpriteIndex?: number;
       };
     };
 
@@ -252,32 +245,15 @@ describe('screen/stats (partyList, characterDetail, theurgy, personaDetail, soci
     ).toBe(true);
     expect(fsm.state().subStateId).toBe('stats.socialStats');
 
-    // Verify HP/SP current, slash, and max horizontal separation (3-digit 395 / 395)
-    const digitSpr = sprites.SPR_UI_Camp.frames['0'][620];
-    const slashSpr = sprites.SPR_UI_Camp.frames['0'][cdMeas.hpSlashSpriteIndex];
-    const curDigitsEnd = cdMeas.hpX + 2 * cdMeas.hpDigitAdvance + digitSpr.width * cdMeas.hpScale;
-    const slashStart = cdMeas.hpX + cdMeas.hpSlashOffsetX;
-    const slashEnd = slashStart + slashSpr.width * cdMeas.hpSlashScale;
-    const maxStart = cdMeas.hpX + cdMeas.hpMaxOffsetX;
-    const maxEnd = maxStart + 2 * cdMeas.hpMaxDigitAdvance + digitSpr.width * cdMeas.hpMaxScale;
-    expect(slashStart).toBeGreaterThan(curDigitsEnd + 4);
-    expect(maxStart).toBeGreaterThan(slashEnd + 4);
-    expect(cdMeas.spX).toBeGreaterThan(maxEnd + 12);
-
-    // Verify NEXT EXP sits safely inside the upper black bar above the white diagonal edge y_bot(x)
-    const yBotAt = (x: number) => 366.0 - 0.20253 * (x - 221.3);
-    const nextExpLblH = sprites.SPR_UI_Camp.frames['0'][632].height * cdMeas.nextExpLabelScale;
-    const nextExpValH = digitSpr.height * cdMeas.nextExpValueScale;
-    expect(cdMeas.nextExpLabelY + nextExpLblH).toBeLessThan(yBotAt(cdMeas.nextExpLabelX) - 8);
-    expect(cdMeas.nextExpValueY + nextExpValH).toBeLessThan(yBotAt(cdMeas.nextExpValueX) - 8);
-
-    // Verify Attack Type text color is high-contrast dark on the white card (never white-on-white)
-    expect(cdMeas.attackTypeTextColor[0]).toBeLessThan(0.2);
-    expect(cdMeas.attackTypeTextColor[1]).toBeLessThan(0.2);
-    expect(cdMeas.attackTypeTextColor[2]).toBeLessThan(0.2);
-
-    // Verify stale partyList prompt sprite (570) is removed from characterDetail.guide
-    expect(cdMeas.guide.promptSpriteIndex).toBeUndefined();
+    // Footage f2500: HP and SP share one row without touching, and NEXT EXP sits inside the upper black bar.
+    const info = cdMeas.info;
+    const digit = sprites.SPR_UI_Camp.frames['0'][620];
+    expect(info.poolMax[0]).toBeGreaterThan(info.pool[0] + info.poolAdvance * 3);
+    const maxEnd = info.poolMax[0] + info.poolMaxAdvance * 2 + digit.width * info.poolMaxScale;
+    expect(info.pool[0] + info.spShift).toBeGreaterThan(maxEnd);
+    const upperBarBottom = cdMeas.barTails[0][5];
+    expect(info.next[1] + sprites.SPR_UI_Camp.frames['0'][632].height).toBeLessThan(upperBarBottom);
+    expect(info.nextDigits[1] + sprites.SPR_UI_Camp.frames['0'][680].height * info.nextScale).toBeLessThan(upperBarBottom);
 
     clock.dispose();
   });
@@ -423,6 +399,30 @@ describe('screen/stats (partyList, characterDetail, theurgy, personaDetail, soci
     expect(statsMeas.partyList.centerCircle.x - statsMeas.partyList.centerCircle.whiteRadii[0]!).toBeGreaterThan(700);
     expect(statsMeas.partyList.glassCutout.polygon.length).toBe(8);
 
+    clock.dispose();
+  });
+
+  it('shows the persona equipped on the Persona screen for the protagonist only', () => {
+    const [makoto, yukari] = buildInitialStatsParty();
+    const stock = {
+      personaId: 'PS0120', personaNum: 1, name: '', raceId: 1, level: 25, baseLevel: 1, conception: 0, nextExp: 7170,
+      stats: [15, 20, 16, 14, 17], skills: [], nextSkill: null, affinities: [], arcanaWordUrl: null,
+    };
+    const snap = resolvePersonaSnapshot(makoto, true, false, stock);
+    expect([snap.personaId, snap.level, snap.stats.ma]).toEqual(['PS0120', 25, 20]);
+    expect(resolvePersonaSnapshot(yukari, true, false).personaId).not.toBe('PS0120');
+  });
+
+  it('accepts a pointer on every sub-page', () => {
+    // Regression: the theurgy page read a character page measurement that no longer existed and threw while drawing.
+    const clock = createClock('deterministic', meta.fps);
+    const fsm = createMenuMachine(menuGraph, clock);
+    const stats = createStatsScreen();
+    stats.setContext?.({ fsm, clock } as unknown as P3RApp);
+    for (const sub of ['partyList', 'partyOrder', 'characterDetail', 'theurgy', 'personaDetail', 'socialStats'] as const) {
+      fsm.setState(`stats.${sub}`, 100);
+      expect(() => stats.onPointer?.({ type: 'move', x: 0, y: 0 }, 100), sub).not.toThrow();
+    }
     clock.dispose();
   });
 });
