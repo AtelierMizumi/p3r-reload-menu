@@ -1,25 +1,19 @@
 # Persona 3 Reload Camp Menu
 
-Explore the Camp Menu in your browser with Makoto Yuki, or switch to Mitsuru Kirijo in the character playground. Navigate with a mouse, keyboard, or gamepad.
+The *Persona 3 Reload* Camp Menu, rebuilt to run in your browser. Use a mouse, keyboard or gamepad.
 
 [![Makoto Yuki on the blue Camp Menu screen](https://p3r-menu.minhthuan.dev/@p3r/reports/story/hero-makoto-root.webp)](https://p3r-menu.minhthuan.dev/)
 
 **[Open the Camp Menu](https://p3r-menu.minhthuan.dev/)** · [Try Mitsuru’s playground](https://p3r-menu.minhthuan.dev/?mode=playground) · [Read the project story (Vietnamese)](https://p3r-menu.minhthuan.dev/story/)
 
----
-
 ## Highlights
 
-- **All 10 Camp Menu Screens:** `Root`, `Skill`, `Item`, `Equip`, `Persona`, `Stats`, `Quest`, `Social Link`, `Calendar`, and `System / Config` driven by a deterministic 60 FPS finite state machine (`src/engine/fsm.ts`).
-- **Multi-Pass WebGL2 Compositor & Custom Shaders:** Two-layer water ripple backdrop (`WaterLight_a/b` + Gaussian blur), 3D character render targets with hard drop shadow, cel shading, bone-masked foreground split (Makoto's hand over the Stats mirror glass), silhouette modes, and additive bloom passes.
-- **Full PC + Gamepad Input Support:**
-  - **Mouse:** Hover focus, left-click selection/confirm, scroll wheel list navigation, right-click back/cancel, and `L`/`R` tab switching across all 10 screens.
-  - **Keyboard & Gamepad:** Seamless automatic switching between `_Win64` keyboard/mouse glyphs and `_XSX` controller glyphs (`src/engine/input.ts`, `src/screens/shared/keyhelp.ts`).
-- **Character & Theme Playground (`?mode=playground`):** Isolated runtime switcher supporting `Makoto (PC0051)` and `Mitsuru (PC0005)` with socket-mounted props (`Headphones` + `MP3 Player`) and palette presets (`Makoto Blue`, `Kirijo Crimson`).
-- **Cloudflare Workers Edge Cache + R2 Hosting:** Serves static UI bundles via Workers Static Assets and 1,200+ extracted runtime assets (`~942 MiB`) via R2 + `caches.default` immutable edge caching (`worker/index.ts`).
-- **Clean-Room & Verification Gates:** Strictly separates proprietary game binaries from source code — zero copyrighted assets are tracked in Git. Verified via Vitest unit suites, automated provenance/no-magic-values/shader-provenance gates, Python pipeline pytest, and Playwright checkpoint suites.
-
----
+- **All ten screens:** Root, Skill, Item, Equip, Persona, Stats, Quest, Social Link, Calendar and System.
+- **Matched to the game, not to memory.** Layouts, meshes and animation come from the game's files, and the screens are compared with footage.
+- **Custom WebGL2 rendering:** rippling water, a cel-shaded 3D character with a hard shadow, and a hand that passes in front of the menu.
+- **Mouse, keyboard and gamepad.** The button hints change with whatever you touch.
+- **A playground** to switch between Makoto and Mitsuru, props and colour themes.
+- **No game assets in Git.** The live site serves them from Cloudflare R2; to run it yourself you extract them from your own copy.
 
 ## Controls
 
@@ -30,8 +24,6 @@ Explore the Camp Menu in your browser with Makoto Yuki, or switch to Mitsuru Kir
 | Back / Cancel | Right-Click | `Escape` | `A` (Face Bottom / South) |
 | Prev / Next Tab | Click `<` / `>` or `L` / `R` | `Q` / `E` or `Tab` | `LB` / `RB` |
 | Scroll List | Mouse Wheel | `Up` / `Down` | `D-Pad Up` / `Down` |
-
----
 
 ## Architecture
 
@@ -50,8 +42,6 @@ Explore the Camp Menu in your browser with Makoto Yuki, or switch to Mitsuru Kir
                     ├── R2 Bucket (`P3R_ASSETS`) via `scripts/upload-r2-assets.mjs`
                     └── Cloudflare Worker (`worker/index.ts`) + Edge Cache (`caches.default`)
 ```
-
----
 
 ## Quick Start (Local Development)
 
@@ -93,8 +83,6 @@ Explore the Camp Menu in your browser with Makoto Yuki, or switch to Mitsuru Kir
    ```
    Open `http://localhost:5173/` for the Camp Menu or `http://localhost:5173/?mode=playground` for Playground mode.
 
----
-
 ## Self-Hosting / Deploy to Cloudflare Workers + R2
 
 Because runtime assets (`~942 MiB`) remain within Cloudflare R2's free tier (`10 GB/month` storage, zero egress) and the Worker caches `/@p3r/*` responses via `caches.default` (`public, max-age=31536000, immutable`), the full experience can be self-hosted cheaply on Cloudflare:
@@ -122,8 +110,6 @@ Because runtime assets (`~942 MiB`) remain within Cloudflare R2's free tier (`10
    node scripts/capture-playground.mjs https://your-domain.example
    ```
 
----
-
 ## Verification & Quality Gates
 
 | Command | Scope |
@@ -137,8 +123,6 @@ Because runtime assets (`~942 MiB`) remain within Cloudflare R2's free tier (`10
 | `dotnet test extractor.tests` | .NET CUE4Parse asset extractor tests |
 | `pnpm verify` | Headless Playwright 1920x1080 checkpoint capture + visual SSIM & timing verification |
 
----
-
 ## Project Layout & Docs
 
 - `src/engine/` — Clock, FSM (`menuGraph`), pointer hit-testing, input bindings, asset preloaders
@@ -148,9 +132,7 @@ Because runtime assets (`~942 MiB`) remain within Cloudflare R2's free tier (`10
 - `worker/` — Cloudflare Worker entrypoint with `Cache API` edge caching & safe R2 key routing
 - `data/` — JSON layout measurements (`data/measurements/*.json`), asset requirements, and replay timelines
 - `pipeline/` & `extractor/` — Automated Unreal Engine asset extraction, measurement, and TypeScript codegen
-- [`GLOSSARY.md`](GLOSSARY.md) · [`AGENTS.md`](AGENTS.md) · [`docs/reports/AFK-MORNING-REPORT.md`](docs/reports/AFK-MORNING-REPORT.md) · [`docs/reports/2026-11-26-p3r-visual-shader-input-audit.md`](docs/reports/2026-11-26-p3r-visual-shader-input-audit.md)
-
----
+- [`GLOSSARY.md`](GLOSSARY.md) · [`AGENTS.md`](AGENTS.md) · [`docs/reports/2026-11-26-p3r-visual-shader-input-audit.md`](docs/reports/2026-11-26-p3r-visual-shader-input-audit.md)
 
 ## Clean-Room & Legal Notice
 
