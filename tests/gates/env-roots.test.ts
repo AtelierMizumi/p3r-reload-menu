@@ -5,10 +5,12 @@ import dotenv from 'dotenv';
 import { describe, expect, it } from 'vitest';
 
 const REPO_ROOT = resolve(__dirname, '../..');
+// The owner's repository is the only place this code may be fetched from or pushed to.
+const ALLOWED_REMOTE = /^(?:https:\/\/github\.com\/|git@github\.com:)AtelierMizumi\/p3r-reload-menu(?:\.git)?$/;
 const ENV_PATH = resolve(REPO_ROOT, '.env');
 
 describe('env-roots gate', () => {
-  it('defines exact P3R environment roots in .env and has no git remote', () => {
+  it('defines exact P3R environment roots in .env and only its own GitHub repository as git remote', () => {
     expect(existsSync(ENV_PATH)).toBe(true);
     const parsed = dotenv.parse(readFileSync(ENV_PATH, 'utf8'));
 
@@ -21,6 +23,11 @@ describe('env-roots gate', () => {
     expect(parsed.P3R_PAKS_DIR).toBe(
       '/mnt/Baracuda/SteamLibrary/steamapps/common/P3R/P3R/Content/Paks',
     );
-    expect(execSync('git remote', { cwd: REPO_ROOT, encoding: 'utf8' }).trim()).toBe('');
+    // `git remote -v` prints every fetch and push URL: "<name>\t<url> (fetch|push)".
+    const urls = execSync('git remote -v', { cwd: REPO_ROOT, encoding: 'utf8' })
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => line.split(/\s+/)[1] ?? '');
+    expect(urls.filter((url) => !ALLOWED_REMOTE.test(url))).toEqual([]);
   });
 });

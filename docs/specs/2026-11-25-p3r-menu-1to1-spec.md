@@ -97,7 +97,7 @@ reported with the trace; it does not relax visual gates.
 
 | Gate | Passes when |
 |---|---|
-| **G0 Isolation** | Repo is a fresh git repo with no remote; `.env` points to the allowlisted roots; `pnpm test:gates` passes (hygiene, placeholders, magic values, provenance roots). |
+| **G0 Isolation** | Repo is a fresh git repo whose only remote is the owner's `AtelierMizumi/p3r-reload-menu`; `.env` points to the allowlisted roots; `pnpm test:gates` passes (hygiene, placeholders, magic values, provenance roots). |
 | **G1 Ground truth** | Footage registry lists every footage with sha256, fps, size; all frames extracted; `data/timeline/4d6x1CIgLSc.json` covers every frame exactly once; `docs/re/screen-inventory.md` lists every Screen/Sub-state from Extracted Data with footage coverage and status. |
 | **G2 Extraction coverage** | Every asset listed in `data/asset-requirements.json` has an entry in `$P3R_EXTRACT_DIR/raw/manifest.jsonl`; re-extraction of legacy-dumped assets matches the legacy JSON (normalized). |
 | **G3 Engine** | Deterministic clock, replay API, input mapping and render primitives pass unit tests; provenance and magic-value gates pass. |
@@ -124,4 +124,4 @@ Thresholds are fixed. They may only change by an owner-approved ADR.
 - Stack: Vite + TypeScript + Three.js (WebGL2); Vitest; Playwright (Chromium); Python via
   `uv` (numpy, scikit-image, Pillow, opencv-python-headless, PyCriCodecs or local
   vgmstream); .NET (CUE4Parse) for extraction.
-- Assets never committed (ADR 0004); local `git commit` allowed, no remote/push.
+- Assets never committed (ADR 0004); local `git commit` allowed; no other remote, push only when the owner asks.
