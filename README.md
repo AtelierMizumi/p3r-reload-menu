@@ -2,7 +2,7 @@
 
 The *Persona 3 Reload* Camp Menu, rebuilt to run in your browser. Use a mouse, keyboard or gamepad.
 
-[![Makoto Yuki on the blue Camp Menu screen](https://p3r-menu.minhthuan.dev/@p3r/reports/story/hero-makoto-root.webp)](https://p3r-menu.minhthuan.dev/)
+[![Makoto Yuki on the blue Camp Menu screen](https://p3r-menu.minhthuan.dev/@p3r/reports/story/hero-makoto-camp-2026-12.webp)](https://p3r-menu.minhthuan.dev/)
 
 **[Open the Camp Menu](https://p3r-menu.minhthuan.dev/)** · [Try Mitsuru’s playground](https://p3r-menu.minhthuan.dev/?mode=playground) · [Read the project story (Vietnamese)](https://p3r-menu.minhthuan.dev/story/)
 

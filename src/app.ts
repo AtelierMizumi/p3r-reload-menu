@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createAudio, type AudioEngine } from './audio/engine';
 import { loadBootFonts, preloadState } from './engine/assets';
+import { preloadInOrder } from './engine/prefetchChain';
 import { createClock, type Clock, type ClockMode } from './engine/clock';
 import {
   hasPendingTextureUploads,
@@ -332,8 +333,15 @@ export function createApp(config: AppConfig): P3RApp {
     }
   }
 
+  /** Background downloads pause here while the player waits for a screen, so that screen gets the connection. */
+  const playerScreenWaiters: Array<() => void> = [];
+  function waitForPlayerScreen(): Promise<void> {
+    if (awaitingPreloadFor === null) return Promise.resolve();
+    return new Promise((resolve) => playerScreenWaiters.push(resolve));
+  }
   function setLoadingHold(subStateId: SubStateId | null): void {
     awaitingPreloadFor = subStateId;
+    if (subStateId === null) playerScreenWaiters.splice(0).forEach((resolve) => resolve());
     if (canvas.dataset) {
       canvas.dataset.loadingHold = subStateId !== null ? '1' : '0';
     }
@@ -612,12 +620,8 @@ export function createApp(config: AppConfig): P3RApp {
       { screenId: 'persona', subStateId: 'persona.list' },
     ];
     /** Image files come down in their own chain, so the network never waits for the GPU uploads below. */
-    const downloadScreenImages = async (ids: readonly SubStateId[]): Promise<void> => {
-      for (const id of ids) {
-        if (disposed) return;
-        await preloadState(id).catch(() => undefined);
-      }
-    };
+    const downloadScreenImages = (ids: readonly SubStateId[]): Promise<void> =>
+      preloadInOrder(ids, preloadState, waitForPlayerScreen, () => disposed);
     let pendingWarmScreen: ScreenId | null = null;
     const warmStepDelayMs = runtimeMeas.loadingIndicatorDelayMs;
     const drainStepDelayMs = runtimeMeas.prefetchStepDelayMs / runtimeMeas.loadingIndicatorDelayMs > 0
