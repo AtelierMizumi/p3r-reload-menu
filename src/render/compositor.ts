@@ -693,6 +693,25 @@ export function takePendingTextureUploads(maxCount?: number): THREE.Texture[] {
   return out;
 }
 
+/** The textures queued right now, to tell later which ones a screen change added. */
+export function pendingTextureUploadSnapshot(): ReadonlySet<THREE.Texture> {
+  return new Set(pendingTextureUploads);
+}
+
+/**
+ * Take the textures an opening screen has to wait for. A screen drawn before has its textures on the GPU, so only
+ * those queued since `queuedBefore` count; the rest belong to other screens and stay for idle time.
+ */
+export function takeScreenTextureUploads(
+  drawnBefore: boolean,
+  queuedBefore: ReadonlySet<THREE.Texture>,
+): THREE.Texture[] {
+  if (!drawnBefore) return takePendingTextureUploads();
+  const out = [...pendingTextureUploads].filter((tex) => !queuedBefore.has(tex));
+  for (const tex of out) pendingTextureUploads.delete(tex);
+  return out;
+}
+
 /** Queue a texture created outside createImageTexture for the same early upload. */
 export function queueTextureUpload(tex: THREE.Texture): void {
   pendingTextureUploads.add(tex);
