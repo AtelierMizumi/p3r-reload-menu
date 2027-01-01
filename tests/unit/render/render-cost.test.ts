@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { applyBlendState, createCompositor, resolveBlendState, type LayerDef } from '../../../src/render/compositor';
-import { sliceRows } from '../../../src/render/textureUpload';
+import { slicePixelsFor, sliceRows } from '../../../src/render/textureUpload';
 import { createCampBackdrop } from '../../../src/screens/shared/backdrop';
 
 function fakeRenderer() {
@@ -90,6 +90,19 @@ describe('per-frame render cost', () => {
         next += rows;
       }
       expect(next).toBe(h);
+    }
+  });
+
+  it('sends the whole image at once in Firefox, which converts all of it again for every slice', () => {
+    const firefox = 'Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0';
+    expect(sliceRows(4096, 4096, slicePixelsFor(firefox))).toEqual([[0, 4096]]);
+  });
+
+  it('keeps slicing in Chromium and Safari', () => {
+    const chromium = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36';
+    const safari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+    for (const agent of [chromium, safari, '']) {
+      expect(sliceRows(4096, 4096, slicePixelsFor(agent))).toHaveLength(16);
     }
   });
 });

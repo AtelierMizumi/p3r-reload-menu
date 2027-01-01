@@ -6,11 +6,19 @@ import { textureImageSource } from '../engine/assets';
  *
  * `renderer.initTexture` on an <img> decodes the PNG on the main thread inside texSubImage2D (0.1-0.5 s for a Camp
  * atlas). Here the file is decoded by createImageBitmap on a browser worker thread, and its rows reach the GPU in
- * slices, one per call, so the menu keeps animating while other screens load.
+ * slices, one per call, so the menu keeps animating while other screens load. Firefox gets a single slice.
  */
 
 /** Pixels sent per slice (1024 * 1024, about 4 MB). */
 const SLICE_PIXELS = 1 << (4 * 4 + 4);
+
+/**
+ * Firefox converts the whole bitmap again for every texSubImage2D call, whatever part of it the call reads: 16 slices
+ * of a 4096 px atlas took 2.3 s of GPU-process time against 0.1 s for one full upload. So it gets one slice.
+ */
+export function slicePixelsFor(userAgent: string): number {
+  return /\bGecko\/\d/.test(userAgent) ? Number.POSITIVE_INFINITY : SLICE_PIXELS;
+}
 
 interface TextureProperties {
   __webglTexture?: WebGLTexture;
@@ -150,7 +158,7 @@ export async function uploadTextureSliced(
     height,
   );
 
-  for (const [y, rows] of sliceRows(width, height)) {
+  for (const [y, rows] of sliceRows(width, height, slicePixelsFor(navigator.userAgent))) {
     await yieldFn();
     if (isUploaded() || gl.isContextLost()) {
       bitmap.close();
