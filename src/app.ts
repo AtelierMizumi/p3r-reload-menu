@@ -6,7 +6,9 @@ import { createClock, type Clock, type ClockMode } from './engine/clock';
 import {
   hasPendingTextureUploads,
   setScreenOutputTarget,
+  pendingTextureUploadSnapshot,
   takePendingTextureUploads,
+  takeScreenTextureUploads,
 } from './render/compositor';
 import { setLiveSubframe } from './render/liveTime';
 import { compileInsteadOfDraw, programsLinked } from './render/precompile';
@@ -333,6 +335,13 @@ export function createApp(config: AppConfig): P3RApp {
     }
   }
 
+  /** Put an opening screen's textures on the GPU behind the loading hold, decoded off the main thread. */
+  async function uploadScreenTextures(screenId: ScreenId, queuedBefore: ReadonlySet<THREE.Texture>): Promise<void> {
+    const textures = takeScreenTextureUploads(warmedScreens.has(screenId), queuedBefore);
+    await Promise.all(textures.map((tex) => uploadTextureSliced(renderer, tex, () => Promise.resolve())));
+    warmedScreens.add(screenId);
+  }
+
   /** Background downloads pause here while the player waits for a screen, so that screen gets the connection. */
   const playerScreenWaiters: Array<() => void> = [];
   function waitForPlayerScreen(): Promise<void> {
@@ -550,14 +559,15 @@ export function createApp(config: AppConfig): P3RApp {
       const transitionFrame = clock.frame;
       const targetScreen = screens.get(to.screenId);
       const holdFrame = mode === 'realtime';
+      const queuedBefore = pendingTextureUploadSnapshot();
       if (holdFrame) setLoadingHold(to.subStateId);
       void Promise.all([
         preloadState(to.subStateId),
         targetScreen?.preload?.(to.subStateId) ?? Promise.resolve(),
       ])
+        .then(() => (holdFrame ? uploadScreenTextures(to.screenId, queuedBefore) : undefined))
         .catch((err: unknown) => console.warn('preload failed; will retry on next entry', err))
         .then(() => {
-          if (holdFrame) uploadPendingTextures();
           if (awaitingPreloadFor === to.subStateId) setLoadingHold(null);
           if (!seekReplayMode && isReady && fsm.state().subStateId === to.subStateId) {
             if (holdFrame && (from.screenId !== to.screenId || pageWipe) && clock.frame > transitionFrame) {

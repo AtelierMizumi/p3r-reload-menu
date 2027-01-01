@@ -6,7 +6,10 @@ import {
   createCompositor,
   createImageTexture,
   parseHiddenLayerIds,
+  pendingTextureUploadSnapshot,
+  queueTextureUpload,
   takePendingTextureUploads,
+  takeScreenTextureUploads,
   resolveBlendState,
   setScreenOutputTarget,
   type CompositorRenderer,
@@ -318,5 +321,29 @@ describe('screen output target override (camp wipe transitions render a screen o
     expect(seen[1]).toBeNull();
     expect(seen[seen.length - 1]).toBeNull();
     override.dispose();
+  });
+});
+
+describe('textures a screen waits for when it opens', () => {
+  it('leaves textures of other screens in the queue when the screen was drawn before', () => {
+    takePendingTextureUploads();
+    const other = new THREE.Texture();
+    queueTextureUpload(other);
+    const before = pendingTextureUploadSnapshot();
+    const own = new THREE.Texture();
+    queueTextureUpload(own);
+    expect(takeScreenTextureUploads(true, before)).toEqual([own]);
+    expect(takePendingTextureUploads()).toEqual([other]);
+  });
+
+  it('takes everything for a screen that was never drawn, whose textures may have been queued in advance', () => {
+    takePendingTextureUploads();
+    const early = new THREE.Texture();
+    queueTextureUpload(early);
+    const before = pendingTextureUploadSnapshot();
+    const late = new THREE.Texture();
+    queueTextureUpload(late);
+    expect(takeScreenTextureUploads(false, before)).toEqual([early, late]);
+    expect(takePendingTextureUploads()).toEqual([]);
   });
 });
