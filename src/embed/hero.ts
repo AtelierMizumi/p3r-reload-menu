@@ -360,6 +360,35 @@ export function isSoftwareGlRenderer(rendererName: string): boolean {
   return SOFTWARE_GL_RE.test(rendererName);
 }
 
+export interface DrawThrottle {
+  /**
+   * Whether to draw menu frame `frame` when only one picture per `stride` frames is wanted.
+   * `restBetween` also keeps one refresh free after each picture, however many frames a refresh spans.
+   */
+  due(frame: number, stride: number, restBetween?: boolean): boolean;
+}
+
+/**
+ * Counts from the last picture, not by `frame % stride`: a slow display advances several menu frames per refresh, and
+ * the remainder can then miss zero on every refresh, which freezes the stage.
+ */
+export function createDrawThrottle(): DrawThrottle {
+  let lastDrawn: number | null = null;
+  let rested = false;
+  return {
+    due: (frame, stride, restBetween = false) => {
+      const tooSoon = lastDrawn !== null && frame - lastDrawn < stride;
+      if (stride > 1 && (tooSoon || (restBetween && lastDrawn !== null && !rested))) {
+        rested = true;
+        return false;
+      }
+      lastDrawn = frame;
+      rested = false;
+      return true;
+    },
+  };
+}
+
 export function sanitizeObjectPosition(pos: string): string | null {
   return ALLOWED_OBJECT_POSITIONS.has(pos) ? pos : null;
 }
@@ -485,6 +514,7 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   let vtPaused = false;
   let controlPaused = false;
   let ecoQuality = false;
+  const throttle = createDrawThrottle();
   let sceneEnterFrame = 0;
   let suitekiStartFrame: number | null = null;
   let currentHeroAnim = '';
@@ -655,8 +685,9 @@ export async function mountHeroEmbed(canvas: HTMLCanvasElement): Promise<() => v
   const renderAtFrame = (frame: number, subframe = 0): void => {
     if (disposed || vtPaused || controlPaused) return;
     setLiveSubframe(subframe);
-    if (isSoftwareGl && notifiedReady && frame % SOFTWARE_FRAME_STRIDE !== 0) return;
-    if (!isSoftwareGl && ecoQuality && notifiedReady && frame % ECO_FRAME_STRIDE !== 0) return;
+    const reducedStride = isSoftwareGl ? SOFTWARE_FRAME_STRIDE : ecoQuality ? ECO_FRAME_STRIDE : 1;
+    // A CPU picture can take longer than a refresh; without a rest the page around the stage would stutter.
+    if (!throttle.due(frame, notifiedReady ? reducedStride : 1, isSoftwareGl)) return;
 
     if (activeSpec.showCharacter && activeSpec.startAnim && activeSpec.loopAnim) {
       const startFrames = getStartAnimFrames(activeSpec.startAnim);
