@@ -13,6 +13,7 @@ import {
 import { setLiveSubframe } from './render/liveTime';
 import { compileInsteadOfDraw, programsLinked } from './render/precompile';
 import { predecodeTexture, uploadTextureSliced } from './render/textureUpload';
+import { createFramePacer, screenShownDuringHold } from './render/screenHold';
 import { createScreenSurfaces } from './render/screenSurface';
 import { campWipeTracker, createCampWipeRenderer, type CampWipeKind } from './screens/shared/campWipe';
 import {
@@ -116,6 +117,9 @@ interface RuntimeConfigMeasurement {
 
 /** Textures decoded at once while other screens load in the background. */
 const DECODE_AHEAD = 3;
+
+/** Time one frame gives to an opening screen's textures; the root keeps moving in the rest. */
+const UPLOAD_MS_PER_FRAME = 4;
 
 const TARGET_ASPECT = meta.logicalWidth / meta.logicalHeight;
 
@@ -262,6 +266,8 @@ export function createApp(config: AppConfig): P3RApp {
   let disposed = false;
   let pendingRealtimeRender = false;
   let awaitingPreloadFor: SubStateId | null = null;
+  /** Screen drawn during the loading hold; null keeps the last picture, undefined means no hold. */
+  let heldScreen: ScreenId | null | undefined;
   let loadingBadgeTimer: ReturnType<typeof setTimeout> | null = null;
   const loadingBadgeEl = mode === 'realtime' ? mountLoadingBadge(runtimeMeas.loadingBadge) : null;
 
@@ -321,24 +327,34 @@ export function createApp(config: AppConfig): P3RApp {
     });
   }
 
+  /** Taken from the queue by the background, not on the GPU yet. */
+  const backgroundUploads = new Set<THREE.Texture>();
+
   /** Decode off-thread and upload in slices; a short decode-ahead keeps few decoded copies in memory. */
   async function uploadPendingInBackground(): Promise<void> {
     const inFlight: THREE.Texture[] = [];
     while (!disposed) {
       for (const tex of takePendingTextureUploads(DECODE_AHEAD - inFlight.length)) {
         predecodeTexture(tex);
+        backgroundUploads.add(tex);
         inFlight.push(tex);
       }
       const next = inFlight.shift();
       if (!next) return;
       await uploadTextureSliced(renderer, next, nextIdle);
+      backgroundUploads.delete(next);
     }
   }
 
   /** Put an opening screen's textures on the GPU behind the loading hold, decoded off the main thread. */
   async function uploadScreenTextures(screenId: ScreenId, queuedBefore: ReadonlySet<THREE.Texture>): Promise<void> {
-    const textures = takeScreenTextureUploads(warmedScreens.has(screenId), queuedBefore);
-    await Promise.all(textures.map((tex) => uploadTextureSliced(renderer, tex, () => Promise.resolve())));
+    const textures = takeScreenTextureUploads(warmedScreens.has(screenId), queuedBefore, backgroundUploads);
+    textures.forEach(predecodeTexture);
+    const pace = createFramePacer(UPLOAD_MS_PER_FRAME, nextFrame);
+    for (const tex of textures) {
+      await pace();
+      await uploadTextureSliced(renderer, tex, pace);
+    }
     warmedScreens.add(screenId);
   }
 
@@ -350,7 +366,10 @@ export function createApp(config: AppConfig): P3RApp {
   }
   function setLoadingHold(subStateId: SubStateId | null): void {
     awaitingPreloadFor = subStateId;
-    if (subStateId === null) playerScreenWaiters.splice(0).forEach((resolve) => resolve());
+    if (subStateId === null) {
+      heldScreen = undefined;
+      playerScreenWaiters.splice(0).forEach((resolve) => resolve());
+    }
     if (canvas.dataset) {
       canvas.dataset.loadingHold = subStateId !== null ? '1' : '0';
     }
@@ -444,8 +463,15 @@ export function createApp(config: AppConfig): P3RApp {
   }
 
   function renderFrame(frame = clock.frame): void {
-    // Realtime only: keep the previous frame on canvas while the target sub-state's textures load (no blank/flat boxes).
-    if (awaitingPreloadFor !== null) return;
+    // Realtime only: the target sub-state's textures are still loading (no blank/flat boxes), so the root stays live or
+    // the previous frame stays on canvas.
+    if (awaitingPreloadFor !== null) {
+      if (heldScreen) {
+        setLiveSubframe(clock.subframe);
+        screens.get(heldScreen)?.render(frame);
+      }
+      return;
+    }
     setLiveSubframe(clock.subframe);
     const current = fsm.state().screenId;
     const active = screens.get(current);
@@ -560,7 +586,10 @@ export function createApp(config: AppConfig): P3RApp {
       const targetScreen = screens.get(to.screenId);
       const holdFrame = mode === 'realtime';
       const queuedBefore = pendingTextureUploadSnapshot();
-      if (holdFrame) setLoadingHold(to.subStateId);
+      if (holdFrame) {
+        heldScreen = screenShownDuringHold(heldScreen, from.screenId, to.screenId);
+        setLoadingHold(to.subStateId);
+      }
       void Promise.all([
         preloadState(to.subStateId),
         targetScreen?.preload?.(to.subStateId) ?? Promise.resolve(),

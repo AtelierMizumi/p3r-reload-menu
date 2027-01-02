@@ -346,4 +346,13 @@ describe('textures a screen waits for when it opens', () => {
     expect(takeScreenTextureUploads(false, before)).toEqual([early, late]);
     expect(takePendingTextureUploads()).toEqual([]);
   });
+
+  it('also takes the textures the background is still uploading, unless the screen was drawn before', () => {
+    takePendingTextureUploads();
+    const halfway = new THREE.Texture();
+    const queued = new THREE.Texture();
+    queueTextureUpload(queued);
+    expect(takeScreenTextureUploads(true, pendingTextureUploadSnapshot(), new Set([halfway]))).toEqual([]);
+    expect(takeScreenTextureUploads(false, pendingTextureUploadSnapshot(), new Set([halfway]))).toEqual([halfway, queued]);
+  });
 });

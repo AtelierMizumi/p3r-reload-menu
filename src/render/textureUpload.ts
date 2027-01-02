@@ -120,7 +120,11 @@ export async function uploadTextureSliced(
 ): Promise<void> {
   const internals = renderer as unknown as RendererInternals;
   const isUploaded = (): boolean => internals.properties.get(tex).__version === tex.version;
-  if (isUploaded()) return;
+  if (isUploaded()) {
+    void decoding.get(tex)?.then((unused) => unused.close(), () => undefined);
+    decoding.delete(tex);
+    return;
+  }
   if (!canSlice(tex)) {
     renderer.initTexture(tex);
     return;
