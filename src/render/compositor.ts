@@ -700,13 +700,15 @@ export function pendingTextureUploadSnapshot(): ReadonlySet<THREE.Texture> {
 
 /**
  * Take the textures an opening screen has to wait for. A screen drawn before has its textures on the GPU, so only
- * those queued since `queuedBefore` count; the rest belong to other screens and stay for idle time.
+ * those queued since `queuedBefore` count; the rest belong to other screens and stay for idle time. A new screen also
+ * waits for the ones in `uploading`: the background holds them but pauses now, and a draw would decode them again.
  */
 export function takeScreenTextureUploads(
   drawnBefore: boolean,
   queuedBefore: ReadonlySet<THREE.Texture>,
+  uploading: ReadonlySet<THREE.Texture> = new Set(),
 ): THREE.Texture[] {
-  if (!drawnBefore) return takePendingTextureUploads();
+  if (!drawnBefore) return [...new Set([...uploading, ...takePendingTextureUploads()])];
   const out = [...pendingTextureUploads].filter((tex) => !queuedBefore.has(tex));
   for (const tex of out) pendingTextureUploads.delete(tex);
   return out;
